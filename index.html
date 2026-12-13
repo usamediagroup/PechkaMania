@@ -1,0 +1,1118 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Accent Gym — тренажёр американского произношения</title>
+<meta name="description" content="Личный тренажёр американского акцента для русскоговорящих: диагностика, разбор по звукам, упражнения.">
+<meta name="theme-color" content="#EDF1F5" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0E1522" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Accent Gym">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%232747D8'/%3E%3Ctext x='32' y='46' font-size='40' text-anchor='middle' fill='white' font-family='serif'%3E%CE%B8%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Charis+SIL:ital,wght@0,400;0,700;1,400&family=Onest:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* Тетрадь фонетиста: холодная бумага, чернила, кобальт. Знаки МФА — главный графический элемент. */
+:root{
+  --paper:#EDF1F5; --card:#FFFFFF; --ink:#101B2D; --muted:#5B6878; --line:#D5DCE5; --wash:#E3E9F0;
+  --accent:#2747D8; --accent-ink:#FFFFFF; --accent-wash:#E4E9FC;
+  --good:#16875B; --good-wash:#DDF3E8; --mid:#A66A00; --mid-wash:#FBEFD0; --bad:#C93A32; --bad-wash:#FBE1DE;
+  --ui:'Onest',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
+  --ipa:'Charis SIL','Gentium Plus','Noto Serif','Times New Roman',serif;
+  --r:14px; --tab:64px;
+}
+@media (prefers-color-scheme:dark){:root{
+  --paper:#0E1522; --card:#17202F; --ink:#E9EEF5; --muted:#93A0B3; --line:#2A3649; --wash:#1E293A;
+  --accent:#8097FF; --accent-ink:#0B1020; --accent-wash:#1F2A52;
+  --good:#4CC38A; --good-wash:#143427; --mid:#E3B341; --mid-wash:#3A2E0E; --bad:#F0736A; --bad-wash:#3F1B18;
+}}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--paper);color:var(--ink);font:400 16px/1.5 var(--ui);-webkit-font-smoothing:antialiased}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;-webkit-tap-highlight-color:transparent}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+#app{max-width:600px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 20px) 18px calc(var(--tab) + env(safe-area-inset-bottom) + 28px)}
+body.playing #app{padding-bottom:calc(env(safe-area-inset-bottom) + 28px)}
+h1{font:700 28px/1.15 var(--ui);letter-spacing:-.02em;margin:0 0 6px}
+h2{font:600 19px/1.25 var(--ui);letter-spacing:-.01em;margin:28px 0 12px}
+p{margin:0 0 12px}
+.muted{color:var(--muted)}
+.small{font-size:14px}
+.ipa{font-family:var(--ipa)}
+
+/* кнопки */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 20px;border-radius:12px;border:1.5px solid var(--line);background:var(--card);font-weight:600}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.ghost{background:transparent}
+.btn.wide{width:100%}
+.btn:disabled{opacity:.45;cursor:default}
+.btn:active:not(:disabled){transform:translateY(1px)}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+.row>.btn{flex:1}
+
+/* карточки */
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:18px}
+.card+.card{margin-top:12px}
+.note{background:var(--accent-wash);border-radius:var(--r);padding:14px 16px;font-size:15px}
+.note.warn{background:var(--mid-wash)}
+.note.err{background:var(--bad-wash)}
+.note b{font-weight:600}
+
+/* главный экран: знак дня */
+.hero{display:grid;grid-template-columns:auto 1fr;gap:6px 18px;align-items:center;margin:18px 0 6px}
+.glyph{font:400 112px/0.9 var(--ipa);color:var(--accent);min-width:1.1em;text-align:center}
+.glyph small{font-size:.42em;color:var(--muted);vertical-align:.5em}
+.hero h1{font-size:26px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:18px 0}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px}
+.stat b{display:block;font:700 24px/1.1 var(--ui);letter-spacing:-.02em}
+.stat span{font-size:13px;color:var(--muted)}
+
+/* списки звуков */
+.list{display:grid;gap:8px}
+.item{display:grid;grid-template-columns:52px 1fr auto;gap:14px;align-items:center;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px}
+.item .sym{font:400 30px/1 var(--ipa);color:var(--accent);text-align:center}
+.item .t{font-weight:600;line-height:1.25}
+.item .d{font-size:13.5px;color:var(--muted)}
+.pill{font:600 14px/1 var(--ui);padding:7px 10px;border-radius:999px;background:var(--wash);color:var(--muted);white-space:nowrap}
+.pill.good{background:var(--good-wash);color:var(--good)}
+.pill.mid{background:var(--mid-wash);color:var(--mid)}
+.pill.bad{background:var(--bad-wash);color:var(--bad)}
+
+/* урок */
+.steps{margin:0;padding-left:22px}
+.steps li{margin-bottom:8px}
+.back{display:inline-flex;align-items:center;gap:6px;border:0;background:none;padding:8px 0;color:var(--muted);font-weight:500}
+.lesson-head{display:flex;align-items:flex-end;gap:16px;margin:8px 0 14px}
+.lesson-head .glyph{font-size:88px}
+
+/* плеер */
+.ptop{display:flex;align-items:center;gap:12px;margin-bottom:18px}
+.ptop .x{width:44px;height:44px;border-radius:50%;border:1.5px solid var(--line);background:var(--card);font-size:20px;line-height:1}
+.bar{flex:1;height:8px;background:var(--wash);border-radius:99px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--accent);border-radius:99px;transition:width .3s}
+.count{font:600 14px var(--ui);color:var(--muted);min-width:44px;text-align:right}
+.kind{font-size:14px;color:var(--muted);margin-bottom:4px}
+.target{font:400 34px/1.25 var(--ipa);margin:0 0 6px;overflow-wrap:anywhere}
+.target.long{font-size:26px}
+.target .sep{color:var(--muted);padding:0 .25em}
+.listen{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 4px}
+.listen .btn{flex:1;min-height:42px;padding:0 8px;font-size:15px;white-space:nowrap}
+.micwrap{display:flex;flex-direction:column;align-items:center;gap:10px;margin:22px 0 8px}
+.mic{--lvl:0;width:92px;height:92px;border-radius:50%;border:0;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;box-shadow:0 0 0 calc(var(--lvl)*26px) var(--accent-wash)}
+.mic svg{width:36px;height:36px}
+.mic.rec{background:var(--bad);box-shadow:0 0 0 calc(6px + var(--lvl)*30px) var(--bad-wash)}
+.mic.busy{background:var(--muted)}
+.status{min-height:24px;text-align:center;color:var(--muted);font-size:15px}
+details.how{margin-top:10px;border-top:1px solid var(--line);padding-top:10px}
+details.how summary{cursor:pointer;font-weight:500;color:var(--accent)}
+details.how .steps{margin-top:10px;font-size:15px}
+
+/* результат */
+.res{margin-top:14px}
+.scorerow{display:flex;align-items:center;gap:16px}
+.score{font:700 56px/1 var(--ui);letter-spacing:-.03em}
+.score.good{color:var(--good)} .score.mid{color:var(--mid)} .score.bad{color:var(--bad)}
+.verdict{font-weight:600;line-height:1.3}
+.subs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:14px 0 4px}
+.sub{background:var(--wash);border-radius:10px;padding:8px 6px 8px 8px}
+.sub b{display:block;font:700 18px/1.2 var(--ui)}
+.sub span{display:block;font-size:11.5px;color:var(--muted);overflow:hidden;text-overflow:ellipsis}
+.words{display:flex;flex-wrap:wrap;gap:6px;margin:16px 0 4px}
+.w{font:400 22px/1.2 var(--ipa);padding:5px 9px;border-radius:9px;border:1.5px solid transparent;background:var(--wash)}
+.w.good{background:var(--good-wash);color:var(--good)}
+.w.mid{background:var(--mid-wash);color:var(--mid)}
+.w.bad{background:var(--bad-wash);color:var(--bad)}
+.w.miss{text-decoration:line-through;opacity:.7}
+.w.extra{font-style:italic;opacity:.7}
+.w[aria-pressed=true]{border-color:currentColor}
+.heard{font-size:14px;color:var(--muted);margin-top:6px}
+.heard .ipa{font-size:16px;color:var(--ink)}
+/* полоса фонем: штрих-код слова */
+.strip{display:flex;flex-wrap:wrap;gap:4px;margin:12px 0 2px}
+.ph{min-width:46px;padding:7px 6px 6px;border-radius:9px;text-align:center;background:var(--wash)}
+.ph b{display:block;font:400 24px/1.05 var(--ipa)}
+.ph span{display:block;font:600 12px/1.3 var(--ui)}
+.ph em{display:block;font:400 12px/1.2 var(--ipa);font-style:normal;opacity:.85}
+.ph.good{background:var(--good-wash);color:var(--good)}
+.ph.mid{background:var(--mid-wash);color:var(--mid)}
+.ph.bad{background:var(--bad-wash);color:var(--bad)}
+.strip-cap{font-size:14px;color:var(--muted);margin-top:14px}
+.tips{margin:14px 0 0;padding:0;list-style:none;display:grid;gap:8px}
+.tips li{display:grid;grid-template-columns:40px 1fr;gap:10px;align-items:start;font-size:15px}
+.tips .ipa{font-size:24px;line-height:1.1;color:var(--bad);text-align:center}
+.pfoot{display:flex;gap:10px;margin-top:18px}
+.pfoot .btn{flex:1}
+
+/* прогресс */
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:6px}
+.grid .ph{padding:10px 4px 8px}
+.grid .ph b{font-size:28px}
+
+/* формы */
+label.f{display:block;font-weight:500;margin:14px 0 6px}
+.in{width:100%;min-height:48px;padding:10px 14px;border-radius:12px;border:1.5px solid var(--line);background:var(--card)}
+textarea.in{min-height:150px;resize:vertical;font:400 19px/1.45 var(--ipa)}
+.hint{font-size:13.5px;color:var(--muted);margin-top:6px}
+ol.setup{padding-left:22px;margin:8px 0 0}
+ol.setup li{margin-bottom:8px}
+a{color:var(--accent)}
+code{font:500 14px ui-monospace,Menlo,Consolas,monospace;background:var(--wash);padding:2px 6px;border-radius:6px}
+
+/* нижняя навигация */
+nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:5;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav.tabs div{max-width:600px;margin:0 auto;display:grid;grid-template-columns:repeat(5,1fr);height:var(--tab)}
+nav.tabs a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:var(--muted);text-decoration:none;font:500 11.5px/1 var(--ui)}
+nav.tabs a svg{width:24px;height:24px}
+nav.tabs a[aria-current=page]{color:var(--accent)}
+body.playing nav.tabs{display:none}
+
+/* диалог подтверждения */
+.modal{position:fixed;inset:0;z-index:20;background:rgba(8,14,26,.55);display:grid;place-items:center;padding:20px}
+.modal .card{max-width:420px;width:100%}
+[hidden]{display:none!important}
+@media (max-width:380px){.glyph{font-size:88px}.target{font-size:28px}.subs{grid-template-columns:repeat(2,minmax(0,1fr))}.listen .btn{font-size:14px}}
+</style>
+</head>
+<body>
+<main id="app" aria-live="polite"></main>
+<nav class="tabs" aria-label="Разделы"><div>
+  <a href="#today" data-tab="today"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z"/></svg>Сегодня</a>
+  <a href="#sounds" data-tab="sounds"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4"/></svg>Звуки</a>
+  <a href="#text" data-tab="text"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5h14M5 10h14M5 15h9M5 20h6"/></svg>Свой текст</a>
+  <a href="#progress" data-tab="progress"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Прогресс</a>
+  <a href="#settings" data-tab="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></svg>Настройки</a>
+</div></nav>
+<div class="modal" id="modal" hidden><div class="card" role="dialog" aria-modal="true"><p id="modal-text"></p><div class="row"><button class="btn" data-act="modal-no">Отмена</button><button class="btn primary" data-act="modal-yes" id="modal-yes">Да</button></div></div></div>
+<script>
+/* ---------- Контент: звуки, упражнения, диагностика ---------- */
+const LESSONS = [
+  { id:'th', ipa:'θ', ph:['θ'], name:'Глухой TH', ex:'think',
+    ru:'У русских вместо него выходит «с», «т» или «ф»: sink, tink, fink.',
+    how:['Кончик языка положи между зубами, чуть высуни наружу.','Дуй воздух в щель между языком и верхними зубами. Голоса нет, только шипение.','Проверка: язык спрятался за зубы — получилось «с». Язык прижал — получилось «т».'],
+    words:['think','thank','three','thing','both','month','nothing','healthy'],
+    pairs:[['sink','think'],['tree','three'],['mouse','mouth'],['pass','path'],['free','three']],
+    phrases:['I think so.','Thanks for everything.','Three thousand things.','Both of them think the same thing.'] },
+
+  { id:'dh', ipa:'ð', ph:['ð'], name:'Звонкий TH', ex:'this',
+    ru:'Обычно превращается в «з» или «д»: zis, dis.',
+    how:['Язык там же, где у think: между зубами.','Теперь включи голос. Язык должен слегка вибрировать и щекотать.','Слова the, this, that встречаются в каждой фразе, поэтому этот звук даёт самый быстрый эффект.'],
+    words:['this','that','the','they','mother','brother','weather','together'],
+    pairs:[['day','they'],['dough','though'],['den','then'],['breeze','breathe'],['doze','those']],
+    phrases:['This is the one.','My mother and father are together.','I would rather go there than stay here.','Is that the other brother?'] },
+
+  { id:'w', ipa:'w', ph:['w','v'], name:'W против V', ex:'west',
+    ru:'В русском есть только «в», поэтому west звучит как vest. Бывает и наоборот: very превращается в wery.',
+    how:['W: губы трубочкой, как для «у». Зубы губ не касаются вообще.','Из трубочки резко раскрывай губы в следующую гласную: у-эст.','V: верхние зубы лежат на нижней губе, идёт жужжание.'],
+    words:['west','wine','work','water','woman','always','quick','question'],
+    pairs:[['vest','west'],['vine','wine'],['veil','whale'],['verse','worse'],['vet','wet']],
+    phrases:['We want white wine.','What a very wet week.','Why would Victor wait?','Welcome to the worldwide web.'] },
+
+  { id:'r', ipa:'r', ph:['r','ɪr','ɛr','ʊr','ɔr','ɑr','aɪr','aʊr'], name:'Американская R', ex:'right',
+    ru:'Русская «р» раскатистая, язык бьёт по нёбу. Американская R тянется, язык ничего не касается.',
+    how:['Кончик языка подними и оттяни назад. Он висит в воздухе и ничего не трогает.','Губы слегка округли, как будто собираешься сказать «у».','Тяни звук: rrrr. Если язык задрожал — это русская «р», начни заново.','В конце слова R не пропадает: car, there, more.'],
+    words:['red','right','really','around','sorry','very','car','there'],
+    pairs:[['light','right'],['lead','read'],['glass','grass'],['collect','correct'],['fly','fry']],
+    phrases:['Are you ready?','The car is right here.','Sorry, I really forgot.','Rarely are there three red cars.'] },
+
+  { id:'er', ipa:'ɝ', ph:['ɝ','ɚ'], name:'Звук ER', ex:'work',
+    ru:'Work звучит как «ворк», girl как «гёрл». На деле это один звук, гласный и R одновременно.',
+    how:['Поставь язык как для американской R и просто включи голос.','Гласной перед R нет: не «о-р» и не «ё-р», сразу rrr.','Word, work, world, girl, first — везде один и тот же звук.'],
+    words:['work','word','world','girl','first','early','learn','person'],
+    pairs:[['walk','work'],['ward','word'],['bed','bird'],['ten','turn'],['hot','hurt']],
+    phrases:['The early bird gets the worm.','Her first word.','The girl works on Thursday.','It is the worst weather in the world.'] },
+
+  { id:'ae', ipa:'æ', ph:['æ','ɛ'], name:'Широкий Æ', ex:'bad',
+    ru:'Bad и bed у русских звучат одинаково, оба через «э».',
+    how:['Открой рот широко, как для «а», челюсть вниз.','Уголки губ растяни в стороны и скажи «э». Получится что-то среднее.','Звук длинный, не торопись: baaad, maaan.'],
+    words:['bad','cat','man','back','thanks','happy','family','apple'],
+    pairs:[['bed','bad'],['men','man'],['said','sad'],['pen','pan'],['head','had']],
+    phrases:['That man is mad.','I had a bad plan.','Thanks, Dad, I am happy.','The black cat sat on my hat.'] },
+
+  { id:'ih', ipa:'ɪ', ph:['ɪ','i'], name:'Короткий I и долгий EE', ex:'ship',
+    ru:'Ship и sheep, live и leave сливаются в одно русское «и».',
+    how:['Короткий ɪ: рот расслаблен, звук между «и» и «э», очень короткий.','Долгий i: улыбка, язык напряжён, звук тянется.','Разница не только в длине. Меняется качество: sit ближе к «сэт», чем к «сиит».'],
+    words:['sit','big','this','live','minute','business','women','quick'],
+    pairs:[['sheep','ship'],['leave','live'],['seat','sit'],['feel','fill'],['heat','hit'],['reach','rich']],
+    phrases:['This is it.','Sit in this seat.','Fill it with milk.','It is a big business trip.'] },
+
+  { id:'uu', ipa:'ʊ', ph:['ʊ','u'], name:'Короткий U и долгий OO', ex:'good',
+    ru:'Full и fool, look и Luke звучат одинаково.',
+    how:['Короткий ʊ: губы почти не вытягиваются, звук расслабленный, между «у» и «ы».','Долгий u: губы трубочкой, тянется.','Good, look, book, put, could, should — везде короткий.'],
+    words:['good','look','book','put','could','should','woman','full'],
+    pairs:[['fool','full'],['pool','pull'],['Luke','look'],['suit','soot'],['food','foot']],
+    phrases:['Look at this good book.','You should put it there.','Could you pull the door?','The cook took the sugar.'] },
+
+  { id:'uh', ipa:'ʌ', ph:['ʌ','ɑ'], name:'Cup против cop', ex:'cup',
+    ru:'Luck и lock, cup и cop у русских одинаковые.',
+    how:['ʌ (cup): рот почти закрыт, короткое расслабленное «а».','ɑ (cop): рот открыт широко, как у врача, звук длинный: «а-а».','В американском английском буква o в hot, not, job, stop читается как ɑ, а не как русское «о».'],
+    words:['cup','love','money','come','much','country','enough','mother'],
+    pairs:[['cop','cup'],['lock','luck'],['doll','dull'],['boss','bus'],['shot','shut'],['calm','come']],
+    phrases:['My brother loves his job.','Come on, it is not much money.','Hot coffee in a cup.','Nothing stops a lot of luck.'] },
+
+  { id:'ng', ipa:'ŋ', ph:['ŋ'], name:'Носовой NG', ex:'sing',
+    ru:'Sing превращается в «син» или «синг» с отчётливым «г» на конце.',
+    how:['Задняя часть языка прижата к нёбу, как перед «к». Кончик языка лежит внизу.','Воздух идёт через нос. Зажми нос — звук должен пропасть.','В конце не открывай смычку: никакого «г» и «к» после звука.'],
+    words:['sing','long','thing','going','doing','morning','English','thinking'],
+    pairs:[['thin','thing'],['sin','sing'],['ran','rang'],['win','wing'],['sun','sung']],
+    phrases:['I am going shopping in the morning.','Bring a long string.','Nothing is wrong.','I am thinking about singing.'] },
+
+  { id:'h', ipa:'h', ph:['h'], name:'Мягкий H', ex:'home',
+    ru:'Вместо лёгкого выдоха получается русское «х» с трением в горле.',
+    how:['Это просто выдох. Подыши на стекло, чтобы оно запотело — вот этот звук.','Язык лежит и не участвует. В горле ничего не скребёт.','Сразу после выдоха идёт гласная: h-ome, h-elp.'],
+    words:['he','have','home','help','happy','hello','behind','who'],
+    pairs:[['art','heart'],['eat','heat'],['air','hair'],['old','hold'],['ear','hear']],
+    phrases:['He has a huge house.','Hello, how are you?','Help her hold it.','Who is behind him?'] },
+
+  { id:'fin', ipa:'d', ph:['b','d','g','z','v','ʒ','dʒ'], name:'Звонкий конец слова', ex:'bad',
+    ru:'Русский язык оглушает конец слова: «сад» звучит как «сат». В английском это меняет слово: bad становится bat.',
+    how:['Не выключай голос до самого конца слова.','Гласную перед звонким согласным тяни дольше: baaad против bat.','Последний согласный можно сказать тихо, но он остаётся звонким.'],
+    words:['bad','dog','big','have','is','was','job','love'],
+    pairs:[['bat','bad'],['back','bag'],['leaf','leave'],['rice','rise'],['cap','cab'],['bet','bed']],
+    phrases:['The dog is big.','I have a bad job.','She loves his eyes.','Five bags of food.'] },
+
+  { id:'ptk', ipa:'p', ph:['p','t','k'], name:'P, T, K с придыханием', ex:'time',
+    ru:'Русские «п», «т», «к» сухие. Без придыхания американец слышит b, d, g: time звучит как dime.',
+    how:['В начале слова и ударного слога после p, t, k идёт толчок воздуха.','Поднеси ладонь ко рту и скажи pen. Ладонь должна почувствовать воздух.','T произноси кончиком языка на бугорках за верхними зубами, а не на самих зубах.'],
+    words:['pen','time','key','people','table','coffee','party','take'],
+    pairs:[['buy','pie'],['die','tie'],['goat','coat'],['bear','pear'],['down','town']],
+    phrases:['Take your time.','Peter has two cups of tea.','Can you keep the key?','Pay ten percent.'] },
+
+  { id:'l', ipa:'l', ph:['l'], name:'Тёмная L', ex:'feel',
+    ru:'В конце слова выходит либо мягкое «ль», либо твёрдое русское «л» от зубов.',
+    how:['Кончик языка на бугорках за верхними зубами, не на зубах.','В конце слова и перед согласной задняя часть языка поднята, звук глухой и глубокий: feel ≈ «фи-ул».','Никогда не смягчай: milk, а не «мильк».'],
+    words:['feel','call','milk','people','little','table','world','help'],
+    pairs:[['fee','feel'],['go','goal'],['bow','bowl'],['so','soul'],['tie','tile']],
+    phrases:['I will call you later.','A little milk, please.','Tell all the people.','It is a beautiful local school.'] },
+
+  { id:'flap', ipa:'t', ph:[], name:'Американская T между гласными', ex:'water',
+    ru:'Water с чёткой «т» звучит по-британски или по-русски. Американцы говорят быстрый удар, почти «д».',
+    how:['T между гласными — это один лёгкий удар кончиком языка, как очень короткое русское «р».','Water ≈ «уо-дэр», better ≈ «бэ-дэр», city ≈ «си-ди».','То же на стыке слов: get it ≈ «гэ-дит», a lot of ≈ «э-ло-дэв».'],
+    words:['water','better','city','little','party','meeting','bottle','later'],
+    pairs:[],
+    phrases:['Get it out of here.','What a pretty little city.','I have got to go to a meeting.','Put it on the bottle of water.'] },
+
+  { id:'ow', ipa:'oʊ', ph:['oʊ'], name:'Дифтонг OU', ex:'go',
+    ru:'Go, no, home произносят с коротким русским «о», и no начинает звучать как «но».',
+    how:['Это два звука подряд: начинаешь с «о» и скользишь к «у».','Губы в процессе стягиваются в трубочку.','Проверка на слух: no должно звучать как «ноу», а не «но».'],
+    words:['go','no','home','know','phone','most','only','open'],
+    pairs:[['not','note'],['hop','hope'],['cost','coast'],['got','goat'],['want',"won't"]],
+    phrases:["I don't know.",'Go home alone.','Show me the phone.','Only the old road is open.'] },
+
+  { id:'schwa', ipa:'ə', ph:['ə'], name:'Шва и ударение', ex:'about',
+    ru:'Русские проговаривают каждую гласную полностью: «ба-на-на», «ком-пью-тер». В английском безударные гласные сжимаются.',
+    how:['Безударная гласная — короткое расслабленное «э/а», рот почти не двигается.','Ударный слог длиннее, громче и выше остальных: ba-NA-na.','Чем сильнее контраст между ударным и безударным, тем естественнее звучит.'],
+    words:['about','today','banana','computer','problem','American','photograph','photography'],
+    pairs:[],
+    phrases:['A cup of coffee for you.','I can do it today.','What are you going to do about it?','The photographer took a photograph.'] },
+
+  { id:'link', ipa:'‿', ph:[], name:'Связки и ритм', ex:'pick it up', flu:true,
+    ru:'Каждое слово произносится отдельно, с паузой и одинаковым весом. Звучит как робот.',
+    how:['Согласная в конце слова цепляется за гласную следующего: pick it up ≈ «пи-ки-тап».','Служебные слова (to, of, a, the, can) короткие и тихие. Смысловые — длинные и громкие.','Здесь оценивается плавность и интонация, а не отдельные звуки.'],
+    words:[],
+    pairs:[],
+    phrases:['Pick it up.','Turn it off.','Not at all.','What do you want to do?','Did you eat yet?','Let me think about it.','I am going to get a cup of coffee.','Could you send it over as soon as possible?'] },
+
+  { id:'work', ipa:'✆', ph:[], name:'Фразы для созвонов и встреч', ex:'Does that work for you?', flu:true, pack:true,
+    ru:'Готовые рабочие фразы. Отрабатывай до автоматизма, чтобы на встрече не думать о звуках.',
+    how:['Сначала послушай медленно, потом в обычном темпе.','Повторяй, пока оценка не станет стабильно выше 85.'],
+    words:[],
+    pairs:[],
+    phrases:['Thanks for taking the time to meet with me.','Let me walk you through the numbers.','What does your budget look like this quarter?','We can deliver the first video by Thursday.','Does that work for you?','I will send over the proposal this afternoon.','Let us schedule a quick follow-up call next week.','That is a great question, let me think about it.'] }
+];
+
+/* порядок по умолчанию: что сильнее всего выдаёт русский акцент */
+const DEFAULT_ORDER = ['th','dh','w','r','ae','ih','er','ng','uh','h','fin','uu','ow','l','ptk','schwa','flap','link'];
+
+const SCAN = [
+  { t:'I think this weather is worth a thousand thanks.', focus:['th','dh','w'] },
+  { t:'Victor went to work very early on Wednesday.', focus:['w','er'] },
+  { t:'The bad man sat on a red bed with a black hat.', focus:['ae','fin'] },
+  { t:'She will sit in this seat and eat a little bit of fish.', focus:['ih'] },
+  { t:'Look, you should put the good food in the blue pool room.', focus:['uu'] },
+  { t:'My brother loves hot coffee and a cup of honey.', focus:['uh','h'] },
+  { t:'Bring the long thing and keep singing the song.', focus:['ng'] },
+  { t:'The girl turned thirty and learned the first words of the world.', focus:['er','l'] },
+  { t:"Don't go home alone, I hope you know the road.", focus:['ow','h'] },
+  { t:'Please take ten cups of tea to the park by the big dog.', focus:['ptk','fin'] },
+  { t:'Rarely are there three red cars right around the corner.', focus:['r'] },
+  { t:'What are you going to do about it today?', focus:['schwa','link'] }
+];
+
+/* подсказка по звуку: что делать, если он просел */
+const PH_TIP = {
+  'θ':'Язык между зубами, дуй без голоса. Не «с» и не «т».',
+  'ð':'Язык между зубами и голос. Не «з» и не «д».',
+  'w':'Губы трубочкой, зубы не касаются губы.',
+  'v':'Верхние зубы на нижней губе, жужжи.',
+  'r':'Язык оттянут назад и ничего не касается. Не раскатывай.',
+  'ɝ':'Сразу R с голосом, без «о» и «ё» перед ним.',
+  'ɚ':'Короткая безударная R: язык оттянут, звук слабый.',
+  'æ':'Рот шире: челюсть вниз, уголки губ в стороны.',
+  'ɛ':'Короткое открытое «э», рот открыт меньше, чем для æ.',
+  'ɪ':'Короткий и расслабленный, ближе к «э», чем к «и».',
+  'i':'Тяни и улыбайся: долгое напряжённое «и».',
+  'ʊ':'Короткий, губы не вытягивай.',
+  'u':'Губы трубочкой, тяни.',
+  'ʌ':'Короткое расслабленное «а», рот почти закрыт.',
+  'ɑ':'Широко открой рот, длинное «а-а».',
+  'ɔ':'Открытое «о» с опущенной челюстью.',
+  'ŋ':'Воздух через нос, без «г» на конце.',
+  'h':'Просто выдох, без трения в горле.',
+  'l':'Кончик на бугорках за зубами. Не смягчай.',
+  'ə':'Самый короткий звук. Не проговаривай гласную полностью.',
+  'oʊ':'Скользи от «о» к «у», губы стягиваются.',
+  'eɪ':'Скользи от «э» к «й»: «эй».',
+  'aɪ':'Скользи от широкого «а» к «й».',
+  'aʊ':'Скользи от «а» к «у».',
+  'p':'Добавь толчок воздуха после звука.',
+  't':'Кончик языка на бугорках за зубами, с придыханием.',
+  'k':'Добавь толчок воздуха после звука.',
+  'b':'Держи голос до конца, не оглушай в «п».',
+  'd':'Держи голос до конца, не оглушай в «т».',
+  'g':'Держи голос до конца, не оглушай в «к».',
+  'z':'Держи голос: жужжит, а не шипит как «с».',
+  'ʒ':'Звонкое «ж», мягче русского.',
+  'dʒ':'Слитное мягкое «дж».',
+  'tʃ':'Мягкое «ч».',
+  'ʃ':'Мягче русского «ш», язык ближе к зубам.',
+  's':'Чистое «с», кончик языка у бугорков.',
+  'f':'Верхние зубы на нижней губе, без голоса.',
+  'n':'Кончик языка на бугорках, не на зубах.',
+  'm':'Губы сомкнуты, воздух через нос.',
+  'j':'Короткий «й» перед гласной.'
+};
+
+/* конкретные подмены: ожидался > прозвучал */
+const SUBS = {
+  'θ>s':'Вместо TH прозвучало «с». Высунь кончик языка между зубами.',
+  'θ>t':'Вместо TH прозвучало «т». Не прижимай язык, оставь щель для воздуха.',
+  'θ>f':'Вместо TH прозвучало «ф». Работает язык, а не нижняя губа.',
+  'ð>z':'Вместо TH прозвучало «з». Язык между зубами, а не за ними.',
+  'ð>d':'Вместо TH прозвучало «д». Не прижимай язык, пусть воздух проходит.',
+  'ð>v':'Вместо TH прозвучало «в». Работает язык, а не губа.',
+  'w>v':'W прозвучала как «в». Убери зубы с губы, сделай губы трубочкой.',
+  'v>w':'V прозвучала как W. Здесь зубы должны касаться нижней губы.',
+  'v>f':'V оглушилась в «ф». Включи голос.',
+  'æ>ɛ':'Прозвучало «э» вместо æ. Открой рот шире: bad, а не bed.',
+  'ɛ>æ':'Рот открыт слишком широко: тут короткое «э».',
+  'ɪ>i':'Короткий ɪ получился как долгое «и». Расслабь рот: ship, а не sheep.',
+  'i>ɪ':'Долгий звук вышел коротким. Потяни и улыбнись: sheep, а не ship.',
+  'ʊ>u':'Короткий ʊ получился как долгое «у». Не вытягивай губы.',
+  'u>ʊ':'Долгое «у» вышло коротким. Вытяни губы и потяни.',
+  'ʌ>ɑ':'Рот открыт слишком широко: cup, а не cop.',
+  'ɑ>ʌ':'Открой рот шире и потяни: cop, а не cup.',
+  'ɑ>ɔ':'Прозвучало русское «о». В американском тут широкое «а».',
+  'ŋ>n':'Вместо NG прозвучало «н». Работает задняя часть языка, кончик лежит внизу.',
+  'ŋ>g':'После NG появилось «г». Заканчивай звук в нос.',
+  'ŋ>k':'После NG появилось «к». Заканчивай звук в нос.',
+  'd>t':'Конец слова оглушился: «д» стала «т». Держи голос до конца.',
+  'b>p':'Конец слова оглушился: «б» стала «п». Держи голос до конца.',
+  'g>k':'Конец слова оглушился: «г» стала «к». Держи голос до конца.',
+  'z>s':'Z оглушилась в «с». Держи голос, звук жужжит.',
+  'p>b':'Не хватило придыхания, P слышится как B.',
+  't>d':'Не хватило придыхания, T слышится как D.',
+  'k>g':'Не хватило придыхания, K слышится как G.',
+  'oʊ>ɔ':'Прозвучало короткое «о». Доведи звук до «у»: «оу».',
+  'oʊ>ɑ':'Прозвучало «а». Начни с «о» и доведи до «у».',
+  'ɝ>ɔr':'Прозвучало «ор». Тут сразу R, без «о».',
+  'ɝ>ɛr':'Прозвучало «эр». Тут сразу R, без гласной перед ним.',
+  'r>l':'R прозвучала как L. Кончик языка не касается нёба.',
+  'l>r':'L прозвучала как R. Кончик языка упирается за верхние зубы.',
+  'h>k':'H получилась слишком жёсткой. Просто выдох.'
+};
+
+/* омофоны: распознаватель браузера может выдать любой вариант написания */
+const HOMO = [
+  ['whale','wail'],['veil','vale'],['dough','doe'],['sun','son'],['hear','here'],['hair','hare'],['air','heir'],
+  ['die','dye'],['tie','thai'],['pear','pair','pare'],['pie','pi'],['buy','by','bye'],['bear','bare'],['four','for'],
+  ['two','to','too'],['know','no'],['soul','sole'],['right','write'],['lead','led'],['their','there'],
+  ['wait','weight'],['week','weak'],['would','wood'],['wine','whine'],['wet','whet'],['which','witch'],['where','wear'],
+  ['whole','hole'],['meet','meat'],['see','sea'],['be','bee'],['hi','high'],['i','eye'],['new','knew'],['one','won'],
+  ['our','hour'],['road','rode'],['so','sew'],['some','sum'],['through','threw'],['red','read'],
+  ['suit','suite'],['ok','okay']
+];
+
+const NUMWORDS = { '0':'zero','1':'one','2':'two','3':'three','4':'four','5':'five','6':'six','7':'seven','8':'eight','9':'nine','10':'ten','30':'thirty','3000':'three thousand','3,000':'three thousand' };
+
+const REGIONS = ['eastus','eastus2','westus','westus2','westus3','centralus','northcentralus','southcentralus','canadacentral','brazilsouth','westeurope','northeurope','uksouth','francecentral','germanywestcentral','swedencentral','switzerlandnorth','norwayeast','uaenorth','centralindia','southeastasia','eastasia','japaneast','koreacentral','australiaeast'];
+
+const VOICES = [
+  ['en-US-AndrewNeural','Andrew, мужской'],
+  ['en-US-AvaNeural','Ava, женский'],
+  ['en-US-GuyNeural','Guy, мужской'],
+  ['en-US-JennyNeural','Jenny, женский']
+];
+
+</script>
+<script>
+'use strict';
+/* ---------- База ---------- */
+const SDK_URL = 'https://cdn.jsdelivr.net/npm/microsoft-cognitiveservices-speech-sdk@1.53.0/distrib/browser/microsoft.cognitiveservices.speech.sdk.bundle-min.js';
+const LS_KEY = 'accentgym.v1';
+const $ = s => document.querySelector(s);
+const app = $('#app');
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+const cls = s => s >= 80 ? 'good' : s >= 60 ? 'mid' : 'bad';
+const day = (d = new Date()) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+const plural = (n, one, few, many) => { const a = n % 10, b = n % 100; return a === 1 && b !== 11 ? one : a >= 2 && a <= 4 && (b < 12 || b > 14) ? few : many; };
+const L = id => LESSONS.find(l => l.id === id);
+const normPh = p => String(p || '').replace(/[ˈˌː.\s]/g, '').replace(/ɹ/g, 'r').replace(/ɡ/g, 'g');
+
+function fresh() { return { v:1, key:'', region:'eastus', voice:'en-US-AndrewNeural', ph:{}, lessons:{}, days:{}, scans:[], reps:0, custom:'' }; }
+function load() {
+  try { const o = JSON.parse(localStorage.getItem(LS_KEY) || 'null'); return Object.assign(fresh(), o && typeof o === 'object' ? o : {}); }
+  catch (e) { return fresh(); }
+}
+function save() { try { localStorage.setItem(LS_KEY, JSON.stringify(S)); } catch (e) {} }
+let S = load();
+
+const SRClass = window.SpeechRecognition || window.webkitSpeechRecognition;
+const hasMic = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+/* на телефонах распознавание браузера и своя запись не делят микрофон */
+const MOBILE = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
+function mode() { if (S.key && hasMic) return 'azure'; if (SRClass) return 'browser'; return 'none'; }
+
+function bump(o, k, score) {
+  const x = o[k] || (o[k] = { n:0, avg:score });
+  x.avg = x.n ? x.avg * 0.75 + score * 0.25 : score;
+  x.n++;
+}
+function streak() {
+  let n = 0; const d = new Date();
+  if (!S.days[day(d)]) d.setDate(d.getDate() - 1);
+  while (S.days[day(d)]) { n++; d.setDate(d.getDate() - 1); }
+  return n;
+}
+function avgAll() {
+  const xs = Object.values(S.lessons).filter(x => x.n);
+  return xs.length ? Math.round(xs.reduce((a, x) => a + x.avg, 0) / xs.length) : null;
+}
+
+/* ---------- План ---------- */
+function lessonScore(l) {
+  const xs = l.ph.map(p => S.ph[p]).filter(x => x && x.n >= 3);
+  if (xs.length) return Math.round(xs.reduce((a, x) => a + x.avg, 0) / xs.length);
+  const x = S.lessons[l.id];
+  return x && x.n ? Math.round(x.avg) : null;
+}
+function ranked() {
+  return LESSONS.filter(l => !l.pack).map(l => {
+    const s = lessonScore(l); let base = DEFAULT_ORDER.indexOf(l.id); if (base < 0) base = 30;
+    return { l, key: s == null ? 70 + base * 0.5 : s + base * 0.01 };
+  }).sort((a, b) => a.key - b.key).map(x => x.l);
+}
+function itemsOf(l) {
+  const words = [];
+  for (let i = 0; i < l.words.length; i += 4) words.push({ kind:'words', lesson:l.id, text:l.words.slice(i, i + 4).join(', ') });
+  const pairs = l.pairs.map(([a, b]) => ({ kind:'pair', lesson:l.id, a, b, text:a + ', ' + b }));
+  const phrases = l.phrases.map(t => ({ kind:'phrase', lesson:l.id, text:t }));
+  return { words, pairs, phrases };
+}
+function rot(arr, n, off) { const out = []; for (let i = 0; i < Math.min(n, arr.length); i++) out.push(arr[(off + i) % arr.length]); return out; }
+function buildSession() {
+  const q = [];
+  ranked().slice(0, 3).forEach(l => {
+    const it = itemsOf(l), off = (S.lessons[l.id] && S.lessons[l.id].n) || 0;
+    const part = [...rot(it.words, 1, off), ...rot(it.pairs, 2, off), ...rot(it.phrases, 2, off)];
+    if (part.length < 5) rot(it.phrases, it.phrases.length, off).forEach(p => { if (part.length < 5 && !part.includes(p)) part.push(p); });
+    q.push(...part);
+  });
+  return q;
+}
+
+/* ---------- Запись с микрофона → WAV 16 кГц ---------- */
+function resample(x, from, to) {
+  if (from === to) return x;
+  const ratio = from / to, n = Math.floor(x.length / ratio), out = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const a = Math.floor(i * ratio), b = Math.min(x.length, Math.max(a + 1, Math.floor((i + 1) * ratio)));
+    let s = 0; for (let j = a; j < b; j++) s += x[j];
+    out[i] = s / (b - a);
+  }
+  return out;
+}
+function wavBlob(pcm, rate) {
+  const buf = new ArrayBuffer(44 + pcm.length * 2), v = new DataView(buf);
+  const str = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+  str(0, 'RIFF'); v.setUint32(4, 36 + pcm.length * 2, true); str(8, 'WAVE'); str(12, 'fmt ');
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, rate, true);
+  v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); str(36, 'data'); v.setUint32(40, pcm.length * 2, true);
+  for (let i = 0; i < pcm.length; i++) { const s = Math.max(-1, Math.min(1, pcm[i])); v.setInt16(44 + i * 2, s < 0 ? s * 0x8000 : s * 0x7FFF, true); }
+  return new Blob([buf], { type:'audio/wav' });
+}
+const Rec = {
+  stream:null, ctx:null, src:null, node:null, mute:null, chunks:[], on:false, level:0,
+  async start() {
+    if (!hasMic) { const e = new Error('nomic'); e.name = 'NoMic'; throw e; }
+    if (!this.stream || !this.stream.active) {
+      this.stream = await navigator.mediaDevices.getUserMedia({ audio:{ channelCount:1, echoCancellation:true, noiseSuppression:true, autoGainControl:true } });
+    }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!this.ctx || this.ctx.state === 'closed') this.ctx = new AC();
+    if (this.ctx.state === 'suspended') await this.ctx.resume();
+    this.src = this.ctx.createMediaStreamSource(this.stream);
+    this.node = this.ctx.createScriptProcessor(4096, 1, 1);
+    this.mute = this.ctx.createGain(); this.mute.gain.value = 0;
+    this.chunks = []; this.level = 0;
+    this.node.onaudioprocess = e => {
+      if (!this.on) return;
+      const d = e.inputBuffer.getChannelData(0); this.chunks.push(new Float32Array(d));
+      let s = 0, c = 0; for (let i = 0; i < d.length; i += 8) { s += d[i] * d[i]; c++; }
+      this.level = Math.sqrt(s / c);
+    };
+    this.src.connect(this.node); this.node.connect(this.mute); this.mute.connect(this.ctx.destination);
+    this.on = true;
+  },
+  stop() {
+    if (!this.on) return null;
+    this.on = false; this.level = 0;
+    try { this.src.disconnect(); this.node.disconnect(); this.mute.disconnect(); } catch (e) {}
+    let n = 0; for (const c of this.chunks) n += c.length;
+    const all = new Float32Array(n); let o = 0; for (const c of this.chunks) { all.set(c, o); o += c.length; }
+    this.chunks = [];
+    const pcm = resample(all, this.ctx.sampleRate, 16000);
+    let peak = 0; for (let i = 0; i < pcm.length; i++) { const a = Math.abs(pcm[i]); if (a > peak) peak = a; }
+    if (peak > 0.02 && peak < 0.7) { const g = 0.9 / peak; for (let i = 0; i < pcm.length; i++) pcm[i] *= g; }
+    return { wav:wavBlob(pcm, 16000), dur:pcm.length / 16000, peak };
+  },
+  close() {
+    this.on = false;
+    if (this.stream) { this.stream.getTracks().forEach(t => t.stop()); this.stream = null; }
+  }
+};
+
+/* ---------- Azure: оценка по фонемам и образцовая озвучка ---------- */
+let sdkP = null;
+function loadSDK() {
+  if (window.SpeechSDK) return Promise.resolve(window.SpeechSDK);
+  if (!sdkP) sdkP = new Promise((res, rej) => {
+    const s = document.createElement('script'); s.src = SDK_URL; s.async = true;
+    s.onload = () => window.SpeechSDK ? res(window.SpeechSDK) : (sdkP = null, rej({ code:'sdk-load' }));
+    s.onerror = () => { sdkP = null; rej({ code:'sdk-load' }); };
+    document.head.appendChild(s);
+  });
+  return sdkP;
+}
+function withTimeout(p, ms) { return Promise.race([p, new Promise((_, rej) => setTimeout(() => rej({ code:'timeout' }), ms))]); }
+
+async function azureAssess(wav, refText) {
+  const SDK = await loadSDK();
+  const sc = SDK.SpeechConfig.fromSubscription(S.key, S.region);
+  sc.speechRecognitionLanguage = 'en-US';
+  sc.outputFormat = SDK.OutputFormat.Detailed;
+  sc.setProperty(SDK.PropertyId.Speech_SegmentationSilenceTimeoutMs, '1500');
+  const ac = SDK.AudioConfig.fromWavFileInput(new File([wav], 'take.wav', { type:'audio/wav' }));
+  const pa = new SDK.PronunciationAssessmentConfig(refText, SDK.PronunciationAssessmentGradingSystem.HundredMark, SDK.PronunciationAssessmentGranularity.Phoneme, true);
+  pa.phonemeAlphabet = 'IPA'; pa.nbestPhonemeCount = 5; pa.enableProsodyAssessment = true;
+  const rec = new SDK.SpeechRecognizer(sc, ac);
+  pa.applyTo(rec);
+  const run = new Promise((res, rej) => {
+    rec.recognizeOnceAsync(r => {
+      try {
+        if (r.reason === SDK.ResultReason.RecognizedSpeech) res(JSON.parse(r.properties.getProperty(SDK.PropertyId.SpeechServiceResponse_JsonResult)));
+        else if (r.reason === SDK.ResultReason.NoMatch) rej({ code:'nomatch' });
+        else { const c = SDK.CancellationDetails.fromResult(r); rej({ code:'cancel', detail:String(c.errorDetails || '') }); }
+      } catch (e) { rej({ code:'cancel', detail:String(e && e.message || e) }); }
+      try { rec.close(); } catch (e) {}
+    }, e => { try { rec.close(); } catch (x) {} rej({ code:'cancel', detail:String(e) }); });
+  });
+  return parseAzure(await withTimeout(run, 30000));
+}
+function parseAzure(j) {
+  const nb = j && j.NBest && j.NBest[0];
+  if (!nb || !nb.Words || !nb.Words.length) throw { code:'nomatch' };
+  const pa = nb.PronunciationAssessment || {};
+  const r = v => v == null ? null : Math.round(v);
+  const words = nb.Words.map(w => {
+    const wp = w.PronunciationAssessment || {};
+    return {
+      w:String(w.Word || ''), score:r(wp.AccuracyScore) || 0, err:wp.ErrorType || 'None',
+      ph:(w.Phonemes || []).map(p => {
+        const pp = p.PronunciationAssessment || {}, exp = normPh(p.Phoneme), nbp = pp.NBestPhonemes || [];
+        const top = nbp.length ? normPh(nbp[0].Phoneme) : '';
+        return { p:exp, score:r(pp.AccuracyScore) || 0, alt:top && top !== exp ? top : '' };
+      }).filter(p => p.p)
+    };
+  });
+  return { engine:'azure', overall:r(pa.PronScore != null ? pa.PronScore : pa.AccuracyScore) || 0, acc:r(pa.AccuracyScore), flu:r(pa.FluencyScore), comp:r(pa.CompletenessScore), pros:r(pa.ProsodyScore), words, heard:String(nb.Display || j.DisplayText || '') };
+}
+const xml = s => String(s).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&apos;' }[c]));
+async function azureTTS(text, slow, voice) {
+  const SDK = await loadSDK();
+  const sc = SDK.SpeechConfig.fromSubscription(S.key, S.region);
+  sc.speechSynthesisOutputFormat = SDK.SpeechSynthesisOutputFormat.Audio24Khz48KBitRateMonoMp3;
+  const syn = new SDK.SpeechSynthesizer(sc, null);
+  const ssml = '<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="en-US"><voice name="' + xml(voice || S.voice) + '"><prosody rate="' + (slow ? '-40%' : '-5%') + '">' + xml(text) + '</prosody></voice></speak>';
+  const run = new Promise((res, rej) => {
+    syn.speakSsmlAsync(ssml, r => {
+      try { syn.close(); } catch (e) {}
+      if (r.reason === SDK.ResultReason.SynthesizingAudioCompleted && r.audioData && r.audioData.byteLength) res(new Blob([r.audioData], { type:'audio/mpeg' }));
+      else rej({ code:'cancel', detail:String(r.errorDetails || 'tts') });
+    }, e => { try { syn.close(); } catch (x) {} rej({ code:'cancel', detail:String(e) }); });
+  });
+  return withTimeout(run, 20000);
+}
+
+/* ---------- Воспроизведение ---------- */
+const out = new Audio(); out.preload = 'auto';
+const ttsCache = new Map();
+let unlocked = false;
+function unlockAudio() {
+  if (unlocked) return; unlocked = true;
+  try { out.src = URL.createObjectURL(wavBlob(new Float32Array(800), 16000)); const p = out.play(); if (p && p.catch) p.catch(() => {}); } catch (e) {}
+}
+function stopSay() { try { out.pause(); } catch (e) {} try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch (e) {} }
+function browserSay(text, slow) {
+  if (!window.speechSynthesis) return false;
+  const u = new SpeechSynthesisUtterance(text); u.lang = 'en-US'; u.rate = slow ? 0.55 : 0.95;
+  const vs = speechSynthesis.getVoices().filter(v => /^en[-_]US/i.test(v.lang));
+  const pick = vs.find(v => /Samantha|Google US English|Aria|Ava|Jenny|Zira/i.test(v.name)) || vs[0];
+  if (pick) u.voice = pick;
+  speechSynthesis.speak(u); return true;
+}
+async function say(text, slow) {
+  stopSay();
+  if (mode() === 'azure') {
+    try {
+      const k = S.voice + '|' + (slow ? 1 : 0) + '|' + text;
+      let url = ttsCache.get(k);
+      if (!url) { url = URL.createObjectURL(await azureTTS(text, slow)); ttsCache.set(k, url); }
+      out.src = url; await out.play(); return true;
+    } catch (e) { /* падаем на голос браузера */ }
+  }
+  return browserSay(text, slow);
+}
+function playUrl(url) { stopSay(); out.src = url; const p = out.play(); if (p && p.catch) p.catch(() => {}); }
+
+/* ---------- Базовый режим: распознавание браузера, проверка по словам ---------- */
+const CANON = {}; HOMO.forEach(g => g.forEach(x => { CANON[x] = g[0]; }));
+const canon = t => CANON[t] || t;
+function toks(s) {
+  return String(s).toLowerCase().replace(/[’‘`]/g, "'").replace(/\d[\d,]*/g, m => NUMWORDS[m] || m)
+    .replace(/[^a-z0-9' ]+/g, ' ').split(/\s+/).map(t => t.replace(/'/g, '')).filter(Boolean);
+}
+function align(T, H) {
+  const n = T.length, m = H.length, d = [];
+  for (let i = 0; i <= n; i++) { d.push(new Array(m + 1).fill(0)); d[i][0] = i; }
+  for (let j = 0; j <= m; j++) d[0][j] = j;
+  for (let i = 1; i <= n; i++) for (let j = 1; j <= m; j++)
+    d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (T[i - 1] === H[j - 1] ? 0 : 1));
+  const res = new Array(n).fill(null); let i = n, j = m;
+  while (i > 0 || j > 0) {
+    if (i > 0 && j > 0 && d[i][j] === d[i - 1][j - 1] + (T[i - 1] === H[j - 1] ? 0 : 1)) { res[i - 1] = { ok:T[i - 1] === H[j - 1], h:j - 1 }; i--; j--; }
+    else if (i > 0 && d[i][j] === d[i - 1][j] + 1) { res[i - 1] = { ok:false, h:-1 }; i--; }
+    else j--;
+  }
+  return res;
+}
+function srStart() {
+  const r = new SRClass(); r.lang = 'en-US'; r.interimResults = false; r.maxAlternatives = 5; r.continuous = true;
+  const finals = []; let err = null, done; const ended = new Promise(res => { done = res; });
+  r.onresult = e => { for (let i = e.resultIndex; i < e.results.length; i++) if (e.results[i].isFinal) { const a = []; for (let j = 0; j < e.results[i].length; j++) a.push(e.results[i][j].transcript); finals.push(a); } };
+  r.onerror = e => { err = e.error; };
+  r.onend = () => done({ finals, err });
+  r.start();
+  return { stop() { try { r.stop(); } catch (e) {} return Promise.race([ended, new Promise(res => setTimeout(() => res({ finals, err }), 4000))]); }, abort() { try { r.abort(); } catch (e) {} } };
+}
+function browserAssess(item, sr) {
+  if (!sr.finals.length) throw { code:sr.err ? 'sr-' + sr.err : 'nomatch' };
+  const T = toks(item.text), Tc = T.map(canon);
+  let best = null;
+  for (let k = 0; k < 1; k++) { // только верхняя гипотеза: запасные варианты прощают ошибки
+    const text = sr.finals.map(a => a[Math.min(k, a.length - 1)]).join(' ');
+    const H = toks(text), al = align(Tc, H.map(canon)), ok = al.filter(x => x && x.ok).length;
+    if (!best || ok > best.ok) best = { ok, al, H, text };
+  }
+  const orig = item.text.split(/\s+/).map(w => w.replace(/^[^A-Za-z0-9']+|[^A-Za-z0-9']+$/g, '')).filter(Boolean);
+  const show = orig.length === T.length ? orig : T;
+  const words = T.map((t, i) => {
+    const a = best.al[i] || { ok:false, h:-1 };
+    return { w:show[i], score:a.ok ? 100 : 0, err:a.ok ? 'None' : (a.h < 0 ? 'Omission' : 'Mispronunciation'), heardAs:!a.ok && a.h >= 0 ? best.H[a.h] : '', ph:[] };
+  });
+  return { engine:'browser', overall:Math.round(100 * best.ok / Math.max(1, T.length)), acc:null, flu:null, comp:null, pros:null, words, heard:best.text.trim() };
+}
+
+/* ---------- Разбор результата ---------- */
+function phTip(p, alt) {
+  if (alt && SUBS[p + '>' + alt]) return SUBS[p + '>' + alt];
+  if (PH_TIP[p]) return PH_TIP[p];
+  if (p.length > 1 && p.endsWith('r')) return PH_TIP.r;
+  return 'Звук просел. Послушай образец медленно и повтори за ним.';
+}
+function tipsFor(item, R) {
+  const tips = [];
+  if (R.engine === 'azure') {
+    const low = [];
+    R.words.forEach(w => { if (w.err === 'Omission' || w.err === 'Insertion') return; w.ph.forEach(p => { if (p.score < 60) low.push({ p:p.p, alt:p.alt, score:p.score, w:w.w }); }); });
+    low.sort((a, b) => a.score - b.score);
+    const seen = new Set();
+    for (const x of low) { const k = x.p + '>' + x.alt; if (seen.has(k) || seen.has(x.p + '>')) continue; seen.add(k); tips.push({ sym:x.p, text:phTip(x.p, x.alt), word:x.w }); if (tips.length === 3) break; }
+    const miss = R.words.filter(w => w.err === 'Omission').map(w => w.w);
+    if (miss.length) tips.push({ sym:'∅', text:'Пропущено: ' + miss.join(', ') + '. Прочитай фразу целиком.' });
+    if (R.flu != null && R.flu < 70 && R.words.length > 3) tips.push({ sym:'‿', text:'Много пауз между словами. Сцепляй слова и говори одной волной.' });
+    if (R.pros != null && R.pros < 65 && R.words.length > 3) tips.push({ sym:'↗', text:'Интонация ровная. Выделяй ударные слова голосом: длиннее и выше.' });
+    tips.length = Math.min(tips.length, 4);
+  } else {
+    const l = item.lesson && L(item.lesson);
+    R.words.forEach(w => {
+      if (w.err === 'None' || tips.length >= 3) return;
+      if (w.err === 'Omission') { tips.push({ sym:'∅', text:'Слово «' + w.w + '» не распозналось. Скажи его чётче.' }); return; }
+      const a = canon(toks(w.w)[0] || ''), b = canon(w.heardAs);
+      const pair = l && l.pairs.find(p => { const x = canon(p[0].toLowerCase()), y = canon(p[1].toLowerCase()); return (x === a && y === b) || (x === b && y === a); });
+      tips.push({ sym:l ? l.ipa : '≠', text:'Вместо «' + w.w + '» услышалось «' + w.heardAs + '». ' + (pair ? l.how[0] : 'Послушай образец медленно и повтори.') });
+    });
+  }
+  return tips;
+}
+function worstWord(R) {
+  let bi = -1, bs = 101;
+  R.words.forEach((w, i) => { if (w.ph.length && w.score < bs) { bs = w.score; bi = i; } });
+  return bi;
+}
+function commit(item, R) {
+  S.reps++; S.days[day()] = (S.days[day()] || 0) + 1;
+  if (R.engine === 'azure') R.words.forEach(w => { if (w.err === 'Omission' || w.err === 'Insertion') return; w.ph.forEach(p => { bump(S.ph, p.p, p.score); if (P && P.scan) bump(P.agg, p.p, p.score); }); });
+  const score = (item.lesson && L(item.lesson) && L(item.lesson).flu && R.flu != null) ? Math.round((R.overall + R.flu) / 2) : R.overall;
+  if (item.lesson) bump(S.lessons, item.lesson, score);
+  if (item.focus) item.focus.forEach(id => bump(S.lessons, id, R.overall));
+  if (P) P.scores[P.i] = Math.max(P.scores[P.i] || 0, R.overall);
+  save();
+}
+function errText(e) {
+  const c = e && e.code, d = String((e && e.detail) || '');
+  if (e && e.name === 'NotAllowedError') return 'Нет доступа к микрофону. Разреши его для этой страницы в настройках браузера.';
+  if (e && e.name === 'NotFoundError') return 'Микрофон не найден. Подключи его и попробуй ещё раз.';
+  if (e && e.name === 'NoMic') return 'Микрофон недоступен. Страница должна быть открыта по https.';
+  if (c === 'silent') return 'Тебя не слышно. Проверь микрофон и говори громче.';
+  if (c === 'nomatch') return 'Не разобрал речь. Попробуй ещё раз, ближе к микрофону.';
+  if (c === 'timeout') return 'Azure не ответил вовремя. Проверь интернет и попробуй ещё раз.';
+  if (c === 'sdk-load') return 'Не загрузился модуль Azure. Проверь интернет.';
+  if (c === 'cancel') {
+    if (/401|403|authentication|subscription|access denied/i.test(d)) return 'Azure не принял ключ. Проверь ключ и регион в настройках.';
+    if (/429|quota|too many/i.test(d)) return 'Лимит Azure на этот месяц исчерпан или слишком много запросов подряд.';
+    if (/1006|unable to contact|connection|websocket|network/i.test(d)) return 'Нет связи с Azure. Проверь интернет и регион в настройках. Из России может понадобиться VPN.';
+    return 'Azure вернул ошибку: ' + d.slice(0, 140);
+  }
+  if (c === 'sr-not-allowed' || c === 'sr-service-not-allowed') return 'Браузер не дал доступ к распознаванию речи. Разреши микрофон для этой страницы.';
+  if (c === 'sr-network') return 'Распознавание браузера не дозвонилось до сервера. Проверь интернет.';
+  if (c === 'sr-no-speech') return 'Тебя не слышно. Говори сразу после нажатия.';
+  if (c === 'sr-audio-capture') return 'Браузер не смог открыть микрофон. Закрой другие приложения с микрофоном и повтори.';
+  return 'Что-то пошло не так. Попробуй ещё раз.';
+}
+
+/* ---------- Плеер ---------- */
+let P = null, sr = null, autoStop = 0;
+function startPlayer(title, queue, opt) {
+  if (!queue.length) return;
+  P = Object.assign({ title, queue, i:0, R:null, sel:-1, state:'idle', msg:'', err:false, done:false, scores:[], agg:{}, scan:false, myUrl:'' }, opt || {});
+  document.body.classList.add('playing'); window.scrollTo(0, 0); render();
+}
+function closePlayer() {
+  clearTimeout(autoStop); stopSay(); if (sr) { sr.abort(); sr = null; } Rec.stop(); Rec.close();
+  if (P && P.myUrl) URL.revokeObjectURL(P.myUrl);
+  P = null; document.body.classList.remove('playing'); render();
+}
+const cur = () => P.queue[P.i];
+const refText = it => it.text.replace(/[—–/]/g, ' ');
+const sayText = it => (it.kind === 'words' || it.kind === 'pair') ? it.text.replace(/,\s*/g, '. ') + '.' : it.text;
+function meter() {
+  const b = $('.mic'); if (!b || !P || P.state !== 'rec') return;
+  b.style.setProperty('--lvl', Math.min(1, Rec.level * 7).toFixed(2));
+  requestAnimationFrame(meter);
+}
+async function micToggle() {
+  if (!P || P.done || P.state === 'busy' || P.state === 'starting') return;
+  if (P.state === 'idle') {
+    stopSay(); P.R = null; P.msg = ''; P.err = false;
+    const m = mode();
+    if (m === 'none') { P.err = true; P.msg = 'В этом браузере нет ни микрофона, ни распознавания. Открой страницу по https в Chrome или Safari.'; return render(); }
+    P.engine = m; P.state = 'starting';
+    try {
+      if (m === 'azure') await Rec.start();
+      else { sr = srStart(); if (!MOBILE) Rec.start().catch(() => {}); }
+      if (!P) { Rec.stop(); Rec.close(); return; }
+      P.state = 'rec'; render(); meter();
+      autoStop = setTimeout(micToggle, 30000);
+    } catch (e) { if (!P) return; P.err = true; P.msg = errText(e); P.state = 'idle'; render(); }
+    return;
+  }
+  clearTimeout(autoStop);
+  P.state = 'busy'; P.msg = 'Разбираю запись'; render();
+  const item = cur(); let take = null;
+  try { take = Rec.stop(); } catch (e) {}
+  if (take && take.dur > 0.3) { if (P.myUrl) URL.revokeObjectURL(P.myUrl); P.myUrl = URL.createObjectURL(take.wav); }
+  try {
+    let R;
+    if (P.engine === 'azure') {
+      if (!take || take.dur < 0.4 || take.peak < 0.01) throw { code:'silent' };
+      R = await (window.AG._assess || azureAssess)(take.wav, refText(item));
+    } else { const res = await sr.stop(); sr = null; R = browserAssess(item, res); }
+    if (!P) return;
+    P.R = R; P.sel = worstWord(R); P.msg = ''; commit(item, R);
+  } catch (e) { if (!P) return; P.err = true; P.msg = errText(e); }
+  P.state = 'idle'; render();
+}
+function nextItem(step) {
+  if (!P || P.state !== 'idle') return;
+  stopSay();
+  if (P.i + step >= P.queue.length) return finish();
+  P.i = Math.max(0, P.i + step); P.R = null; P.sel = -1; P.msg = ''; P.err = false;
+  if (P.myUrl) { URL.revokeObjectURL(P.myUrl); P.myUrl = ''; }
+  render(); window.scrollTo(0, 0);
+}
+function finish() {
+  P.done = true; Rec.close();
+  const got = P.scores.filter(x => x != null);
+  P.avg = got.length ? Math.round(got.reduce((a, b) => a + b, 0) / got.length) : null;
+  if (P.scan && P.avg != null) {
+    const weak = Object.entries(P.agg).filter(([, x]) => x.avg < 80).sort((a, b) => a[1].avg - b[1].avg).slice(0, 6).map(([p, x]) => [p, Math.round(x.avg)]);
+    S.scans.push({ d:day(), avg:P.avg, engine:P.engine || mode(), weak });
+    if (S.scans.length > 30) S.scans.shift();
+    save();
+  }
+  render(); window.scrollTo(0, 0);
+}
+
+function viewResult(item) {
+  const R = P.R; if (!R) return '';
+  const az = R.engine === 'azure', c = cls(R.overall);
+  const verdict = az
+    ? (R.overall >= 90 ? 'Звучит чисто' : R.overall >= 80 ? 'Хорошо, почти чисто' : R.overall >= 60 ? 'Понятно, но акцент слышен' : 'Тут есть над чем поработать')
+    : (R.overall === 100 ? 'Все слова распознались' : R.overall >= 60 ? 'Часть слов распозналась не так' : 'Браузер тебя почти не понял');
+  let h = '<div class="res card"><div class="scorerow"><div class="score ' + c + '">' + R.overall + '</div><div><div class="verdict">' + verdict + '</div>'
+    + '<div class="muted small">' + (az ? 'Общая оценка произношения из 100' : 'Доля распознанных слов. Базовый режим звуки по отдельности не оценивает') + '</div></div></div>';
+  if (az) {
+    const sub = (v, t) => v == null ? '' : '<div class="sub"><b>' + v + '</b><span>' + t + '</span></div>';
+    h += '<div class="subs">' + sub(R.acc, 'Точность') + sub(R.flu, 'Беглость') + sub(R.comp, 'Полнота') + sub(R.pros, 'Мелодика') + '</div>';
+  }
+  h += '<div class="words">' + R.words.map((w, i) => {
+    const k = w.err === 'Omission' ? 'bad miss' : w.err === 'Insertion' ? 'extra' : cls(w.score);
+    return w.ph.length
+      ? '<button class="w ' + k + '" data-act="word" data-i="' + i + '" aria-pressed="' + (i === P.sel) + '">' + esc(w.w) + '</button>'
+      : '<span class="w ' + k + '">' + esc(w.w) + '</span>';
+  }).join('') + '</div>';
+  if (!az && R.heard) h += '<div class="heard">Браузер услышал: <span class="ipa">' + esc(R.heard) + '</span></div>';
+  if (az && P.sel >= 0 && R.words[P.sel]) {
+    const w = R.words[P.sel];
+    h += '<div class="strip-cap">Звуки в слове «' + esc(w.w) + '». Нажми на другое слово, чтобы разобрать его.</div><div class="strip">'
+      + w.ph.map(p => '<div class="ph ' + cls(p.score) + '"><b>' + esc(p.p) + '</b><span>' + p.score + '</span>' + (p.alt && p.score < 80 ? '<em>вышло ' + esc(p.alt) + '</em>' : '') + '</div>').join('') + '</div>';
+  }
+  const tips = tipsFor(item, R);
+  if (tips.length) h += '<ul class="tips">' + tips.map(t => '<li><span class="ipa">' + esc(t.sym) + '</span><span>' + esc(t.text) + (t.word ? ' <span class="muted">Слово: ' + esc(t.word) + '.</span>' : '') + '</span></li>').join('') + '</ul>';
+  return h + '</div>';
+}
+const MIC_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
+const STOP_SVG = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2"/></svg>';
+function viewPlayer() {
+  if (P.done) return viewDone();
+  const it = cur(), l = it.lesson && L(it.lesson);
+  const kind = { words:'Слова', pair:'Пара: разница должна быть слышна', phrase:'Фраза', scan:'Диагностика: прочитай вслух в обычном темпе', custom:'Твой текст' }[it.kind];
+  const target = it.kind === 'pair' ? esc(it.a) + '<span class="sep">/</span>' + esc(it.b) : esc(it.text);
+  const rec = P.state === 'rec', busy = P.state === 'busy';
+  const status = P.msg ? esc(P.msg) : rec ? 'Говори. Нажми ещё раз, когда закончишь' : P.R ? '' : 'Послушай образец, потом нажми и скажи сам';
+  let h = '<div class="ptop"><button class="x" data-act="close" aria-label="Закрыть тренировку">×</button><div class="bar"><i style="width:' + Math.round(100 * P.i / P.queue.length) + '%"></i></div><div class="count">' + (P.i + 1) + ' / ' + P.queue.length + '</div></div>';
+  h += '<div class="card"><div class="kind">' + kind + (l ? '. Урок: ' + esc(l.name) : '') + '</div><p class="target' + (it.text.length > 46 ? ' long' : '') + '" lang="en">' + target + '</p>'
+    + '<div class="listen"><button class="btn" data-act="say">Слушать</button><button class="btn" data-act="say-slow">Медленно</button>' + (P.myUrl ? '<button class="btn" data-act="mine">Моя запись</button>' : '') + '</div>'
+    + (l ? '<details class="how"><summary>Как делать этот звук</summary><ol class="steps">' + l.how.map(s => '<li>' + esc(s) + '</li>').join('') + '</ol></details>' : '')
+    + '</div>';
+  h += '<div class="micwrap"><button class="mic' + (rec ? ' rec' : busy ? ' busy' : '') + '" data-act="mic" aria-label="' + (rec ? 'Остановить запись' : 'Записать') + '"' + (busy ? ' disabled' : '') + '>' + (rec ? STOP_SVG : MIC_SVG) + '</button>'
+    + '<div class="status' + (P.err ? ' err' : '') + '" role="status"' + (P.err ? ' style="color:var(--bad)"' : '') + '>' + status + '</div></div>';
+  h += viewResult(it);
+  const last = P.i === P.queue.length - 1;
+  h += '<div class="pfoot">' + (P.R ? '<button class="btn" data-act="mic">Ещё раз</button>' : '<button class="btn ghost" data-act="next">Пропустить</button>')
+    + (P.R ? '<button class="btn primary" data-act="next">' + (last ? 'Закончить' : 'Дальше') + '</button>' : '') + '</div>';
+  return h;
+}
+function viewDone() {
+  const weakItems = P.queue.filter((it, i) => P.scores[i] != null && P.scores[i] < 80);
+  let h = '<h1>' + (P.scan ? 'Диагностика готова' : 'Тренировка закончена') + '</h1>';
+  if (P.avg == null) h += '<p class="muted">Ни одной записи не сделано. Оценки нет.</p>';
+  else {
+    h += '<div class="card"><div class="scorerow"><div class="score ' + cls(P.avg) + '">' + P.avg + '</div><div><div class="verdict">Средняя оценка</div><div class="muted small">' + P.scores.filter(x => x != null).length + ' из ' + P.queue.length + ' заданий записано</div></div></div></div>';
+    if (P.scan) {
+      const weak = Object.entries(P.agg).filter(([, x]) => x.avg < 80).sort((a, b) => a[1].avg - b[1].avg).slice(0, 6);
+      if (P.engine === 'azure' && !weak.length) h += '<div class="note" style="margin-top:12px">Слабых звуков не нашлось: все выше 80. Дальше работай над плавностью и интонацией.</div>';
+      else if (weak.length) {
+        h += '<h2>Твои слабые звуки</h2><div class="strip">' + weak.map(([p, x]) => '<div class="ph ' + cls(x.avg) + '"><b>' + esc(p) + '</b><span>' + Math.round(x.avg) + '</span></div>').join('') + '</div>'
+          + '<ul class="tips">' + weak.slice(0, 4).map(([p]) => '<li><span class="ipa">' + esc(p) + '</span><span>' + esc(phTip(p, '')) + '</span></li>').join('') + '</ul>';
+      } else h += '<div class="note warn" style="margin-top:12px">Базовый режим видит только слова, а не звуки. План перестроен по фразам, где слова не распознались. Точную карту звуков даст ключ Azure в настройках.</div>';
+      const top = ranked()[0];
+      h += '<p style="margin-top:16px">План перестроен. Первым идёт урок «' + esc(top.name) + '».</p>';
+    }
+    h += '<h2>По заданиям</h2><div class="list">' + P.queue.map((it, i) => '<div class="item" style="grid-template-columns:1fr auto"><div class="ipa" lang="en" style="font-size:19px">' + esc(it.kind === 'pair' ? it.a + ' / ' + it.b : it.text) + '</div>' + (P.scores[i] != null ? '<span class="pill ' + cls(P.scores[i]) + '">' + P.scores[i] + '</span>' : '<span class="pill">пропуск</span>') + '</div>').join('') + '</div>';
+  }
+  h += '<div class="pfoot">' + (weakItems.length ? '<button class="btn" data-act="redo">Повторить слабые (' + weakItems.length + ')</button>' : '') + '<button class="btn primary" data-act="close">Готово</button></div>';
+  return h;
+}
+
+/* ---------- Экраны ---------- */
+function modeNote() {
+  const m = mode();
+  if (m === 'azure') return '';
+  if (m === 'browser') return '<div class="note warn" style="margin-top:16px"><b>Базовый режим.</b> Сейчас проверяю по словам через распознавание браузера. Разбор каждого звука включается ключом Azure Speech: бесплатно до 5 часов аудио в месяц. <a href="#settings">Подключить</a></div>';
+  return '<div class="note err" style="margin-top:16px"><b>Нет доступа к микрофону.</b> ' + (S.key ? 'Ключ сохранён, но страница открыта не по https.' : 'В этом браузере нет распознавания речи.') + ' Открой страницу по https в Chrome или Safari.</div>';
+}
+function viewToday() {
+  const r = ranked(), top = r[0], st = streak(), avg = avgAll();
+  const names = r.slice(0, 3).map(l => l.name).join(', ');
+  let h = '<div class="hero"><div class="glyph" aria-hidden="true"><small>/</small>' + esc(top.ipa) + '<small>/</small></div><div><h1>' + esc(top.name) + '</h1><p class="muted" style="margin:0">' + esc(top.ru) + '</p></div></div>';
+  h += '<button class="btn primary wide" data-act="session" style="margin-top:14px">Начать тренировку</button><p class="hint" style="text-align:center">Около 10 минут. Сегодня в плане: ' + esc(names) + '.</p>';
+  if (!S.scans.length) h += '<div class="card" style="margin-top:16px"><b>Сначала диагностика</b><p class="muted small" style="margin:6px 0 12px">12 фраз, три минуты. Найду звуки, которые выдают акцент именно у тебя, и перестрою план под них.</p><button class="btn wide" data-act="scan">Пройти диагностику</button></div>';
+  h += '<div class="stats"><div class="stat"><b>' + st + '</b><span>' + plural(st, 'день', 'дня', 'дней') + ' подряд</span></div><div class="stat"><b>' + S.reps + '</b><span>' + plural(S.reps, 'запись', 'записи', 'записей') + ' всего</span></div><div class="stat"><b>' + (avg == null ? '—' : avg) + '</b><span>средняя оценка</span></div></div>';
+  h += modeNote();
+  h += '<h2>Быстрый старт</h2><div class="list">'
+    + '<button class="item" data-act="lesson-go" data-id="work"><span class="sym" aria-hidden="true">✆</span><span><span class="t">Фразы для созвонов и встреч</span><br><span class="d">Does that work for you?</span></span><span></span></button>'
+    + '<a class="item" href="#text" style="text-decoration:none;color:inherit"><span class="sym" aria-hidden="true">¶</span><span><span class="t">Свой текст</span><br><span class="d">Питч, скрипт звонка, что угодно</span></span><span></span></a></div>';
+  return h;
+}
+function lessonRow(l) {
+  const s = lessonScore(l);
+  return '<a class="item" href="#lesson-' + l.id + '" style="text-decoration:none;color:inherit"><span class="sym" aria-hidden="true">' + esc(l.ipa) + '</span><span><span class="t">' + esc(l.name) + '</span><br><span class="d ipa" lang="en">' + esc(l.ex) + '</span></span>' + (s == null ? '<span class="pill">новый</span>' : '<span class="pill ' + cls(s) + '">' + s + '</span>') + '</a>';
+}
+function viewSounds() {
+  return '<h1>Звуки</h1><p class="muted">Сверху то, что сильнее всего выдаёт акцент. После диагностики порядок подстроится под тебя.</p><div class="list">'
+    + ranked().map(lessonRow).join('') + LESSONS.filter(l => l.pack).map(lessonRow).join('') + '</div>';
+}
+function viewLesson(id) {
+  const l = L(id); if (!l) return viewSounds();
+  const it = itemsOf(l), s = lessonScore(l);
+  let h = '<a class="back" href="#sounds">‹ Все звуки</a><div class="lesson-head"><div class="glyph" aria-hidden="true">' + esc(l.ipa) + '</div><div><h1>' + esc(l.name) + '</h1>' + (s == null ? '' : '<span class="pill ' + cls(s) + '">оценка ' + s + '</span>') + '</div></div>';
+  h += '<p>' + esc(l.ru) + '</p><div class="card"><b>Как делать</b><ol class="steps" style="margin-top:10px">' + l.how.map(x => '<li>' + esc(x) + '</li>').join('') + '</ol></div>';
+  h += '<button class="btn primary wide" data-act="lesson-all" data-id="' + l.id + '" style="margin-top:16px">Тренировать весь урок</button><div class="row" style="margin-top:10px">'
+    + (it.words.length ? '<button class="btn" data-act="lesson-part" data-id="' + l.id + '" data-part="words">Слова</button>' : '')
+    + (it.pairs.length ? '<button class="btn" data-act="lesson-part" data-id="' + l.id + '" data-part="pairs">Пары</button>' : '')
+    + '<button class="btn" data-act="lesson-part" data-id="' + l.id + '" data-part="phrases">Фразы</button></div>';
+  h += '<h2>Что внутри</h2><div class="card ipa" lang="en" style="font-size:19px;line-height:1.7">'
+    + (l.words.length ? esc(l.words.join(', ')) + '<br>' : '') + (l.pairs.length ? esc(l.pairs.map(p => p.join(' / ')).join(';  ')) + '<br>' : '') + l.phrases.map(esc).join('<br>') + '</div>';
+  return h;
+}
+function splitText(t) {
+  const out = [];
+  (t.match(/[^.!?\n]+[.!?]*/g) || []).forEach(s => {
+    s = s.replace(/\s+/g, ' ').trim(); if (!/[a-z]/i.test(s)) return;
+    const w = s.split(' ');
+    if (w.length <= 18) return out.push(s);
+    for (let i = 0; i < w.length; i += 14) out.push(w.slice(i, i + 14).join(' '));
+  });
+  return out.slice(0, 60);
+}
+function viewText() {
+  return '<h1>Свой текст</h1><p class="muted">Вставь питч, скрипт звонка или что угодно на английском. Разобью на фразы и проверю каждую.</p>'
+    + '<textarea class="in" id="custom" lang="en" spellcheck="false" placeholder="Hi, thanks for taking my call. I run a video production company here in Denver...">' + esc(S.custom) + '</textarea>'
+    + '<div id="text-msg" class="hint"></div><button class="btn primary wide" data-act="text-go" style="margin-top:12px">Тренировать этот текст</button>';
+}
+function viewProgress() {
+  const st = streak(), avg = avgAll();
+  let h = '<h1>Прогресс</h1><div class="stats"><div class="stat"><b>' + st + '</b><span>' + plural(st, 'день', 'дня', 'дней') + ' подряд</span></div><div class="stat"><b>' + S.reps + '</b><span>' + plural(S.reps, 'запись', 'записи', 'записей') + ' всего</span></div><div class="stat"><b>' + (avg == null ? '—' : avg) + '</b><span>средняя оценка</span></div></div>';
+  const phs = Object.entries(S.ph).filter(([, x]) => x.n >= 2).sort((a, b) => a[1].avg - b[1].avg);
+  h += '<h2>Карта звуков</h2>';
+  h += phs.length ? '<p class="muted small">От самых слабых к сильным. Цифра — средняя оценка по последним записям.</p><div class="grid">' + phs.map(([p, x]) => '<div class="ph ' + cls(x.avg) + '" title="замеров: ' + x.n + '"><b>' + esc(p) + '</b><span>' + Math.round(x.avg) + '</span></div>').join('') + '</div>'
+    : '<div class="note">' + (mode() === 'azure' ? 'Карта появится после первых записей. Начни с диагностики.' : 'Карта звуков строится только в режиме Azure. В базовом режиме считаются оценки по урокам.') + '</div>';
+  const done = LESSONS.filter(l => lessonScore(l) != null).sort((a, b) => lessonScore(a) - lessonScore(b));
+  if (done.length) h += '<h2>Уроки</h2><div class="list">' + done.map(lessonRow).join('') + '</div>';
+  h += '<h2>Диагностики</h2>';
+  h += S.scans.length ? '<div class="list">' + S.scans.slice().reverse().map(s => '<div class="item" style="grid-template-columns:1fr auto"><div><span class="t">' + esc(s.d) + '</span><br><span class="d">' + (s.weak && s.weak.length ? 'Слабые: <span class="ipa">' + s.weak.map(w => esc(w[0])).join(' ') + '</span>' : 'базовый режим, по словам') + '</span></div><span class="pill ' + cls(s.avg) + '">' + s.avg + '</span></div>').join('') + '</div>' : '<p class="muted">Пока ни одной.</p>';
+  h += '<button class="btn wide" data-act="scan" style="margin-top:12px">Пройти диагностику</button>';
+  return h;
+}
+function viewSettings() {
+  const m = mode();
+  let h = '<h1>Настройки</h1>';
+  h += '<div class="note' + (m === 'azure' ? '' : m === 'browser' ? ' warn' : ' err') + '"><b>' + (m === 'azure' ? 'Полный режим.' : m === 'browser' ? 'Базовый режим.' : 'Речь недоступна.') + '</b> '
+    + (m === 'azure' ? 'Оценка каждого звука через Azure Speech, образец читает нейроголос.' : m === 'browser' ? 'Проверка по словам через распознавание браузера, образец читает голос системы.' : 'Открой страницу по https в Chrome или Safari.') + '</div>';
+  h += '<h2>Разбор по звукам</h2><p class="muted small">Нужен свой ключ Azure Speech. Бесплатный тариф F0 даёт 5 часов распознавания и 500 тысяч символов озвучки в месяц, этого хватает на ежедневные тренировки.</p>'
+    + '<ol class="setup small"><li>Зайди на <a href="https://portal.azure.com" target="_blank" rel="noopener">portal.azure.com</a> и создай аккаунт. Карта нужна для проверки, на тарифе F0 с неё ничего не списывают.</li><li>Создай ресурс Speech (в поиске портала: Speech services), тариф Free F0, регион например East US.</li><li>В ресурсе открой раздел с ключами и скопируй ключ и регион.</li><li>Вставь их сюда и нажми «Сохранить и проверить».</li></ol>'
+    + '<label class="f" for="key">Ключ</label><input class="in" id="key" type="password" autocomplete="off" spellcheck="false" value="' + esc(S.key) + '" placeholder="32 символа или длиннее">'
+    + '<label class="f" for="region">Регион</label><input class="in" id="region" list="regions" autocomplete="off" spellcheck="false" value="' + esc(S.region) + '"><datalist id="regions">' + REGIONS.map(r => '<option value="' + r + '">').join('') + '</datalist>'
+    + '<div class="hint">Пишется слитно и строчными, как в портале: eastus, westeurope.</div>'
+    + '<div class="row" style="margin-top:14px"><button class="btn primary" data-act="key-save">Сохранить и проверить</button>' + (S.key ? '<button class="btn" data-act="key-clear">Убрать ключ</button>' : '') + '</div><div id="key-msg" class="hint" role="status"></div>';
+  h += '<h2>Голос образца</h2><select class="in" id="voice"' + (m === 'azure' ? '' : ' disabled') + '>' + VOICES.map(v => '<option value="' + v[0] + '"' + (v[0] === S.voice ? ' selected' : '') + '>' + esc(v[1]) + '</option>').join('') + '</select>'
+    + '<div class="row" style="margin-top:10px"><button class="btn" data-act="voice-test">Послушать</button></div>' + (m === 'azure' ? '' : '<div class="hint">Без ключа образец читает встроенный голос системы.</div>');
+  h += '<h2>Данные</h2><p class="muted small">Ключ и прогресс хранятся только в этом браузере. Запись голоса уходит на оценку ' + (m === 'azure' ? 'в Azure' : 'в сервис распознавания браузера') + ', приложение её не сохраняет.</p><button class="btn" data-act="reset">Сбросить прогресс</button>';
+  return h;
+}
+
+/* ---------- Роутер и события ---------- */
+function render() {
+  if (P) { app.innerHTML = viewPlayer(); return; }
+  const h = (location.hash || '#today').slice(1);
+  let tab = h, html;
+  if (h.startsWith('lesson-')) { tab = 'sounds'; html = viewLesson(h.slice(7)); }
+  else if (h === 'sounds') html = viewSounds();
+  else if (h === 'text') html = viewText();
+  else if (h === 'progress') html = viewProgress();
+  else if (h === 'settings') html = viewSettings();
+  else { tab = 'today'; html = viewToday(); }
+  app.innerHTML = html;
+  document.querySelectorAll('nav.tabs a').forEach(a => { if (a.dataset.tab === tab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+}
+let modalCb = null;
+function ask(text, yes, cb) { $('#modal-text').textContent = text; $('#modal-yes').textContent = yes; modalCb = cb; $('#modal').hidden = false; $('#modal-yes').focus(); }
+function lessonQueue(l, part) { const it = itemsOf(l); return part ? it[part] : [...it.words, ...it.pairs, ...it.phrases]; }
+
+const ACT = {
+  session() { startPlayer('Тренировка', buildSession()); },
+  scan() { startPlayer('Диагностика', SCAN.map(s => ({ kind:'scan', text:s.t, focus:s.focus })), { scan:true }); },
+  'lesson-go'(d) { const l = L(d.id); if (l) startPlayer(l.name, lessonQueue(l)); },
+  'lesson-all'(d) { const l = L(d.id); if (l) startPlayer(l.name, lessonQueue(l)); },
+  'lesson-part'(d) { const l = L(d.id); if (l) startPlayer(l.name, lessonQueue(l, d.part)); },
+  'text-go'() {
+    const t = $('#custom').value; S.custom = t; save();
+    const q = splitText(t).map(s => ({ kind:'custom', text:s }));
+    if (!q.length) { $('#text-msg').textContent = 'Тут нет английского текста. Вставь хотя бы одну фразу латиницей.'; $('#text-msg').style.color = 'var(--bad)'; return; }
+    startPlayer('Свой текст', q);
+  },
+  close() { closePlayer(); },
+  mic() { micToggle(); },
+  next() { nextItem(1); },
+  say() { say(sayText(cur()), false); },
+  'say-slow'() { say(sayText(cur()), true); },
+  mine() { if (P.myUrl) playUrl(P.myUrl); },
+  word(d) { P.sel = +d.i; render(); },
+  redo() { const q = P.queue.filter((it, i) => P.scores[i] != null && P.scores[i] < 80), t = P.title; P = null; startPlayer(t, q); },
+  async 'key-save'() {
+    const msg = $('#key-msg'), key = $('#key').value.trim(), region = $('#region').value.trim().toLowerCase().replace(/\s+/g, '');
+    if (!key || !region) { msg.textContent = 'Нужны и ключ, и регион.'; msg.style.color = 'var(--bad)'; return; }
+    const old = [S.key, S.region]; S.key = key; S.region = region;
+    msg.style.color = ''; msg.textContent = 'Проверяю ключ';
+    try { const b = await azureTTS('Ready.', false); ttsCache.clear(); save(); render(); $('#key-msg').textContent = 'Ключ работает. Включён полный режим.'; $('#key-msg').style.color = 'var(--good)'; playUrl(URL.createObjectURL(b)); }
+    catch (e) { S.key = old[0]; S.region = old[1]; msg.textContent = errText(e) + ' Ключ не сохранён.'; msg.style.color = 'var(--bad)'; }
+  },
+  'key-clear'() { ask('Убрать ключ Azure? Приложение вернётся в базовый режим.', 'Убрать', () => { S.key = ''; save(); render(); }); },
+  'voice-test'() { const v = $('#voice'); if (v && !v.disabled) { S.voice = v.value; save(); } say('This is how the model voice sounds.', false); },
+  reset() { ask('Сбросить весь прогресс? Ключ Azure останется.', 'Сбросить', () => { const k = [S.key, S.region, S.voice]; S = fresh(); S.key = k[0]; S.region = k[1]; S.voice = k[2]; save(); render(); }); },
+  'modal-no'() { $('#modal').hidden = true; modalCb = null; },
+  'modal-yes'() { $('#modal').hidden = true; const cb = modalCb; modalCb = null; if (cb) cb(); }
+};
+document.addEventListener('click', e => {
+  unlockAudio();
+  const b = e.target.closest('[data-act]'); if (!b || b.disabled) return;
+  const f = ACT[b.dataset.act]; if (f) { e.preventDefault(); f(b.dataset); }
+});
+document.addEventListener('change', e => {
+  if (e.target.id === 'voice') { S.voice = e.target.value; save(); }
+  if (e.target.id === 'custom') { S.custom = e.target.value; save(); }
+});
+document.addEventListener('keydown', e => {
+  if (!$('#modal').hidden) { if (e.key === 'Escape') ACT['modal-no'](); return; }
+  if (!P || P.done || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+  if (e.code === 'Space') { e.preventDefault(); unlockAudio(); micToggle(); }
+  else if (e.key === 'Enter' || e.key === 'ArrowRight') { if (e.target.tagName !== 'BUTTON' || e.key === 'ArrowRight') { e.preventDefault(); nextItem(1); } }
+  else if (e.key === 'l' || e.key === 'L' || e.key === 'д' || e.key === 'Д') say(sayText(cur()), false);
+  else if (e.key === 'Escape') closePlayer();
+});
+window.addEventListener('hashchange', () => { if (P) closePlayer(); else render(); window.scrollTo(0, 0); });
+window.addEventListener('pagehide', () => { Rec.close(); });
+if (window.speechSynthesis) speechSynthesis.getVoices();
+window.AG = { get S() { return S; }, get P() { return P; }, parseAzure, browserAssess, align, toks, splitText, ranked, buildSession, resample, wavBlob, mode, Rec, azureAssess, errText };
+render();
+
+</script>
+</body>
+</html>
