@@ -99,7 +99,22 @@ p{margin:0 0 12px}
 .count{font:600 14px var(--ui);color:var(--muted);min-width:44px;text-align:right}
 .kind{font-size:14px;color:var(--muted);margin-bottom:4px}
 .target{font:400 34px/1.25 var(--ipa);margin:0 0 6px;overflow-wrap:anywhere}
-.target.long{font-size:26px}
+.target.long{font-size:27px}
+.target.xl{font-size:23px;line-height:1.4}
+/* разметка трудных мест */
+mark.hs{background:var(--accent-wash);color:var(--accent);border-radius:4px;padding:0 1px;box-shadow:inset 0 -2px 0 var(--accent)}
+b.st{font-weight:700}
+.wk{color:var(--muted);font-size:.86em}
+.tie{color:var(--accent);padding:0 1px}
+.ar{color:var(--accent);font:600 .8em var(--ui);padding-left:3px}
+.brk{color:var(--muted)}
+.legend{font-size:13.5px;color:var(--muted);margin-top:2px}
+.inside{font-size:19px;line-height:1.6}
+.inside p{margin:0 0 8px}
+.inside p:last-child{margin:0}
+.glyph.wide{font-size:60px;min-width:0}
+.lesson-head .glyph.wide{font-size:52px}
+.item .sym.wide{font-size:18px}
 .target .sep{color:var(--muted);padding:0 .25em}
 .listen{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 4px}
 .listen .btn{flex:1;min-height:42px;padding:0 8px;font-size:15px;white-space:nowrap}
@@ -176,158 +191,307 @@ body.playing nav.tabs{display:none}
 .modal{position:fixed;inset:0;z-index:20;background:rgba(8,14,26,.55);display:grid;place-items:center;padding:20px}
 .modal .card{max-width:420px;width:100%}
 [hidden]{display:none!important}
-@media (max-width:380px){.glyph{font-size:88px}.target{font-size:28px}.subs{grid-template-columns:repeat(2,minmax(0,1fr))}.listen .btn{font-size:14px}}
+.hero h1{overflow-wrap:anywhere}
+@media (max-width:380px){.glyph{font-size:88px}.glyph.wide{font-size:48px}.target{font-size:28px}.subs{grid-template-columns:repeat(2,minmax(0,1fr))}.listen .btn{font-size:14px}}
 </style>
 </head>
 <body>
 <main id="app" aria-live="polite"></main>
 <nav class="tabs" aria-label="Разделы"><div>
   <a href="#today" data-tab="today"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z"/></svg>Сегодня</a>
-  <a href="#sounds" data-tab="sounds"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4"/></svg>Звуки</a>
+  <a href="#sounds" data-tab="sounds"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4"/></svg>Уроки</a>
   <a href="#text" data-tab="text"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5h14M5 10h14M5 15h9M5 20h6"/></svg>Свой текст</a>
   <a href="#progress" data-tab="progress"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Прогресс</a>
   <a href="#settings" data-tab="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></svg>Настройки</a>
 </div></nav>
 <div class="modal" id="modal" hidden><div class="card" role="dialog" aria-modal="true"><p id="modal-text"></p><div class="row"><button class="btn" data-act="modal-no">Отмена</button><button class="btn primary" data-act="modal-yes" id="modal-yes">Да</button></div></div></div>
 <script>
-/* ---------- Контент: звуки, упражнения, диагностика ---------- */
+/* ---------- Контент ----------
+   Разметка трудных мест (видна только в обучении, в тесте снимается):
+   [..] место, где живёт звук урока   {..} ударное слово   ~..~ слабое слово
+   _ слитно   ↗ ↘ тон   | короткая пауза */
 const LESSONS = [
   { id:'th', ipa:'θ', ph:['θ'], name:'Глухой TH', ex:'think',
     ru:'У русских вместо него выходит «с», «т» или «ф»: sink, tink, fink.',
     how:['Кончик языка положи между зубами, чуть высуни наружу.','Дуй воздух в щель между языком и верхними зубами. Голоса нет, только шипение.','Проверка: язык спрятался за зубы — получилось «с». Язык прижал — получилось «т».'],
-    words:['think','thank','three','thing','both','month','nothing','healthy'],
-    pairs:[['sink','think'],['tree','three'],['mouse','mouth'],['pass','path'],['free','three']],
-    phrases:['I think so.','Thanks for everything.','Three thousand things.','Both of them think the same thing.'] },
+    words:['[th]ink','[th]ank','[th]ree','[th]ing','bo[th]','mon[th]','no[th]ing','heal[th]y'],
+    pairs:[['[s]ink','[th]ink'],['[t]ree','[th]ree'],['mou[se]','mou[th]'],['pa[ss]','pa[th]'],['[f]ree','[th]ree']],
+    phrases:['I [th]ink so.','[Th]anks for every[th]ing.','[Th]ree [th]ousand [th]ings.','Bo[th] of them [th]ink the same [th]ing.'],
+    long:['I [th]ink we should [th]ank bo[th] of them for every[th]ing they did this mon[th].',
+      'My [th]irty-[th]ird bir[th]day is on [Th]ursday, the [th]irteen[th] of next mon[th].',
+      'No[th]ing is wor[th] more than your heal[th], and I [th]ink you know it.',
+      'We walked [th]rough the nor[th] pa[th] and saw [th]ree [th]ousand [th]ings wor[th] a photo.',
+      '[Th]anks for [th]inking it [th]rough, I owe you some[th]ing for bo[th] ideas.'] },
 
   { id:'dh', ipa:'ð', ph:['ð'], name:'Звонкий TH', ex:'this',
     ru:'Обычно превращается в «з» или «д»: zis, dis.',
     how:['Язык там же, где у think: между зубами.','Теперь включи голос. Язык должен слегка вибрировать и щекотать.','Слова the, this, that встречаются в каждой фразе, поэтому этот звук даёт самый быстрый эффект.'],
-    words:['this','that','the','they','mother','brother','weather','together'],
-    pairs:[['day','they'],['dough','though'],['den','then'],['breeze','breathe'],['doze','those']],
-    phrases:['This is the one.','My mother and father are together.','I would rather go there than stay here.','Is that the other brother?'] },
+    words:['[th]is','[th]at','[th]e','[th]ey','mo[th]er','bro[th]er','wea[th]er','toge[th]er'],
+    pairs:[['[d]ay','[th]ey'],['[d]ough','[th]ough'],['[d]en','[th]en'],['bree[ze]','brea[the]'],['[d]oze','[th]ose']],
+    phrases:['[Th]is is [th]e one.','My mo[th]er and fa[th]er are toge[th]er.','I would ra[th]er go [th]ere [th]an stay here.','Is [th]at [th]e o[th]er bro[th]er?'],
+    long:['[Th]ey said [th]at [th]e wea[th]er over [th]ere is better [th]an [th]is, so let us go with [th]em.',
+      'My bro[th]er would ra[th]er stay with our mo[th]er [th]an move to ano[th]er city.',
+      '[Th]ose are [th]e clo[th]es [th]at [th]ey bought [th]e o[th]er day, al[th]ough [th]ey never wore [th]em.',
+      'Nei[th]er [th]is one nor [th]at one works, so give me [th]e o[th]er one ra[th]er [th]an [th]ese.',
+      '[Th]ere is nothing fur[th]er to add, [th]ough [th]e o[th]ers may disagree wi[th] [th]at.'] },
 
   { id:'w', ipa:'w', ph:['w','v'], name:'W против V', ex:'west',
     ru:'В русском есть только «в», поэтому west звучит как vest. Бывает и наоборот: very превращается в wery.',
     how:['W: губы трубочкой, как для «у». Зубы губ не касаются вообще.','Из трубочки резко раскрывай губы в следующую гласную: у-эст.','V: верхние зубы лежат на нижней губе, идёт жужжание.'],
-    words:['west','wine','work','water','woman','always','quick','question'],
-    pairs:[['vest','west'],['vine','wine'],['veil','whale'],['verse','worse'],['vet','wet']],
-    phrases:['We want white wine.','What a very wet week.','Why would Victor wait?','Welcome to the worldwide web.'] },
+    words:['[w]est','[w]ine','[w]ork','[w]ater','[w]oman','al[w]ays','q[u]ick','q[u]estion'],
+    pairs:[['[v]est','[w]est'],['[v]ine','[w]ine'],['[v]eil','[wh]ale'],['[v]erse','[w]orse'],['[v]et','[w]et']],
+    phrases:['[W]e [w]ant [wh]ite [w]ine.','[Wh]at a [v]ery [w]et [w]eek.','[Wh]y [w]ould [V]ictor [w]ait?','[W]elcome to the [w]orld[w]ide [w]eb.'],
+    long:['[W]e [w]ere [w]ondering [wh]ether you [w]ould [w]ant to [w]ork [w]ith us next [w]eek.',
+      '[V]ictor [w]as [v]ery [w]orried [wh]en the [w]eather [w]ent wrong on [W]ednesday.',
+      '[Wh]y [w]ould anyone [w]aste such a [w]onderful [v]iew on a [w]et [w]inter e[v]ening?',
+      '[W]e [w]ill re[v]iew the [v]ideo t[w]ice and deal [w]ith [wh]ate[v]er q[u]estions you ha[v]e.',
+      '[W]omen and [w]orkers e[v]ery[wh]ere [w]anted [w]ages [w]orth [w]aiting for.'] },
 
   { id:'r', ipa:'r', ph:['r','ɪr','ɛr','ʊr','ɔr','ɑr','aɪr','aʊr'], name:'Американская R', ex:'right',
     ru:'Русская «р» раскатистая, язык бьёт по нёбу. Американская R тянется, язык ничего не касается.',
     how:['Кончик языка подними и оттяни назад. Он висит в воздухе и ничего не трогает.','Губы слегка округли, как будто собираешься сказать «у».','Тяни звук: rrrr. Если язык задрожал — это русская «р», начни заново.','В конце слова R не пропадает: car, there, more.'],
-    words:['red','right','really','around','sorry','very','car','there'],
-    pairs:[['light','right'],['lead','read'],['glass','grass'],['collect','correct'],['fly','fry']],
-    phrases:['Are you ready?','The car is right here.','Sorry, I really forgot.','Rarely are there three red cars.'] },
+    words:['[r]ed','[r]ight','[r]eally','a[r]ound','so[rr]y','ve[r]y','ca[r]','the[re]'],
+    pairs:[['[l]ight','[r]ight'],['[l]ead','[r]ead'],['g[l]ass','g[r]ass'],['co[ll]ect','co[rr]ect'],['f[l]y','f[r]y']],
+    phrases:['A[re] you [r]eady?','The ca[r] is [r]ight he[re].','So[rr]y, I [r]eally fo[r]got.','[R]a[re]ly a[re] the[re] th[r]ee [r]ed ca[r]s.'],
+    long:['I am [r]eally so[rr]y, but the [r]epo[r]t you[r] b[r]othe[r] [wr]ote is not [r]eady fo[r] [r]eview.',
+      'The[re] a[re] th[r]ee [r]estau[r]ants [r]ight a[r]ound the co[r]ne[r] f[r]om ou[r] office.',
+      '[R]emembe[r] to b[r]ing the [r]ed ca[r] ea[r]ly tomo[rr]ow mo[r]ning befo[re] the [r]ain sta[r]ts.',
+      'He[r] pa[r]ents [r]a[re]ly t[r]avel fa[r] f[r]om thei[r] fa[r]m in the no[r]th.',
+      'The di[r]ecto[r] p[r]efe[rr]ed a sho[r]te[r] ve[r]sion with b[r]ighte[r] colo[r]s and a st[r]onge[r] sto[r]y.'] },
 
   { id:'er', ipa:'ɝ', ph:['ɝ','ɚ'], name:'Звук ER', ex:'work',
     ru:'Work звучит как «ворк», girl как «гёрл». На деле это один звук, гласный и R одновременно.',
     how:['Поставь язык как для американской R и просто включи голос.','Гласной перед R нет: не «о-р» и не «ё-р», сразу rrr.','Word, work, world, girl, first — везде один и тот же звук.'],
-    words:['work','word','world','girl','first','early','learn','person'],
-    pairs:[['walk','work'],['ward','word'],['bed','bird'],['ten','turn'],['hot','hurt']],
-    phrases:['The early bird gets the worm.','Her first word.','The girl works on Thursday.','It is the worst weather in the world.'] },
+    words:['w[or]k','w[or]d','w[or]ld','g[ir]l','f[ir]st','[ear]ly','l[ear]n','p[er]son'],
+    pairs:[['w[al]k','w[or]k'],['w[ar]d','w[or]d'],['b[e]d','b[ir]d'],['t[e]n','t[ur]n'],['h[o]t','h[ur]t']],
+    phrases:['The [ear]ly b[ir]d gets the w[or]m.','H[er] f[ir]st w[or]d.','The g[ir]l w[or]ks on Th[ur]sday.','It is the w[or]st weath[er] in the w[or]ld.'],
+    long:['H[er] f[ir]st w[or]k trip was to G[er]many, and she l[ear]ned a few w[or]ds [ear]ly.',
+      'The n[ur]se was c[er]tain the g[ir]l would ret[ur]n on Th[ur]sday or the th[ir]d.',
+      'I pref[er] to l[ear]n the w[or]ds f[ir]st and w[orr]y about the s[er]vice lat[er].',
+      'Any p[er]son who w[or]ks in comm[er]ce l[ear]ns to s[er]ve the custom[er] f[ir]st.',
+      'They s[ear]ched the [ear]th for p[er]fect p[ear]ls and ret[ur]ned on the th[ir]ty-f[ir]st.'] },
 
   { id:'ae', ipa:'æ', ph:['æ','ɛ'], name:'Широкий Æ', ex:'bad',
     ru:'Bad и bed у русских звучат одинаково, оба через «э».',
     how:['Открой рот широко, как для «а», челюсть вниз.','Уголки губ растяни в стороны и скажи «э». Получится что-то среднее.','Звук длинный, не торопись: baaad, maaan.'],
-    words:['bad','cat','man','back','thanks','happy','family','apple'],
-    pairs:[['bed','bad'],['men','man'],['said','sad'],['pen','pan'],['head','had']],
-    phrases:['That man is mad.','I had a bad plan.','Thanks, Dad, I am happy.','The black cat sat on my hat.'] },
+    words:['b[a]d','c[a]t','m[a]n','b[a]ck','th[a]nks','h[a]ppy','f[a]mily','[a]pple'],
+    pairs:[['b[e]d','b[a]d'],['m[e]n','m[a]n'],['s[ai]d','s[a]d'],['p[e]n','p[a]n'],['h[ea]d','h[a]d']],
+    phrases:['Th[a]t m[a]n is m[a]d.','I h[a]d a b[a]d pl[a]n.','Th[a]nks, D[a]d, I am h[a]ppy.','The bl[a]ck c[a]t s[a]t on my h[a]t.'],
+    long:['My d[a]d h[a]d a pl[a]n to tr[a]vel b[a]ck to C[a]nada with the whole f[a]mily in J[a]nuary.',
+      'The m[a]nager [a]sked [A]nna to h[a]ndle the b[a]nk tr[a]ns[a]ction th[a]t h[a]ppened l[a]st S[a]turday.',
+      '[A]ctually, I c[a]n\'t st[a]nd tr[a]ffic j[a]ms, so I gr[a]b a c[a]b [a]fter cl[a]ss.',
+      'Th[a]t [a]pp tr[a]cks every s[a]ndwich, sn[a]ck, and s[a]lad th[a]t D[a]n h[a]s.',
+      'The bl[a]ck b[a]g in the b[a]ck of the v[a]n is p[a]cked with c[a]mera b[a]tteries.'] },
 
   { id:'ih', ipa:'ɪ', ph:['ɪ','i'], name:'Короткий I и долгий EE', ex:'ship',
     ru:'Ship и sheep, live и leave сливаются в одно русское «и».',
     how:['Короткий ɪ: рот расслаблен, звук между «и» и «э», очень короткий.','Долгий i: улыбка, язык напряжён, звук тянется.','Разница не только в длине. Меняется качество: sit ближе к «сэт», чем к «сиит».'],
-    words:['sit','big','this','live','minute','business','women','quick'],
-    pairs:[['sheep','ship'],['leave','live'],['seat','sit'],['feel','fill'],['heat','hit'],['reach','rich']],
-    phrases:['This is it.','Sit in this seat.','Fill it with milk.','It is a big business trip.'] },
+    words:['s[i]t','b[i]g','th[i]s','l[i]ve','m[i]nute','b[u]siness','w[o]men','qu[i]ck'],
+    pairs:[['sh[ee]p','sh[i]p'],['l[ea]ve','l[i]ve'],['s[ea]t','s[i]t'],['f[ee]l','f[i]ll'],['h[ea]t','h[i]t'],['r[ea]ch','r[i]ch']],
+    phrases:['Th[i]s [i]s [i]t.','S[i]t [i]n th[i]s s[ea]t.','F[i]ll [i]t w[i]th m[i]lk.','[I]t [i]s a b[i]g b[u]siness tr[i]p.'],
+    long:['Th[i]s b[i]g c[i]ty st[i]ll g[i]ves me ch[i]lls [i]n the m[i]ddle of w[i]nter.',
+      'Pl[ea]se s[i]t [i]n th[i]s s[ea]t and f[i]ll [i]n the l[i]st before we l[ea]ve.',
+      'H[i]s s[i]ster l[i]ves [i]n a l[i]ttle v[i]llage s[i]x m[i]nutes from the r[i]ver.',
+      'D[i]d J[i]m f[i]n[i]sh the f[i]lm, or [i]s he st[i]ll ed[i]t[i]ng [i]t this evening?',
+      'W[e] n[ee]d to sh[i]p th[i]s tr[i]cky th[i]ng [i]n f[i]fty m[i]nutes, so b[e] qu[i]ck.'] },
 
   { id:'uu', ipa:'ʊ', ph:['ʊ','u'], name:'Короткий U и долгий OO', ex:'good',
     ru:'Full и fool, look и Luke звучат одинаково.',
     how:['Короткий ʊ: губы почти не вытягиваются, звук расслабленный, между «у» и «ы».','Долгий u: губы трубочкой, тянется.','Good, look, book, put, could, should — везде короткий.'],
-    words:['good','look','book','put','could','should','woman','full'],
-    pairs:[['fool','full'],['pool','pull'],['Luke','look'],['suit','soot'],['food','foot']],
-    phrases:['Look at this good book.','You should put it there.','Could you pull the door?','The cook took the sugar.'] },
+    words:['g[oo]d','l[oo]k','b[oo]k','p[u]t','c[ou]ld','sh[ou]ld','w[o]man','f[u]ll'],
+    pairs:[['f[oo]l','f[u]ll'],['p[oo]l','p[u]ll'],['L[u]ke','l[oo]k'],['s[ui]t','s[oo]t'],['f[oo]d','f[oo]t']],
+    phrases:['L[oo]k at this g[oo]d b[oo]k.','You sh[ou]ld p[u]t it there.','C[ou]ld you p[u]ll the door?','The c[oo]k t[oo]k the s[u]gar.'],
+    long:['You sh[ou]ld l[oo]k at the b[oo]k I p[u]t on the w[oo]den shelf, it is really g[oo]d.',
+      'The c[oo]k t[oo]k a g[oo]d l[oo]k at the f[oo]d and p[u]shed the s[u]gar away.',
+      'W[ou]ld you p[u]ll the bl[ue] s[ui]t out and p[u]t it in the r[oo]m by the p[oo]l?',
+      'A g[oo]d c[oo]kb[oo]k sh[ou]ld be f[u]ll of pictures, not f[u]ll of f[oo]lish r[u]les.',
+      'The w[o]man st[oo]d on one f[oo]t and sh[oo]k the w[oo]l c[u]shion.'] },
 
   { id:'uh', ipa:'ʌ', ph:['ʌ','ɑ'], name:'Cup против cop', ex:'cup',
     ru:'Luck и lock, cup и cop у русских одинаковые.',
     how:['ʌ (cup): рот почти закрыт, короткое расслабленное «а».','ɑ (cop): рот открыт широко, как у врача, звук длинный: «а-а».','В американском английском буква o в hot, not, job, stop читается как ɑ, а не как русское «о».'],
-    words:['cup','love','money','come','much','country','enough','mother'],
-    pairs:[['cop','cup'],['lock','luck'],['doll','dull'],['boss','bus'],['shot','shut'],['calm','come']],
-    phrases:['My brother loves his job.','Come on, it is not much money.','Hot coffee in a cup.','Nothing stops a lot of luck.'] },
+    words:['c[u]p','l[o]ve','m[o]ney','c[o]me','m[u]ch','c[ou]ntry','en[ou]gh','m[o]ther'],
+    pairs:[['c[o]p','c[u]p'],['l[o]ck','l[u]ck'],['d[o]ll','d[u]ll'],['b[o]ss','b[u]s'],['sh[o]t','sh[u]t'],['c[al]m','c[o]me']],
+    phrases:['My br[o]ther l[o]ves his j[o]b.','C[o]me [o]n, it is n[o]t m[u]ch m[o]ney.','H[o]t c[o]ffee in a c[u]p.','N[o]thing st[o]ps a l[o]t of l[u]ck.'],
+    long:['My [u]ncle c[o]mes for l[u]nch every M[o]nday and never brings en[ou]gh m[o]ney.',
+      'It is n[o]t a pr[o]blem, the b[o]ss g[o]t a l[o]t of d[o]cuments from the d[o]ctor.',
+      'S[o]me c[ou]sins of my m[o]ther l[o]ve the s[u]mmer s[u]n in this c[ou]ntry.',
+      'D[o]n dr[o]pped the b[o]x, sh[u]t the tr[u]nk, and j[u]mped on the b[u]s.',
+      'I w[o]nder why n[o]thing f[u]nny ever c[o]mes [u]p on S[u]nday.'] },
 
   { id:'ng', ipa:'ŋ', ph:['ŋ'], name:'Носовой NG', ex:'sing',
     ru:'Sing превращается в «син» или «синг» с отчётливым «г» на конце.',
     how:['Задняя часть языка прижата к нёбу, как перед «к». Кончик языка лежит внизу.','Воздух идёт через нос. Зажми нос — звук должен пропасть.','В конце не открывай смычку: никакого «г» и «к» после звука.'],
-    words:['sing','long','thing','going','doing','morning','English','thinking'],
-    pairs:[['thin','thing'],['sin','sing'],['ran','rang'],['win','wing'],['sun','sung']],
-    phrases:['I am going shopping in the morning.','Bring a long string.','Nothing is wrong.','I am thinking about singing.'] },
+    words:['si[ng]','lo[ng]','thi[ng]','goi[ng]','doi[ng]','morni[ng]','E[ng]lish','thi[n]ki[ng]'],
+    pairs:[['thi[n]','thi[ng]'],['si[n]','si[ng]'],['ra[n]','ra[ng]'],['wi[n]','wi[ng]'],['su[n]','su[ng]']],
+    phrases:['I am goi[ng] shoppi[ng] in the morni[ng].','Bri[ng] a lo[ng] stri[ng].','Nothi[ng] is wro[ng].','I am thi[n]ki[ng] about si[ng]i[ng].'],
+    long:['I have been worki[ng] lo[ng] hours and thi[n]ki[ng] about taki[ng] a break this spri[ng].',
+      'She kept talki[ng] and laughi[ng] duri[ng] the meeti[ng], which was surprisi[ng].',
+      'Bri[ng] everythi[ng] you are planni[ng] to use for the traini[ng] on Monday morni[ng].',
+      'The you[ng] si[ng]er is goi[ng] to si[ng] a lo[ng] so[ng] this eveni[ng].',
+      'Nothi[ng] is more annoyi[ng] than waiti[ng] for somethi[ng] that is not comi[ng].'] },
 
   { id:'h', ipa:'h', ph:['h'], name:'Мягкий H', ex:'home',
     ru:'Вместо лёгкого выдоха получается русское «х» с трением в горле.',
     how:['Это просто выдох. Подыши на стекло, чтобы оно запотело — вот этот звук.','Язык лежит и не участвует. В горле ничего не скребёт.','Сразу после выдоха идёт гласная: h-ome, h-elp.'],
-    words:['he','have','home','help','happy','hello','behind','who'],
-    pairs:[['art','heart'],['eat','heat'],['air','hair'],['old','hold'],['ear','hear']],
-    phrases:['He has a huge house.','Hello, how are you?','Help her hold it.','Who is behind him?'] },
+    words:['[h]e','[h]ave','[h]ome','[h]elp','[h]appy','[h]ello','be[h]ind','[wh]o'],
+    pairs:[['art','[h]eart'],['eat','[h]eat'],['air','[h]air'],['old','[h]old'],['ear','[h]ear']],
+    phrases:['[H]e [h]as a [h]uge [h]ouse.','[H]ello, [h]ow are you?','[H]elp [h]er [h]old it.','[Wh]o is be[h]ind [h]im?'],
+    long:['[H]e [h]oped [h]is [h]usband would [h]elp [h]er carry the [h]eavy boxes [h]ome.',
+      '[H]ow [h]ard is it to [h]ear a [h]uman voice in a [h]uge [h]all?',
+      '[H]arry [h]ad a [h]eadache and [h]id be[h]ind the [h]otel until [h]alf past eight.',
+      '[Wh]o [h]as the [h]ammer that was [h]anging [h]ere in the [h]allway?',
+      'Per[h]aps [h]er [h]obby is [h]orses, but [h]is [h]eart is in [h]ockey.'] },
 
   { id:'fin', ipa:'d', ph:['b','d','g','z','v','ʒ','dʒ'], name:'Звонкий конец слова', ex:'bad',
     ru:'Русский язык оглушает конец слова: «сад» звучит как «сат». В английском это меняет слово: bad становится bat.',
     how:['Не выключай голос до самого конца слова.','Гласную перед звонким согласным тяни дольше: baaad против bat.','Последний согласный можно сказать тихо, но он остаётся звонким.'],
-    words:['bad','dog','big','have','is','was','job','love'],
-    pairs:[['bat','bad'],['back','bag'],['leaf','leave'],['rice','rise'],['cap','cab'],['bet','bed']],
-    phrases:['The dog is big.','I have a bad job.','She loves his eyes.','Five bags of food.'] },
+    words:['ba[d]','do[g]','bi[g]','ha[ve]','i[s]','wa[s]','jo[b]','lo[ve]'],
+    pairs:[['ba[t]','ba[d]'],['ba[ck]','ba[g]'],['lea[f]','lea[ve]'],['ri[ce]','ri[se]'],['ca[p]','ca[b]'],['be[t]','be[d]']],
+    phrases:['The do[g] i[s] bi[g].','I ha[ve] a ba[d] jo[b].','She lo[ves] hi[s] eye[s].','Fi[ve] ba[gs] of foo[d].'],
+    long:['The ki[ds] ha[ve] fi[ve] do[gs] and a bi[g] re[d] be[d] for them in the gara[ge].',
+      'Hi[s] jo[b] wa[s] to dri[ve] a ca[b] and sa[ve] enough to lea[ve] the villa[ge].',
+      'Plea[se] clo[se] the ba[g] and lea[ve] the key[s] on the e[dge] of the be[d].',
+      'The[se] bir[ds] lo[ve] col[d] win[ds] and bi[g] wa[ves] on the e[dge] of the islan[d].',
+      'I sai[d] the foo[d] wa[s] goo[d], but the brea[d] ha[d] a ba[d] si[de].'] },
 
   { id:'ptk', ipa:'p', ph:['p','t','k'], name:'P, T, K с придыханием', ex:'time',
     ru:'Русские «п», «т», «к» сухие. Без придыхания американец слышит b, d, g: time звучит как dime.',
     how:['В начале слова и ударного слога после p, t, k идёт толчок воздуха.','Поднеси ладонь ко рту и скажи pen. Ладонь должна почувствовать воздух.','T произноси кончиком языка на бугорках за верхними зубами, а не на самих зубах.'],
-    words:['pen','time','key','people','table','coffee','party','take'],
-    pairs:[['buy','pie'],['die','tie'],['goat','coat'],['bear','pear'],['down','town']],
-    phrases:['Take your time.','Peter has two cups of tea.','Can you keep the key?','Pay ten percent.'] },
+    words:['[p]en','[t]ime','[k]ey','[p]eople','[t]able','[c]offee','[p]arty','[t]ake'],
+    pairs:[['[b]uy','[p]ie'],['[d]ie','[t]ie'],['[g]oat','[c]oat'],['[b]ear','[p]ear'],['[d]own','[t]own']],
+    phrases:['[T]ake your [t]ime.','[P]eter has [t]wo [c]ups of [t]ea.','[C]an you [k]eep the [k]ey?','[P]ay [t]en [p]ercent.'],
+    long:['[P]lease [t]ell [K]ate [t]o [t]ake the [k]eys and [p]ark the [c]ar in [t]own.',
+      '[T]om [c]ame [t]o the [p]arty with [t]en [p]ounds of [c]old [p]o[t]ato salad.',
+      '[C]an you [p]ay for the [t]ickets [t]oday and [k]eep a [c]opy for [P]aul?',
+      'The [t]eacher [t]ook [t]ime [t]o explain the [c]om[p]uter [p]roblem [t]o the [k]ids.',
+      '[P]ack a [c]up, a [p]an, [t]wo [t]owels, and a [c]oat for the [c]amping [t]rip.'] },
 
   { id:'l', ipa:'l', ph:['l'], name:'Тёмная L', ex:'feel',
     ru:'В конце слова выходит либо мягкое «ль», либо твёрдое русское «л» от зубов.',
     how:['Кончик языка на бугорках за верхними зубами, не на зубах.','В конце слова и перед согласной задняя часть языка поднята, звук глухой и глубокий: feel ≈ «фи-ул».','Никогда не смягчай: milk, а не «мильк».'],
-    words:['feel','call','milk','people','little','table','world','help'],
-    pairs:[['fee','feel'],['go','goal'],['bow','bowl'],['so','soul'],['tie','tile']],
-    phrases:['I will call you later.','A little milk, please.','Tell all the people.','It is a beautiful local school.'] },
+    words:['fee[l]','ca[ll]','mi[l]k','peop[le]','litt[le]','tab[le]','wor[l]d','he[l]p'],
+    pairs:[['fee','fee[l]'],['go','goa[l]'],['bow','bow[l]'],['so','sou[l]'],['tie','ti[le]']],
+    phrases:['I wi[ll] ca[ll] you later.','A litt[le] mi[l]k, please.','Te[ll] a[ll] the peop[le].','It is a beautifu[l] loca[l] schoo[l].'],
+    long:['I wi[ll] ca[ll] Pau[l] and te[ll] him the schoo[l] wi[ll] be fu[ll] unti[l] Apri[l].',
+      'A sma[ll] bott[le] of co[l]d mi[l]k fe[ll] off the tab[le] in the ha[ll].',
+      'Peop[le] sti[ll] fee[l] that a simp[le] mea[l] and a litt[le] he[l]p mean a great dea[l].',
+      'The gir[l] to[l]d me the who[le] wor[l]d fe[l]t rea[l] for a whi[le].',
+      'A[ll] the loca[l] hote[l]s were fu[ll], so we he[l]d the fina[l] ca[ll] at the ma[ll].'] },
 
-  { id:'flap', ipa:'t', ph:[], name:'Американская T между гласными', ex:'water',
+  { id:'flap', ipa:'ɾ', ph:[], name:'Американская T между гласными', ex:'water',
     ru:'Water с чёткой «т» звучит по-британски или по-русски. Американцы говорят быстрый удар, почти «д».',
     how:['T между гласными — это один лёгкий удар кончиком языка, как очень короткое русское «р».','Water ≈ «уо-дэр», better ≈ «бэ-дэр», city ≈ «си-ди».','То же на стыке слов: get it ≈ «гэ-дит», a lot of ≈ «э-ло-дэв».'],
-    words:['water','better','city','little','party','meeting','bottle','later'],
+    words:['wa[t]er','be[tt]er','ci[t]y','li[tt]le','par[t]y','mee[t]ing','bo[tt]le','la[t]er'],
     pairs:[],
-    phrases:['Get it out of here.','What a pretty little city.','I have got to go to a meeting.','Put it on the bottle of water.'] },
+    phrases:['Ge[t] i[t] ou[t] of here.','Wha[t] a pre[tt]y li[tt]le ci[t]y.','I have go[t] to go to a mee[t]ing.','Pu[t] i[t] on the bo[tt]le of wa[t]er.'],
+    long:['I go[t] a le[tt]er abou[t] a be[tt]er compu[t]er, bu[t] I will look a[t] it la[t]er.',
+      'Wha[t] a beau[t]iful li[tt]le ci[t]y, we ought to visi[t] i[t] again next year.',
+      'Pu[t] a bo[tt]le of wa[t]er on the table for everybody at the mee[t]ing.',
+      'My daugh[t]er is ge[tt]ing a lo[t] of le[tt]ers from her wri[t]ing group.',
+      'The par[t]y on Sa[t]urday was a lo[t] be[tt]er than the la[tt]er one in the ci[t]y.'] },
 
   { id:'ow', ipa:'oʊ', ph:['oʊ'], name:'Дифтонг OU', ex:'go',
     ru:'Go, no, home произносят с коротким русским «о», и no начинает звучать как «но».',
     how:['Это два звука подряд: начинаешь с «о» и скользишь к «у».','Губы в процессе стягиваются в трубочку.','Проверка на слух: no должно звучать как «ноу», а не «но».'],
-    words:['go','no','home','know','phone','most','only','open'],
-    pairs:[['not','note'],['hop','hope'],['cost','coast'],['got','goat'],['want',"won't"]],
-    phrases:["I don't know.",'Go home alone.','Show me the phone.','Only the old road is open.'] },
+    words:['g[o]','n[o]','h[o]me','kn[ow]','ph[o]ne','m[o]st','[o]nly','[o]pen'],
+    pairs:[['n[o]t','n[o]te'],['h[o]p','h[o]pe'],['c[o]st','c[oa]st'],['g[o]t','g[oa]t'],['w[a]nt',"w[o]n't"]],
+    phrases:["I d[o]n't kn[ow].",'G[o] h[o]me al[o]ne.','Sh[ow] me the ph[o]ne.','[O]nly the [o]ld r[oa]d is [o]pen.'],
+    long:["I d[o]n't kn[ow] if J[oe] is g[o]ing h[o]me al[o]ne or with the wh[o]le team.",
+      'N[o]b[o]dy t[o]ld me the ph[o]ne was br[o]ken, s[o] I wr[o]te a n[o]te.',
+      'We dr[o]ve sl[ow]ly al[o]ng the c[oa]st r[oa]d with the wind[ow]s [o]pen.',
+      'M[o]st h[o]tels by the [o]cean cl[o]se in Oct[o]ber, I supp[o]se.',
+      "H[o]ld the r[o]pe, g[o] sl[ow], and d[o]n't let g[o] until I say s[o]."] },
 
-  { id:'schwa', ipa:'ə', ph:['ə'], name:'Шва и ударение', ex:'about',
+  { id:'schwa', ipa:'ə', ph:['ə'], name:'Шва и ударение в слове', ex:'about',
     ru:'Русские проговаривают каждую гласную полностью: «ба-на-на», «ком-пью-тер». В английском безударные гласные сжимаются.',
     how:['Безударная гласная — короткое расслабленное «э/а», рот почти не двигается.','Ударный слог длиннее, громче и выше остальных: ba-NA-na.','Чем сильнее контраст между ударным и безударным, тем естественнее звучит.'],
-    words:['about','today','banana','computer','problem','American','photograph','photography'],
+    legend:'Подсвечены гласные, которые сжимаются в короткое «э».',
+    words:['[a]bout','t[o]day','b[a]nan[a]','c[o]mput[er]','probl[e]m','[A]meric[a]n','phot[o]graph','ph[o]togr[a]phy'],
     pairs:[],
-    phrases:['A cup of coffee for you.','I can do it today.','What are you going to do about it?','The photographer took a photograph.'] },
+    phrases:['[A] cup [o]f coffee f[o]r you.','I c[a]n do it t[o]day.','What [a]re you going t[o] do [a]bout it?','Th[e] ph[o]togr[a]ph[er] took [a] phot[o]graph.'],
+    long:['Th[e] pr[o]fess[io]n[a]l ph[o]togr[a]ph[er] c[o]llected sever[a]l fam[ou]s phot[o]graphs [o]f [A]meric[a].',
+      'T[o]morrow we c[a]n talk [a]bout th[e] probl[e]m with th[e] c[o]mput[er] syst[e]m.',
+      '[A] b[a]nan[a] [a]nd [a] glass [o]f wat[er] [a]re [a]vail[a]ble [a]t th[e] hotel.',
+      'Th[e] pres[i]d[e]nt [o]f th[e] comp[a]ny s[u]pports [a] diff[e]r[e]nt s[o]lution.',
+      'I s[u]ppose th[e] [o]ffic[ia]l [a]gend[a] f[o]r t[o]day\'s sess[io]n is [a]vail[a]ble.'] },
 
-  { id:'link', ipa:'‿', ph:[], name:'Связки и ритм', ex:'pick it up', flu:true,
-    ru:'Каждое слово произносится отдельно, с паузой и одинаковым весом. Звучит как робот.',
-    how:['Согласная в конце слова цепляется за гласную следующего: pick it up ≈ «пи-ки-тап».','Служебные слова (to, of, a, the, can) короткие и тихие. Смысловые — длинные и громкие.','Здесь оценивается плавность и интонация, а не отдельные звуки.'],
-    words:[],
-    pairs:[],
-    phrases:['Pick it up.','Turn it off.','Not at all.','What do you want to do?','Did you eat yet?','Let me think about it.','I am going to get a cup of coffee.','Could you send it over as soon as possible?'] },
+  /* ----- ритм и мелодика ----- */
+  { id:'stress', ipa:'ˈσ', ph:[], pro:true, name:'Фразовое ударение', ex:'I WANT to GO HOME',
+    ru:'Русские дают каждому слову одинаковый вес. В английском смысловые слова длинные и громкие, а служебные проглатываются. Это главный источник «русского ритма».',
+    how:['Ударные слова несут смысл: существительные, глаголы, прилагательные, отрицания. Тяни их и поднимай голос.','Служебные слова (I, to, the, a, of, can, was) говори быстро и тихо, почти сливая со следующим.','Ударные слова идут через примерно равные промежутки. Всё, что между ними, сжимается.'],
+    legend:'Жирные слова ударные: длиннее, громче, выше. Серые проглатывай.',
+    words:[], pairs:[],
+    phrases:['~I~ {want} ~to~ {go} {home}.','~She~ {bought} ~a~ {new} {car}.','~Can you~ {send} ~me the~ {file}?','~I~ {didn\'t} {say} ~he~ {stole} ~the~ {money}.','~We should~ {talk} ~about it~ {later}.'],
+    long:['~I~ {think} ~we should~ {start} ~the~ {meeting} ~at~ {ten} ~and~ {finish} ~by~ {noon}.',
+      '~The~ {client} {wants} ~a~ {shorter} {video} ~with a~ {stronger} {opening}.',
+      '~If you~ {send} ~me the~ {numbers} {today}, ~I can~ {finish} ~the~ {report} ~by~ {Friday}.',
+      '~He~ {told} ~me that the~ {price} ~was~ {way} {too} {high} ~for a~ {small} {team}.',
+      '~I was~ {going} ~to~ {call} ~you, but my~ {phone} {died} ~on the~ {way} {home}.'] },
 
-  { id:'work', ipa:'✆', ph:[], name:'Фразы для созвонов и встреч', ex:'Does that work for you?', flu:true, pack:true,
+  { id:'reduce', ipa:'tə', ph:[], pro:true, name:'Редукции: gonna, wanna, слабые формы', ex:"I'm gonna call you",
+    ru:'Ты говоришь going to, want to, what do you полными словами. Американцы в обычной речи их сжимают, и без этого речь звучит как по учебнику.',
+    how:['going to → gonna, want to → wanna, got to → gotta, kind of → kinda.','to звучит как «тэ», of как «эв», and как «эн», can как «кн». А can\'t остаётся полным и ударным.','him, her, them после глагола теряют первый звук: tell him ≈ «тэлим».','Это разговорная норма, а не небрежность. На письме так не пишут, в речи так говорят.'],
+    legend:'Серые слова сжимай и не выделяй. Жирное — ударное.',
+    words:[], pairs:[],
+    phrases:['I am ~gonna~ call you later.','Do you ~wanna~ grab lunch?','I ~gotta~ go now.','It is ~kinda~ late.','I ~can~ do it, but I {can\'t} do it today.','Tell ~him~ I said hi.'],
+    long:['I am ~gonna~ send ~you~ the file ~as~ soon ~as~ I get back ~to~ the office.',
+      'What ~do you~ ~wanna~ do ~about~ the meeting, move it ~or~ cancel it?',
+      'I ~gotta~ tell ~him~ ~that~ we ~can~ do Monday, but we {can\'t} do Tuesday.',
+      'It is ~kinda~ hard ~to~ say, but I think a lot ~of~ people ~are~ ~gonna~ like it.',
+      'Let ~me~ know if you ~wanna~ come, ~and~ I will save ~you~ a seat.'] },
+
+  { id:'inton', ipa:'↗↘', ph:[], pro:true, name:'Интонация и паузы', ex:'Are you coming ↗',
+    ru:'Русская интонация для американца звучит резко или равнодушно: тон падает слишком рано и слишком круто, а длинная фраза идёт одним куском без пауз.',
+    how:['Утверждение и вопрос с what, where, why: тон падает в конце ↘.','Вопрос, на который отвечают да или нет: тон идёт вверх ↗.','В перечислении каждый пункт вверх, последний вниз.','Длинную фразу дели на смысловые куски. На стыке короткая пауза и тон чуть вверх: мысль ещё не закончена.'],
+    legend:'Стрелки показывают, куда идёт тон. Черта — короткая пауза.',
+    words:[], pairs:[],
+    phrases:['Are you coming with us ↗?','Where did you put the keys ↘?','I am not sure about that ↘.','Do you want coffee ↗ or tea ↘?','We need eggs ↗, milk ↗, and bread ↘.'],
+    long:['If you have a minute ↗ | I would like to show you something ↘.',
+      'When we got to the airport ↗ | the flight was already boarding ↘.',
+      'I can meet you on Monday ↗, Tuesday ↗, or Friday ↘ | so just pick a day ↘.',
+      'Did you get my email ↗ | or should I send it again ↘?',
+      'To be honest ↗ | I thought the first version was better ↘.'] },
+
+  { id:'link', ipa:'k‿ɪ', ph:[], pro:true, name:'Связки между словами', ex:'pick it up',
+    ru:'Каждое слово произносится отдельно, с паузой. Звучит как робот.',
+    how:['Согласная в конце слова цепляется за гласную следующего: pick it up ≈ «пи-ки-тап».','Между связанными словами нет ни паузы, ни нового вдоха.','Здесь оценивается беглость и мелодика, а не отдельные звуки.'],
+    legend:'Дужка ‿ значит: говори слитно, как одно слово.',
+    words:[], pairs:[],
+    phrases:['Pick_it_up.','Turn_it_off.','Not_at_all.','What do you want_to do?','Did_you eat_yet?','Let me think_about_it.','I am going to get_a cup_of coffee.','Could_you send_it_over as soon_as possible?'],
+    long:['Take_a look_at_it and tell_us what_you think_about_our idea.',
+      'I will pick_it_up_at eight and drop_it_off_at your_office in_an hour.',
+      'First_of_all, this_is_an easy one, and_it only takes_a minute_or two.',
+      'Can_I ask_you a question_about_an email_I sent_out_on Monday?',
+      'We ran_out_of time, so let us wrap_it_up and talk_again_at_another time.'] },
+
+  { id:'shadow', ipa:'»', ph:[], pro:true, shadow:true, name:'Шедоуинг: связная речь', ex:'Thanks for jumping on a call',
+    ru:'Тренировка на всё сразу. Слушаешь диктора и повторяешь кусок связной речи в том же темпе, с теми же паузами и мелодикой.',
+    how:['Послушай фразу один-два раза. Следи, какие слова выделены голосом и где паузы.','Запиши себя и сравни с образцом: темп, паузы, где голос идёт вверх и вниз.','Не гонись за отдельными звуками. Цель — чтобы фраза звучала одной волной.'],
+    words:[], pairs:[], phrases:[],
+    long:['Thanks for jumping on a call with me on such short notice.',
+      'I wanted to walk you through what we have done so far and where we are headed.',
+      'We wrapped up the first round of edits last week, and the feedback has been great.',
+      'If everything goes according to plan, you will have the final version by the end of the month.',
+      'So I finally tried that coffee place around the corner that everyone keeps talking about.',
+      'Honestly, I was not expecting much, but it turned out to be really good.',
+      'The line was out the door, so I ended up waiting for about twenty minutes.',
+      'Anyway, I am definitely going back, and you should come with me next time.',
+      'A couple of years ago, I decided to take a road trip across the country by myself.',
+      'I did not have much of a plan, just a car, a map, and a couple of weeks off.',
+      'Somewhere in the middle of nowhere, the engine started making a really weird noise.',
+      'Long story short, a guy at a gas station fixed it in ten minutes and would not take any money.'] },
+
+  { id:'work', ipa:'✆', ph:[], pro:true, pack:true, name:'Фразы для созвонов и встреч', ex:'Does that work for you?',
     ru:'Готовые рабочие фразы. Отрабатывай до автоматизма, чтобы на встрече не думать о звуках.',
     how:['Сначала послушай медленно, потом в обычном темпе.','Повторяй, пока оценка не станет стабильно выше 85.'],
-    words:[],
-    pairs:[],
-    phrases:['Thanks for taking the time to meet with me.','Let me walk you through the numbers.','What does your budget look like this quarter?','We can deliver the first video by Thursday.','Does that work for you?','I will send over the proposal this afternoon.','Let us schedule a quick follow-up call next week.','That is a great question, let me think about it.'] }
+    words:[], pairs:[],
+    phrases:['Thanks for taking the time to meet with me.','Let me walk you through the numbers.','What does your budget look like this quarter?','We can deliver the first video by Thursday.','Does that work for you?','I will send over the proposal this afternoon.','Let us schedule a quick follow-up call next week.','That is a great question, let me think about it.'],
+    long:[] }
 ];
 
 /* порядок по умолчанию: что сильнее всего выдаёт русский акцент */
-const DEFAULT_ORDER = ['th','dh','w','r','ae','ih','er','ng','uh','h','fin','uu','ow','l','ptk','schwa','flap','link'];
+const DEFAULT_ORDER = ['th','dh','w','r','stress','ae','ih','reduce','er','ng','inton','uh','h','fin','link','uu','ow','l','ptk','schwa','flap','shadow'];
 
 const SCAN = [
   { t:'I think this weather is worth a thousand thanks.', focus:['th','dh','w'] },
@@ -462,9 +626,14 @@ const cls = s => s >= 80 ? 'good' : s >= 60 ? 'mid' : 'bad';
 const day = (d = new Date()) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 const plural = (n, one, few, many) => { const a = n % 10, b = n % 100; return a === 1 && b !== 11 ? one : a >= 2 && a <= 4 && (b < 12 || b > 14) ? few : many; };
 const L = id => LESSONS.find(l => l.id === id);
+/* разметка трудных мест: показываем в обучении, снимаем в тесте и для оценки */
+const plain = t => String(t).replace(/[\[\]{}~]/g, '').replace(/_/g, ' ').replace(/[↗↘|]/g, '').replace(/\s+([?.!,])/g, '$1').replace(/\s+/g, ' ').trim();
+const markup = t => esc(t).replace(/\[([^\]]+)\]/g, '<mark class="hs">$1</mark>').replace(/\{([^}]+)\}/g, '<b class="st">$1</b>').replace(/~([^~]+)~/g, '<span class="wk">$1</span>')
+  .replace(/_/g, '<span class="tie">‿</span>').replace(/\s*([↗↘])/g, '<span class="ar">$1</span>').replace(/\s*\|\s*/g, '<span class="brk"> | </span>');
+const hasMark = t => /[\[{~_↗↘|]/.test(t || '');
 const normPh = p => String(p || '').replace(/[ˈˌː.\s]/g, '').replace(/ɹ/g, 'r').replace(/ɡ/g, 'g');
 
-function fresh() { return { v:1, key:'', region:'eastus', voice:'en-US-AndrewNeural', ph:{}, lessons:{}, days:{}, scans:[], reps:0, custom:'' }; }
+function fresh() { return { v:1, key:'', region:'eastus', voice:'en-US-AndrewNeural', ph:{}, lessons:{}, days:{}, scans:[], reps:0, custom:'', tests:{} }; }
 function load() {
   try { const o = JSON.parse(localStorage.getItem(LS_KEY) || 'null'); return Object.assign(fresh(), o && typeof o === 'object' ? o : {}); }
   catch (e) { return fresh(); }
@@ -509,20 +678,24 @@ function ranked() {
 }
 function itemsOf(l) {
   const words = [];
-  for (let i = 0; i < l.words.length; i += 4) words.push({ kind:'words', lesson:l.id, text:l.words.slice(i, i + 4).join(', ') });
-  const pairs = l.pairs.map(([a, b]) => ({ kind:'pair', lesson:l.id, a, b, text:a + ', ' + b }));
-  const phrases = l.phrases.map(t => ({ kind:'phrase', lesson:l.id, text:t }));
-  return { words, pairs, phrases };
+  for (let i = 0; i < l.words.length; i += 4) { const g = l.words.slice(i, i + 4); words.push({ kind:'words', lesson:l.id, text:g.map(plain).join(', '), mk:g.join(', ') }); }
+  const pairs = l.pairs.map(([a, b]) => ({ kind:'pair', lesson:l.id, a:plain(a), b:plain(b), mkA:a, mkB:b, text:plain(a) + ', ' + plain(b) }));
+  const phrases = l.phrases.map(t => ({ kind:'phrase', lesson:l.id, text:plain(t), mk:t }));
+  const long = (l.long || []).map(t => ({ kind:l.shadow ? 'shadow' : 'long', lesson:l.id, text:plain(t), mk:t }));
+  return { words, pairs, phrases, long };
 }
 function rot(arr, n, off) { const out = []; for (let i = 0; i < Math.min(n, arr.length); i++) out.push(arr[(off + i) % arr.length]); return out; }
+const seen = l => (S.lessons[l.id] && S.lessons[l.id].n) || 0;
+/* ежедневная тренировка: три слабых звука на фразах, один урок ритма и кусок связной речи */
 function buildSession() {
-  const q = [];
-  ranked().slice(0, 3).forEach(l => {
-    const it = itemsOf(l), off = (S.lessons[l.id] && S.lessons[l.id].n) || 0;
-    const part = [...rot(it.words, 1, off), ...rot(it.pairs, 2, off), ...rot(it.phrases, 2, off)];
-    if (part.length < 5) rot(it.phrases, it.phrases.length, off).forEach(p => { if (part.length < 5 && !part.includes(p)) part.push(p); });
-    q.push(...part);
+  const r = ranked(), q = [];
+  r.filter(l => !l.pro).slice(0, 3).forEach(l => {
+    const it = itemsOf(l), off = seen(l);
+    q.push(...rot(it.pairs, 1, off), ...rot(it.phrases, 1, off), ...rot(it.long, 2, off));
   });
+  const pro = r.filter(l => l.pro && !l.shadow)[0];
+  if (pro) { const it = itemsOf(pro), off = seen(pro); q.push(...rot(it.phrases, 1, off), ...rot(it.long, 2, off)); }
+  const sh = L('shadow'); if (sh) q.push(...rot(itemsOf(sh).long, 1, seen(sh)));
   return q;
 }
 
@@ -764,7 +937,7 @@ function tipsFor(item, R) {
       if (w.err === 'None' || tips.length >= 3) return;
       if (w.err === 'Omission') { tips.push({ sym:'∅', text:'Слово «' + w.w + '» не распозналось. Скажи его чётче.' }); return; }
       const a = canon(toks(w.w)[0] || ''), b = canon(w.heardAs);
-      const pair = l && l.pairs.find(p => { const x = canon(p[0].toLowerCase()), y = canon(p[1].toLowerCase()); return (x === a && y === b) || (x === b && y === a); });
+      const pair = l && l.pairs.find(p => { const x = canon(plain(p[0]).toLowerCase()), y = canon(plain(p[1]).toLowerCase()); return (x === a && y === b) || (x === b && y === a); });
       tips.push({ sym:l ? l.ipa : '≠', text:'Вместо «' + w.w + '» услышалось «' + w.heardAs + '». ' + (pair ? l.how[0] : 'Послушай образец медленно и повтори.') });
     });
   }
@@ -778,7 +951,8 @@ function worstWord(R) {
 function commit(item, R) {
   S.reps++; S.days[day()] = (S.days[day()] || 0) + 1;
   if (R.engine === 'azure') R.words.forEach(w => { if (w.err === 'Omission' || w.err === 'Insertion') return; w.ph.forEach(p => { bump(S.ph, p.p, p.score); if (P && P.scan) bump(P.agg, p.p, p.score); }); });
-  const score = (item.lesson && L(item.lesson) && L(item.lesson).flu && R.flu != null) ? Math.round((R.overall + R.flu) / 2) : R.overall;
+  let score = R.overall;
+  if (item.lesson && L(item.lesson) && L(item.lesson).pro) { const xs = [R.overall, R.flu, R.pros].filter(x => x != null); score = Math.round(xs.reduce((a, b) => a + b, 0) / xs.length); }
   if (item.lesson) bump(S.lessons, item.lesson, score);
   if (item.focus) item.focus.forEach(id => bump(S.lessons, id, R.overall));
   if (P) P.scores[P.i] = Math.max(P.scores[P.i] || 0, R.overall);
@@ -876,6 +1050,7 @@ function finish() {
     if (S.scans.length > 30) S.scans.shift();
     save();
   }
+  if (P.test && P.avg != null) { const o = S.tests[P.test] || {}; S.tests[P.test] = { last:P.avg, best:Math.max(o.best || 0, P.avg), d:day() }; save(); }
   render(); window.scrollTo(0, 0);
 }
 
@@ -912,14 +1087,17 @@ const STOP_SVG = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true
 function viewPlayer() {
   if (P.done) return viewDone();
   const it = cur(), l = it.lesson && L(it.lesson);
-  const kind = { words:'Слова', pair:'Пара: разница должна быть слышна', phrase:'Фраза', scan:'Диагностика: прочитай вслух в обычном темпе', custom:'Твой текст' }[it.kind];
-  const target = it.kind === 'pair' ? esc(it.a) + '<span class="sep">/</span>' + esc(it.b) : esc(it.text);
+  const learn = !P.test;
+  const kind = P.test ? 'Тест без подсказок' : { words:'Слова', pair:'Пара: разница должна быть слышна', phrase:'Фраза', long:'Длинная фраза', shadow:'Шедоуинг: послушай и повтори в том же темпе', scan:'Диагностика: прочитай вслух в обычном темпе', custom:'Твой текст' }[it.kind];
+  const target = it.kind === 'pair' ? (learn ? markup(it.mkA) : esc(it.a)) + '<span class="sep">/</span>' + (learn ? markup(it.mkB) : esc(it.b)) : (learn && it.mk ? markup(it.mk) : esc(it.text));
+  const marked = learn && hasMark(it.kind === 'pair' ? it.mkA + it.mkB : it.mk);
+  const legend = marked && l ? '<div class="legend">' + esc(l.legend || 'Подсвечены места, где нужен звук этого урока.') + '</div>' : '';
   const rec = P.state === 'rec', busy = P.state === 'busy';
   const status = P.msg ? esc(P.msg) : rec ? 'Говори. Нажми ещё раз, когда закончишь' : P.R ? '' : 'Послушай образец, потом нажми и скажи сам';
   let h = '<div class="ptop"><button class="x" data-act="close" aria-label="Закрыть тренировку">×</button><div class="bar"><i style="width:' + Math.round(100 * P.i / P.queue.length) + '%"></i></div><div class="count">' + (P.i + 1) + ' / ' + P.queue.length + '</div></div>';
-  h += '<div class="card"><div class="kind">' + kind + (l ? '. Урок: ' + esc(l.name) : '') + '</div><p class="target' + (it.text.length > 46 ? ' long' : '') + '" lang="en">' + target + '</p>'
+  h += '<div class="card"><div class="kind">' + kind + (l ? '. Урок: ' + esc(l.name) : '') + '</div><p class="target' + (it.text.length > 70 ? ' xl' : it.text.length > 40 ? ' long' : '') + '" lang="en">' + target + '</p>' + legend
     + '<div class="listen"><button class="btn" data-act="say">Слушать</button><button class="btn" data-act="say-slow">Медленно</button>' + (P.myUrl ? '<button class="btn" data-act="mine">Моя запись</button>' : '') + '</div>'
-    + (l ? '<details class="how"><summary>Как делать этот звук</summary><ol class="steps">' + l.how.map(s => '<li>' + esc(s) + '</li>').join('') + '</ol></details>' : '')
+    + (l && learn ? '<details class="how"><summary>' + (l.pro ? 'Как это делать' : 'Как делать этот звук') + '</summary><ol class="steps">' + l.how.map(s => '<li>' + esc(s) + '</li>').join('') + '</ol></details>' : '')
     + '</div>';
   h += '<div class="micwrap"><button class="mic' + (rec ? ' rec' : busy ? ' busy' : '') + '" data-act="mic" aria-label="' + (rec ? 'Остановить запись' : 'Записать') + '"' + (busy ? ' disabled' : '') + '>' + (rec ? STOP_SVG : MIC_SVG) + '</button>'
     + '<div class="status' + (P.err ? ' err' : '') + '" role="status"' + (P.err ? ' style="color:var(--bad)"' : '') + '>' + status + '</div></div>';
@@ -931,10 +1109,10 @@ function viewPlayer() {
 }
 function viewDone() {
   const weakItems = P.queue.filter((it, i) => P.scores[i] != null && P.scores[i] < 80);
-  let h = '<h1>' + (P.scan ? 'Диагностика готова' : 'Тренировка закончена') + '</h1>';
+  let h = '<h1>' + (P.scan ? 'Диагностика готова' : P.test ? 'Тест по теме закончен' : 'Тренировка закончена') + '</h1>';
   if (P.avg == null) h += '<p class="muted">Ни одной записи не сделано. Оценки нет.</p>';
   else {
-    h += '<div class="card"><div class="scorerow"><div class="score ' + cls(P.avg) + '">' + P.avg + '</div><div><div class="verdict">Средняя оценка</div><div class="muted small">' + P.scores.filter(x => x != null).length + ' из ' + P.queue.length + ' заданий записано</div></div></div></div>';
+    h += '<div class="card"><div class="scorerow"><div class="score ' + cls(P.avg) + '">' + P.avg + '</div><div><div class="verdict">' + (P.test ? 'Оценка за тест' : 'Средняя оценка') + '</div><div class="muted small">' + P.scores.filter(x => x != null).length + ' из ' + P.queue.length + ' заданий записано</div></div></div></div>';
     if (P.scan) {
       const weak = Object.entries(P.agg).filter(([, x]) => x.avg < 80).sort((a, b) => a[1].avg - b[1].avg).slice(0, 6);
       if (P.engine === 'azure' && !weak.length) h += '<div class="note" style="margin-top:12px">Слабых звуков не нашлось: все выше 80. Дальше работай над плавностью и интонацией.</div>';
@@ -955,41 +1133,47 @@ function viewDone() {
 function modeNote() {
   const m = mode();
   if (m === 'azure') return '';
-  if (m === 'browser') return '<div class="note warn" style="margin-top:16px"><b>Базовый режим.</b> Сейчас проверяю по словам через распознавание браузера. Разбор каждого звука включается ключом Azure Speech: бесплатно до 5 часов аудио в месяц. <a href="#settings">Подключить</a></div>';
+  if (m === 'browser') return '<div class="note warn" style="margin-top:16px"><b>Базовый режим.</b> Сейчас проверяется только одно: распознал ли браузер твои слова. Акцент он не меряет. Оценка звуков, беглости и мелодики включается ключом Azure Speech: бесплатно до 5 часов аудио в месяц. <a href="#settings">Подключить</a></div>';
   return '<div class="note err" style="margin-top:16px"><b>Нет доступа к микрофону.</b> ' + (S.key ? 'Ключ сохранён, но страница открыта не по https.' : 'В этом браузере нет распознавания речи.') + ' Открой страницу по https в Chrome или Safari.</div>';
 }
 function viewToday() {
   const r = ranked(), top = r[0], st = streak(), avg = avgAll();
-  const names = r.slice(0, 3).map(l => l.name).join(', ');
-  let h = '<div class="hero"><div class="glyph" aria-hidden="true"><small>/</small>' + esc(top.ipa) + '<small>/</small></div><div><h1>' + esc(top.name) + '</h1><p class="muted" style="margin:0">' + esc(top.ru) + '</p></div></div>';
-  h += '<button class="btn primary wide" data-act="session" style="margin-top:14px">Начать тренировку</button><p class="hint" style="text-align:center">Около 10 минут. Сегодня в плане: ' + esc(names) + '.</p>';
+  const names = [...new Set(buildSession().map(it => L(it.lesson).name))].join(', ');
+  let h = '<div class="hero"><div class="glyph' + (top.ipa.length > 1 ? ' wide' : '') + '" aria-hidden="true"><small>/</small>' + esc(top.ipa) + '<small>/</small></div><div><h1>' + esc(top.name) + '</h1><p class="muted" style="margin:0">' + esc(top.ru) + '</p></div></div>';
+  h += '<button class="btn primary wide" data-act="session" style="margin-top:14px">Начать тренировку</button><p class="hint" style="text-align:center">Около 10 минут, в основном фразы. Сегодня в плане: ' + esc(names) + '.</p>';
   if (!S.scans.length) h += '<div class="card" style="margin-top:16px"><b>Сначала диагностика</b><p class="muted small" style="margin:6px 0 12px">12 фраз, три минуты. Найду звуки, которые выдают акцент именно у тебя, и перестрою план под них.</p><button class="btn wide" data-act="scan">Пройти диагностику</button></div>';
   h += '<div class="stats"><div class="stat"><b>' + st + '</b><span>' + plural(st, 'день', 'дня', 'дней') + ' подряд</span></div><div class="stat"><b>' + S.reps + '</b><span>' + plural(S.reps, 'запись', 'записи', 'записей') + ' всего</span></div><div class="stat"><b>' + (avg == null ? '—' : avg) + '</b><span>средняя оценка</span></div></div>';
   h += modeNote();
   h += '<h2>Быстрый старт</h2><div class="list">'
+    + '<a class="item" href="#lesson-shadow" style="text-decoration:none;color:inherit"><span class="sym" aria-hidden="true">»</span><span><span class="t">Шедоуинг</span><br><span class="d">Связная речь за диктором: темп, паузы, мелодика</span></span><span></span></a>'
     + '<button class="item" data-act="lesson-go" data-id="work"><span class="sym" aria-hidden="true">✆</span><span><span class="t">Фразы для созвонов и встреч</span><br><span class="d">Does that work for you?</span></span><span></span></button>'
     + '<a class="item" href="#text" style="text-decoration:none;color:inherit"><span class="sym" aria-hidden="true">¶</span><span><span class="t">Свой текст</span><br><span class="d">Питч, скрипт звонка, что угодно</span></span><span></span></a></div>';
   return h;
 }
 function lessonRow(l) {
-  const s = lessonScore(l);
-  return '<a class="item" href="#lesson-' + l.id + '" style="text-decoration:none;color:inherit"><span class="sym" aria-hidden="true">' + esc(l.ipa) + '</span><span><span class="t">' + esc(l.name) + '</span><br><span class="d ipa" lang="en">' + esc(l.ex) + '</span></span>' + (s == null ? '<span class="pill">новый</span>' : '<span class="pill ' + cls(s) + '">' + s + '</span>') + '</a>';
+  const s = lessonScore(l), t = S.tests[l.id];
+  return '<a class="item" href="#lesson-' + l.id + '" style="text-decoration:none;color:inherit"><span class="sym' + (l.ipa.length > 1 ? ' wide' : '') + '" aria-hidden="true">' + esc(l.ipa) + '</span><span><span class="t">' + esc(l.name) + '</span><br><span class="d"><span class="ipa" lang="en">' + esc(l.ex) + '</span>' + (t ? ', тест ' + t.best : '') + '</span></span>' + (s == null ? '<span class="pill">новый</span>' : '<span class="pill ' + cls(s) + '">' + s + '</span>') + '</a>';
 }
 function viewSounds() {
-  return '<h1>Звуки</h1><p class="muted">Сверху то, что сильнее всего выдаёт акцент. После диагностики порядок подстроится под тебя.</p><div class="list">'
-    + ranked().map(lessonRow).join('') + LESSONS.filter(l => l.pack).map(lessonRow).join('') + '</div>';
+  const r = ranked();
+  return '<h1>Уроки</h1><p class="muted">Сверху то, что сильнее всего выдаёт акцент. После диагностики порядок подстроится под тебя.</p>'
+    + '<h2>Ритм и мелодика</h2><div class="list">' + r.filter(l => l.pro).map(lessonRow).join('') + LESSONS.filter(l => l.pack).map(lessonRow).join('') + '</div>'
+    + '<h2>Звуки</h2><div class="list">' + r.filter(l => !l.pro).map(lessonRow).join('') + '</div>';
 }
 function viewLesson(id) {
   const l = L(id); if (!l) return viewSounds();
-  const it = itemsOf(l), s = lessonScore(l);
-  let h = '<a class="back" href="#sounds">‹ Все звуки</a><div class="lesson-head"><div class="glyph" aria-hidden="true">' + esc(l.ipa) + '</div><div><h1>' + esc(l.name) + '</h1>' + (s == null ? '' : '<span class="pill ' + cls(s) + '">оценка ' + s + '</span>') + '</div></div>';
+  const it = itemsOf(l), s = lessonScore(l), t = S.tests[l.id];
+  let h = '<a class="back" href="#sounds">‹ Все уроки</a><div class="lesson-head"><div class="glyph' + (l.ipa.length > 1 ? ' wide' : '') + '" aria-hidden="true">' + esc(l.ipa) + '</div><div><h1>' + esc(l.name) + '</h1>'
+    + (s == null ? '' : '<span class="pill ' + cls(s) + '">оценка ' + s + '</span> ') + (t ? '<span class="pill ' + cls(t.best) + '">лучший тест ' + t.best + '</span>' : '') + '</div></div>';
   h += '<p>' + esc(l.ru) + '</p><div class="card"><b>Как делать</b><ol class="steps" style="margin-top:10px">' + l.how.map(x => '<li>' + esc(x) + '</li>').join('') + '</ol></div>';
-  h += '<button class="btn primary wide" data-act="lesson-all" data-id="' + l.id + '" style="margin-top:16px">Тренировать весь урок</button><div class="row" style="margin-top:10px">'
-    + (it.words.length ? '<button class="btn" data-act="lesson-part" data-id="' + l.id + '" data-part="words">Слова</button>' : '')
-    + (it.pairs.length ? '<button class="btn" data-act="lesson-part" data-id="' + l.id + '" data-part="pairs">Пары</button>' : '')
-    + '<button class="btn" data-act="lesson-part" data-id="' + l.id + '" data-part="phrases">Фразы</button></div>';
-  h += '<h2>Что внутри</h2><div class="card ipa" lang="en" style="font-size:19px;line-height:1.7">'
-    + (l.words.length ? esc(l.words.join(', ')) + '<br>' : '') + (l.pairs.length ? esc(l.pairs.map(p => p.join(' / ')).join(';  ')) + '<br>' : '') + l.phrases.map(esc).join('<br>') + '</div>';
+  h += '<div class="row" style="margin-top:16px"><button class="btn primary" data-act="lesson-all" data-id="' + l.id + '">Учить с подсветкой</button>'
+    + (it.long.length ? '<button class="btn" data-act="lesson-test" data-id="' + l.id + '">Тест по теме</button>' : '') + '</div>'
+    + (it.long.length ? '<p class="hint">В обучении трудные места подсвечены. В тесте пять длинных фраз без подсказок, оценка сохраняется.</p>' : '');
+  const parts = [['words', 'Слова'], ['pairs', 'Пары'], ['phrases', 'Фразы'], ['long', 'Длинные']].filter(p => it[p[0]].length);
+  if (parts.length > 1) h += '<div class="row" style="margin-top:6px">' + parts.map(p => '<button class="btn" data-act="lesson-part" data-id="' + l.id + '" data-part="' + p[0] + '">' + p[1] + '</button>').join('') + '</div>';
+  h += '<h2>Что внутри</h2><div class="card ipa inside" lang="en">'
+    + (l.words.length ? '<p>' + l.words.map(markup).join(', ') + '</p>' : '') + (l.pairs.length ? '<p>' + l.pairs.map(p => markup(p[0]) + ' / ' + markup(p[1])).join(';  ') + '</p>' : '')
+    + l.phrases.concat(l.long || []).map(x => '<p>' + markup(x) + '</p>').join('') + '</div>';
   return h;
 }
 function splitText(t) {
@@ -1054,13 +1238,14 @@ function render() {
 }
 let modalCb = null;
 function ask(text, yes, cb) { $('#modal-text').textContent = text; $('#modal-yes').textContent = yes; modalCb = cb; $('#modal').hidden = false; $('#modal-yes').focus(); }
-function lessonQueue(l, part) { const it = itemsOf(l); return part ? it[part] : [...it.words, ...it.pairs, ...it.phrases]; }
+function lessonQueue(l, part) { const it = itemsOf(l); return part ? it[part] : [...it.words, ...it.pairs, ...it.phrases, ...it.long]; }
 
 const ACT = {
   session() { startPlayer('Тренировка', buildSession()); },
   scan() { startPlayer('Диагностика', SCAN.map(s => ({ kind:'scan', text:s.t, focus:s.focus })), { scan:true }); },
   'lesson-go'(d) { const l = L(d.id); if (l) startPlayer(l.name, lessonQueue(l)); },
   'lesson-all'(d) { const l = L(d.id); if (l) startPlayer(l.name, lessonQueue(l)); },
+  'lesson-test'(d) { const l = L(d.id); if (l) startPlayer('Тест: ' + l.name, rot(itemsOf(l).long, 5, (S.tests[l.id] ? 5 : 0) + seen(l)), { test:l.id }); },
   'lesson-part'(d) { const l = L(d.id); if (l) startPlayer(l.name, lessonQueue(l, d.part)); },
   'text-go'() {
     const t = $('#custom').value; S.custom = t; save();
@@ -1075,7 +1260,7 @@ const ACT = {
   'say-slow'() { say(sayText(cur()), true); },
   mine() { if (P.myUrl) playUrl(P.myUrl); },
   word(d) { P.sel = +d.i; render(); },
-  redo() { const q = P.queue.filter((it, i) => P.scores[i] != null && P.scores[i] < 80), t = P.title; P = null; startPlayer(t, q); },
+  redo() { const q = P.queue.filter((it, i) => P.scores[i] != null && P.scores[i] < 80), t = P.title.replace(/^Тест: /, ''); P = null; startPlayer(t, q); },
   async 'key-save'() {
     const msg = $('#key-msg'), key = $('#key').value.trim(), region = $('#region').value.trim().toLowerCase().replace(/\s+/g, '');
     if (!key || !region) { msg.textContent = 'Нужны и ключ, и регион.'; msg.style.color = 'var(--bad)'; return; }
@@ -1110,7 +1295,7 @@ document.addEventListener('keydown', e => {
 window.addEventListener('hashchange', () => { if (P) closePlayer(); else render(); window.scrollTo(0, 0); });
 window.addEventListener('pagehide', () => { Rec.close(); });
 if (window.speechSynthesis) speechSynthesis.getVoices();
-window.AG = { get S() { return S; }, get P() { return P; }, parseAzure, browserAssess, align, toks, splitText, ranked, buildSession, resample, wavBlob, mode, Rec, azureAssess, errText };
+window.AG = { get S() { return S; }, get P() { return P; }, plain, markup, itemsOf, parseAzure, browserAssess, align, toks, splitText, ranked, buildSession, resample, wavBlob, mode, Rec, azureAssess, errText };
 render();
 
 </script>
