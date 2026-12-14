@@ -52,6 +52,10 @@ p{margin:0 0 12px}
 .btn.wide{width:100%}
 .btn:disabled{opacity:.45;cursor:default}
 .btn:active:not(:disabled){transform:translateY(1px)}
+.btn.wait{color:var(--muted)}
+.btn.wait::after{content:'';width:14px;height:14px;border-radius:50%;border:2px solid var(--line);border-top-color:var(--accent);animation:spin .8s linear infinite;flex:none}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.btn.wait::after{animation-duration:2.4s}}
 .row{display:flex;gap:10px;flex-wrap:wrap}
 .row>.btn{flex:1}
 
@@ -736,6 +740,8 @@ async function prepare(text, phonemize, vocab) {
       if (func && t.tok === 'ɐ') acc.push('æ');                                   // has, am, an: полная форма не ошибка
       if (func && t.tok === 'ɚ') acc.push('ɔːɹ','oːɹ','ɑːɹ');                      // for: fɚ или fɔːɹ
       if (t.tok === 'ʊ' && !t.stress && ((prev && prev.tok === 'j') || last)) acc.push('uː','ə'); // particular, into
+      if (t.tok === 'ɪ' && next && next.tok === 'ŋ') acc.push('i','iː','eɪ');             // think, thing: перед ŋ американцы тянут ɪ к i
+      if (t.tok === 'æ' && next && next.tok === 'ŋ') acc.push('eɪ','ɛ');                 // thank, bank: перед ŋ æ поднимается
       if (t.tok === 'i' && next && next.vowel) acc.push('j');                      // brilliant: i перед гласной сжимается
       if (t.tok === 'aʊ' && next && next.tok === 'ɚ') acc.push('ɑːɹ','ɑː');         // our звучит как are
       if (t.tok === 'ɚ' && prev && prev.tok === 'aʊ') { acc.push('ɑːɹ'); opt = true; }
@@ -1041,6 +1047,172 @@ const Own = {
     return { engine:'own', overall, acc, flu, comp, pros, words, heard:'', ins, tone, fluInfo:fluInfo || null };
   }
 };
+const VOICE_VOCAB = {"$":0,";":1,":":2,",":3,".":4,"!":5,"?":6,"—":9,"…":10,"\"":11,"(":12,")":13,"“":14,"”":15," ":16,"̃":17,"ʣ":18,"ʥ":19,"ʦ":20,"ʨ":21,"ᵝ":22,"ꭧ":23,"A":24,"I":25,"O":31,"Q":33,"S":35,"T":36,"W":39,"Y":41,"ᵊ":42,"a":43,"b":44,"c":45,"d":46,"e":47,"f":48,"h":50,"i":51,"j":52,"k":53,"l":54,"m":55,"n":56,"o":57,"p":58,"q":59,"r":60,"s":61,"t":62,"u":63,"v":64,"w":65,"x":66,"y":67,"z":68,"ɑ":69,"ɐ":70,"ɒ":71,"æ":72,"β":75,"ɔ":76,"ɕ":77,"ç":78,"ɖ":80,"ð":81,"ʤ":82,"ə":83,"ɚ":85,"ɛ":86,"ɜ":87,"ɟ":90,"ɡ":92,"ɥ":99,"ɨ":101,"ɪ":102,"ʝ":103,"ɯ":110,"ɰ":111,"ŋ":112,"ɳ":113,"ɲ":114,"ɴ":115,"ø":116,"ɸ":118,"θ":119,"œ":120,"ɹ":123,"ɾ":125,"ɻ":126,"ʁ":128,"ɽ":129,"ʂ":130,"ʃ":131,"ʈ":132,"ʧ":133,"ʊ":135,"ʋ":136,"ʌ":138,"ɣ":139,"ɤ":140,"χ":142,"ʎ":143,"ʒ":147,"ʔ":148,"ˈ":156,"ˌ":157,"ː":158,"ʰ":162,"ʲ":164,"↓":169,"→":171,"↗":172,"↘":173,"ᵻ":177};
+/* ---------- Свой голос образца: открытая Kokoro-82M (Apache 2.0) прямо в браузере ---------- */
+const VOICE_BASE = 'https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/main/';
+const VOICE_MODEL_URL = VOICE_BASE + 'onnx/model_quantized.onnx';
+const VOICE_CACHE = 'accentgym-voice-v1';
+const VOICE_SIZE = 92361116;
+const VOICE_CLIPS = 'accentgym-voice-clips-v1';
+const clipKey = k => 'https://clips.accentgym.invalid/' + encodeURIComponent(k);
+const NVOICES = [['am_michael', 'Мужской'], ['af_heart', 'Женский']];
+
+/* Код фонового потока: текст → звуки (espeak-ng) → алфавит модели → волна 24 кГц */
+function voiceWorkerMain(ort, phonemize, VOCAB, ORT_PATH) {
+  ort.env.wasm.wasmPaths = ORT_PATH;
+  ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 1) : 1;
+  let sess = null; const voices = {};
+  const PUNCT = /(\s*[;:,.!?¡¿—…"«»“”()]+\s*)+/g;
+  async function espeak(text) {
+    const parts = []; let last = 0;
+    const word = async t => { if (t.trim()) parts.push((await phonemize(t, 'en-us')).join(' ')); };
+    for (const m of text.matchAll(PUNCT)) { await word(text.slice(last, m.index)); parts.push(m[0]); last = m.index + m[0].length; }
+    await word(text.slice(last));
+    return parts.join('').trim();
+  }
+  // espeak пишет звуки иначе, чем алфавит, на котором училась модель: приводим
+  function toModel(ps) {
+    return ps.replace(/ʲ/g, 'j').replace(/r/g, 'ɹ').replace(/x/g, 'k').replace(/ɬ/g, 'l')
+      .replace(/([a-zɹː])(?=hˈʌndɹɪd)/g, '$1 ').replace(/ z(?=[;:,.!?—…"“” ]|$)/g, 'z').replace(/(nˈaɪn)ti(?!ː)/g, '$1di')
+      .replace(/ʔn̩/g, 'tn').replace(/ʔn/g, 'tn').replace(/ʔ/g, 't')
+      .replace(/aɪ/g, 'I').replace(/aʊ/g, 'W').replace(/dʒ/g, 'ʤ').replace(/eɪ/g, 'A').replace(/ɔɪ/g, 'Y').replace(/tʃ/g, 'ʧ')
+      .replace(/ɚ/g, 'əɹ').replace(/ɐ/g, 'ə').replace(/ç/g, 'k').replace(/̃/g, '')
+      .replace(/oʊ/g, 'O').replace(/ɜːɹ/g, 'ɜɹ').replace(/ɜː/g, 'ɜɹ').replace(/ɪə/g, 'iə').replace(/ː/g, '')
+      .replace(/(\S)̩/g, 'ᵊ$1').replace(/̩/g, '')
+      .replace(/(^|[\s"“(])I(?=[\s,.!?;:]|$)/g, '$1ˌI').trim();   // местоимение I без ударения модель проглатывает
+  }
+  // длинный текст режем по предложениям, очень длинное предложение — по запятым
+  function chunks(text) {
+    const out = []; let cur = '';
+    const push = s => { if (cur && (cur + ' ' + s).length > 220) { out.push(cur); cur = s; } else cur = cur ? cur + ' ' + s : s; };
+    for (const s of text.split(/(?<=[.!?])\s+/)) { if (s.length > 260) s.split(/(?<=[,;:])\s+/).forEach(push); else push(s); }
+    if (cur) out.push(cur);
+    return out;
+  }
+  self.onmessage = async e => {
+    const m = e.data;
+    try {
+      if (m.cmd === 'load') { sess = await ort.InferenceSession.create(new Uint8Array(m.buf), { executionProviders:['wasm'] }); postMessage({ id:m.id, ok:true }); }
+      else if (m.cmd === 'voice') { voices[m.name] = new Float32Array(m.buf); postMessage({ id:m.id, ok:true }); }
+      else {
+        const v = voices[m.voice], waves = [], gap = new Float32Array(4800); let total = 0;
+        for (const c of chunks(m.text)) {
+          const ps = toModel(await espeak(c)); let ids = [];
+          for (const ch of ps) if (VOCAB[ch] != null) ids.push(VOCAB[ch]);
+          if (!ids.length) continue;
+          ids = [0].concat(ids.slice(0, 508), [0]);
+          const n = Math.min(Math.max(ids.length - 2, 0), 509);
+          const o = await sess.run({ input_ids:new ort.Tensor('int64', BigInt64Array.from(ids.map(BigInt)), [1, ids.length]), style:new ort.Tensor('float32', v.slice(n * 256, n * 256 + 256), [1, 256]), speed:new ort.Tensor('float32', new Float32Array([m.speed]), [1]) });
+          if (waves.length) { waves.push(gap); total += gap.length; }
+          let w = o[sess.outputNames[0]].data, a = 0, b = w.length - 1;
+          while (a < b && Math.abs(w[a]) < 0.01) a++; while (b > a && Math.abs(w[b]) < 0.01) b--;
+          w = w.subarray(Math.max(0, a - 2400), Math.min(w.length, b + 3600)); waves.push(w); total += w.length;
+        }
+        if (!total) throw new Error('empty');
+        const pcm = new Float32Array(total); let at = 0; for (const w of waves) { pcm.set(w, at); at += w.length; }
+        postMessage({ id:m.id, ok:true, pcm }, [pcm.buffer]);
+      }
+    } catch (err) { postMessage({ id:m.id, ok:false, error:String(err && err.message || err) }); }
+  };
+}
+
+const Voice = {
+  state:'off', pct:0, err:'', worker:null, seq:0, loading:null, got:{}, mem:new Map(), pending:new Map(), jobs:[], busy:false,
+  supported:typeof Worker !== 'undefined' && typeof WebAssembly !== 'undefined' && typeof BigInt64Array !== 'undefined',
+  call(msg, transfer) {
+    return new Promise((res, rej) => {
+      const id = ++this.seq, w = this.worker;
+      const h = e => { if (e.data.id !== id) return; w.removeEventListener('message', h); e.data.ok ? res(e.data) : rej({ code:'voice-run', detail:e.data.error }); };
+      w.addEventListener('message', h);
+      w.postMessage(Object.assign({ id }, msg), transfer || []);
+    });
+  },
+  async isCached() { try { const c = await caches.open(VOICE_CACHE); return !!(await c.match(VOICE_MODEL_URL)); } catch (e) { return false; } },
+  async fetchFile(url, size, onPct) {
+    let c = null;
+    try { c = await caches.open(VOICE_CACHE); const hit = await c.match(url); if (hit) return await hit.arrayBuffer(); } catch (e) {}
+    let res; try { res = await fetch(url); } catch (e) { throw { code:'voice-net' }; }
+    if (!res.ok || !res.body) throw { code:'voice-net', detail:String(res.status) };
+    const total = +res.headers.get('content-length') || size, reader = res.body.getReader(), parts = []; let got = 0;
+    for (;;) { const { done, value } = await reader.read(); if (done) break; parts.push(value); got += value.length; if (onPct) onPct(Math.min(99, Math.floor(100 * got / total))); }
+    const blob = new Blob(parts);
+    if (c) { try { await c.put(url, new Response(blob, { headers:{ 'content-type':'application/octet-stream' } })); } catch (e) {} }
+    return await blob.arrayBuffer();
+  },
+  /* Скачать (или взять из кэша) модель и поднять её в фоновом потоке */
+  ensure(onChange) {
+    if (this.state === 'ready') return Promise.resolve();
+    if (this.loading) return this.loading;
+    const tell = () => { if (onChange) onChange(); };
+    this.loading = (async () => {
+      if (!this.supported) throw { code:'own-unsupported' };
+      this.state = 'downloading'; this.pct = 0; this.err = ''; tell();
+      const buf = await this.fetchFile(VOICE_MODEL_URL, VOICE_SIZE, p => { if (p !== this.pct) { this.pct = p; tell(); } });
+      this.state = 'loading'; tell();
+      const src = "import * as ort from '" + OWN_ORT + "ort.wasm.min.mjs';\nimport { phonemize } from '" + OWN_PHON + "';\n(" + voiceWorkerMain.toString() + ")(ort, phonemize, " + JSON.stringify(VOICE_VOCAB) + ", '" + OWN_ORT + "');\n";
+      try { this.worker = new Worker(URL.createObjectURL(new Blob([src], { type:'text/javascript' })), { type:'module' }); } catch (e) { throw { code:'own-unsupported' }; }
+      const failed = new Promise((_, rej) => { this.worker.onerror = e => rej({ code:'voice-run', detail:e.message || 'worker' }); });
+      await Promise.race([this.call({ cmd:'load', buf }, [buf]), failed]);
+      this.got = {};
+      this.state = 'ready'; tell();
+    })().catch(e => { this.loading = null; this.state = 'error'; this.err = errText(e); if (this.worker) { this.worker.terminate(); this.worker = null; } tell(); throw e; });
+    return this.loading;
+  },
+  async useVoice(name) {
+    if (this.got[name]) return this.got[name];
+    return (this.got[name] = (async () => { const buf = await this.fetchFile(VOICE_BASE + 'voices/' + name + '.bin', 522240); await this.call({ cmd:'voice', name, buf }, [buf]); })().catch(e => { delete this.got[name]; throw e; }));
+  },
+  key(text, slow, voice) { return voice + '|' + (slow ? 1 : 0) + '|' + text; },
+  /* Очередь: то, что человек нажал, идёт первым; заготовки впрок ждут и сбрасываются при смене фразы */
+  ask(text, slow, voice, urgent) {
+    const k = this.key(text, slow, voice);
+    if (this.mem.has(k)) { const u = this.mem.get(k); this.mem.delete(k); this.mem.set(k, u); return Promise.resolve(u); }
+    let p = this.pending.get(k);
+    if (p) { if (urgent) { const i = this.jobs.findIndex(j => j.k === k); if (i > 0) this.jobs.unshift(this.jobs.splice(i, 1)[0]); if (i >= 0) this.jobs[0].urgent = true; } return p.promise; }
+    p = {}; p.promise = new Promise((res, rej) => { p.res = res; p.rej = rej; }); p.promise.catch(() => {});
+    this.pending.set(k, p);
+    const job = { k, text, slow, voice, urgent };
+    if (urgent) this.jobs.unshift(job); else this.jobs.push(job);
+    this.pump();
+    return p.promise;
+  },
+  get(text, slow) { return this.ask(text, slow, S.nv, true); },
+  warm(text) {
+    if (!S.nv || !this.supported || this.state === 'error') return;
+    for (const j of this.jobs.filter(j => !j.urgent)) { const p = this.pending.get(j.k); this.pending.delete(j.k); if (p) p.rej({ code:'voice-skip' }); }
+    this.jobs = this.jobs.filter(j => j.urgent);
+    this.ask(text, false, S.nv, false).catch(() => {}); this.ask(text, true, S.nv, false).catch(() => {});
+  },
+  async pump() {
+    if (this.busy) return; this.busy = true;
+    while (this.jobs.length) {
+      const j = this.jobs.shift(), p = this.pending.get(j.k);
+      try {
+        // готовый образец с прошлых занятий лежит на устройстве: синтез не нужен
+        let blob = null, store = null;
+        try { store = await caches.open(VOICE_CLIPS); const hit = await store.match(clipKey(j.k)); if (hit) blob = await hit.blob(); } catch (e) {}
+        if (!blob) {
+          await this.ensure(); await this.useVoice(j.voice);
+          const r = await this.call({ cmd:'say', text:j.text, voice:j.voice, speed:j.slow ? 0.7 : 1 });
+          blob = wavBlob(r.pcm, 24000);
+          if (store && j.text.length <= 400) store.put(clipKey(j.k), new Response(blob, { headers:{ 'content-type':'audio/wav' } })).catch(() => {});
+        }
+        const url = URL.createObjectURL(blob);
+        this.mem.set(j.k, url);
+        if (this.mem.size > 80) { const old = this.mem.keys().next().value; URL.revokeObjectURL(this.mem.get(old)); this.mem.delete(old); }
+        this.pending.delete(j.k); if (p) p.res(url);
+      } catch (e) { this.pending.delete(j.k); if (p) p.rej(e); }
+    }
+    this.busy = false;
+  },
+  async remove() {
+    if (this.worker) { this.worker.terminate(); this.worker = null; }
+    this.loading = null; this.state = 'off'; this.got = {}; this.jobs = [];
+    this.pending.forEach(p => p.rej({ code:'voice-skip' })); this.pending.clear();
+    this.mem.forEach(u => URL.revokeObjectURL(u)); this.mem.clear();
+    try { await caches.delete(VOICE_CACHE); await caches.delete(VOICE_CLIPS); } catch (e) {}
+  }
+};
 
 </script>
 <script>
@@ -1062,7 +1234,7 @@ const markup = t => esc(t).replace(/\[([^\]]+)\]/g, '<mark class="hs">$1</mark>'
 const hasMark = t => /[\[{~_↗↘|]/.test(t || '');
 const normPh = p => String(p || '').replace(/[ˈˌː.\s]/g, '').replace(/ɹ/g, 'r').replace(/ɡ/g, 'g');
 
-function fresh() { return { v:1, key:'', region:'eastus', voice:'en-US-AndrewNeural', ph:{}, lessons:{}, days:{}, scans:[], reps:0, custom:'', tests:{}, own:false }; }
+function fresh() { return { v:1, key:'', region:'eastus', voice:'en-US-AndrewNeural', ph:{}, lessons:{}, days:{}, scans:[], reps:0, custom:'', tests:{}, own:false, nv:'', dv:'' }; }
 function load() {
   try { const o = JSON.parse(localStorage.getItem(LS_KEY) || 'null'); return Object.assign(fresh(), o && typeof o === 'object' ? o : {}); }
   catch (e) { return fresh(); }
@@ -1269,27 +1441,56 @@ function unlockAudio() {
   if (unlocked) return; unlocked = true;
   try { out.src = URL.createObjectURL(wavBlob(new Float32Array(800), 16000)); const p = out.play(); if (p && p.catch) p.catch(() => {}); } catch (e) {}
 }
-function stopSay() { try { out.pause(); } catch (e) {} try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch (e) {} }
+let sayTok = 0, sayWait = '';
+function stopSay() { sayTok++; if (sayWait) { sayWait = ''; markSay(); } try { out.pause(); } catch (e) {} try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch (e) {} }
+/* Английские голоса устройства, лучшие первыми. Игрушечные голоса macOS и чужие языки не берём. */
+const TOY_VOICE = /Albert|Bad News|Bahh|Bells|Boing|Bubbles|Cellos|Deranged|Good News|Hysterical|Jester|Organ|Pipe|Superstar|Trinoids|Whisper|Wobble|Zarvox|Junior|Ralph|Fred|Kathy|Princess/i;
+function enVoices() {
+  if (!window.speechSynthesis) return [];
+  const rank = v => (/^en[-_]US/i.test(v.lang) ? 20 : 0) + (/Natural|Neural/i.test(v.name) ? 8 : 0) + (/Google US English/i.test(v.name) ? 6 : 0) + (/Samantha|Ava|Evan|Allison|Aria|Jenny|Guy|Zira|David|Mark/i.test(v.name) ? 4 : 0) + (/Premium|Enhanced/i.test(v.name) ? 3 : 0);
+  return speechSynthesis.getVoices().filter(v => /^en([-_]|$)/i.test(v.lang) && !TOY_VOICE.test(v.name)).sort((a, b) => rank(b) - rank(a));
+}
+const deviceVoice = () => { const vs = enVoices(); return vs.find(v => v.name === S.dv) || vs[0] || null; };
+/* На устройстве есть голоса, но английского среди них нет: читать будет чужой язык, с акцентом */
+const noEnglishVoice = () => !!window.speechSynthesis && speechSynthesis.getVoices().length > 0 && !enVoices().length;
 function browserSay(text, slow) {
-  if (!window.speechSynthesis) return false;
+  if (!window.speechSynthesis || noEnglishVoice()) return false;
   const u = new SpeechSynthesisUtterance(text); u.lang = 'en-US'; u.rate = slow ? 0.55 : 0.95;
-  const vs = speechSynthesis.getVoices().filter(v => /^en[-_]US/i.test(v.lang));
-  const pick = vs.find(v => /Samantha|Google US English|Aria|Ava|Jenny|Zira/i.test(v.name)) || vs[0];
-  if (pick) u.voice = pick;
+  const pick = deviceVoice();
+  if (pick) { try { u.voice = pick; u.lang = pick.lang; } catch (e) {} }
   speechSynthesis.speak(u); return true;
 }
+function markSay() {
+  document.querySelectorAll('[data-act="say"],[data-act="say-slow"],[data-act="voice-test"]').forEach(b => { const on = !!sayWait && (b.dataset.act === 'say-slow') === (sayWait === 'slow'); b.classList.toggle('wait', on); if (on) b.setAttribute('aria-busy', 'true'); else b.removeAttribute('aria-busy'); });
+}
 async function say(text, slow) {
-  stopSay();
+  stopSay(); const tok = sayTok;
   if (mode() === 'azure') {
     try {
       const k = S.voice + '|' + (slow ? 1 : 0) + '|' + text;
       let url = ttsCache.get(k);
       if (!url) { url = URL.createObjectURL(await azureTTS(text, slow)); ttsCache.set(k, url); }
+      if (tok !== sayTok) return true;
       out.src = url; await out.play(); return true;
-    } catch (e) { /* падаем на голос браузера */ }
+    } catch (e) { if (tok !== sayTok) return true; /* падаем на свой голос или голос устройства */ }
+  }
+  if (S.nv && Voice.supported) {
+    sayWait = slow ? 'slow' : 'norm'; markSay();
+    try {
+      const url = await Voice.get(text, slow);
+      if (tok !== sayTok) return true;
+      sayWait = ''; markSay();
+      out.src = url; await out.play(); return true;
+    } catch (e) { if (tok !== sayTok) return true; sayWait = ''; markSay(); /* нейроголос не поднялся: читаем голосом устройства */ }
   }
   return browserSay(text, slow);
 }
+/* Кнопки «Слушать»: если читать нечем, говорим об этом прямо */
+async function sayCur(slow) {
+  const ok = await say(sayText(cur()), slow);
+  if (!ok && P && P.state === 'idle') { P.msg = 'На этом устройстве нет английского голоса. Включи нейроголос в настройках.'; P.err = true; render(); }
+}
+function warmCur() { if (P && !P.done && S.nv && mode() !== 'azure') Voice.warm(sayText(cur())); }
 function playUrl(url) { stopSay(); out.src = url; const p = out.play(); if (p && p.catch) p.catch(() => {}); }
 
 /* ---------- Базовый режим: распознавание браузера, проверка по словам ---------- */
@@ -1410,6 +1611,8 @@ function errText(e) {
   if (c === 'own-net') return 'Не удалось скачать модель или её части. Проверь интернет и попробуй ещё раз.';
   if (c === 'own-unsupported') return 'Этот браузер не умеет запускать модель. Попробуй свежий Chrome на компьютере.';
   if (c === 'own-run') return 'Модель не справилась с записью' + (d ? ': ' + d.slice(0, 120) : '') + '. Если это повторяется, не хватает памяти: закрой лишние вкладки.';
+  if (c === 'voice-net') return 'Не удалось скачать нейроголос. Проверь интернет и попробуй ещё раз.';
+  if (c === 'voice-run') return 'Нейроголос не запустился' + (d ? ': ' + d.slice(0, 120) : '') + '.';
   if (c === 'cancel') {
     if (/401|403|authentication|subscription|access denied/i.test(d)) return 'Azure не принял ключ. Проверь ключ и регион в настройках.';
     if (/429|quota|too many/i.test(d)) return 'Лимит Azure на этот месяц исчерпан или слишком много запросов подряд.';
@@ -1430,6 +1633,7 @@ function startPlayer(title, queue, opt) {
   P = Object.assign({ title, queue, i:0, R:null, sel:-1, state:'idle', msg:'', err:false, done:false, scores:[], agg:{}, scan:false, myUrl:'' }, opt || {});
   document.body.classList.add('playing'); window.scrollTo(0, 0); render();
   if (mode() === 'own' && Own.state !== 'ready') Own.ensure(() => { if (P && P.state === 'idle' && !P.R) render(); }).catch(() => {});
+  warmCur();
 }
 function closePlayer() {
   clearTimeout(autoStop); stopSay(); if (sr) { sr.abort(); sr = null; } Rec.stop(); Rec.close();
@@ -1485,7 +1689,7 @@ function nextItem(step) {
   if (P.i + step >= P.queue.length) return finish();
   P.i = Math.max(0, P.i + step); P.R = null; P.sel = -1; P.msg = ''; P.err = false;
   if (P.myUrl) { URL.revokeObjectURL(P.myUrl); P.myUrl = ''; }
-  render(); window.scrollTo(0, 0);
+  render(); window.scrollTo(0, 0); warmCur();
 }
 function finish() {
   P.done = true; Rec.close();
@@ -1544,7 +1748,7 @@ function viewPlayer() {
   const status = P.msg ? esc(P.msg) : rec ? 'Говори. Нажми ещё раз, когда закончишь' : P.R ? '' : 'Послушай образец, потом нажми и скажи сам';
   let h = '<div class="ptop"><button class="x" data-act="close" aria-label="Закрыть тренировку">×</button><div class="bar"><i style="width:' + Math.round(100 * P.i / P.queue.length) + '%"></i></div><div class="count">' + (P.i + 1) + ' / ' + P.queue.length + '</div></div>';
   h += '<div class="card"><div class="kind">' + kind + (l ? '. Урок: ' + esc(l.name) : '') + '</div><p class="target' + (it.text.length > 70 ? ' xl' : it.text.length > 40 ? ' long' : '') + '" lang="en">' + target + '</p>' + legend
-    + '<div class="listen"><button class="btn" data-act="say">Слушать</button><button class="btn" data-act="say-slow">Медленно</button>' + (P.myUrl ? '<button class="btn" data-act="mine">Моя запись</button>' : '') + '</div>'
+    + '<div class="listen"><button class="btn' + (sayWait === 'norm' ? ' wait' : '') + '" data-act="say">Слушать</button><button class="btn' + (sayWait === 'slow' ? ' wait' : '') + '" data-act="say-slow">Медленно</button>' + (P.myUrl ? '<button class="btn" data-act="mine">Моя запись</button>' : '') + '</div>'
     + (l && learn ? '<details class="how"><summary>' + (l.pro ? 'Как это делать' : 'Как делать этот звук') + '</summary><ol class="steps">' + l.how.map(s => '<li>' + esc(s) + '</li>').join('') + '</ol></details>' : '')
     + '</div>';
   h += '<div class="micwrap"><button class="mic' + (rec ? ' rec' : busy ? ' busy' : '') + '" data-act="mic" aria-label="' + (rec ? 'Остановить запись' : 'Записать') + '"' + (busy ? ' disabled' : '') + '>' + (rec ? STOP_SVG : MIC_SVG) + '</button>'
@@ -1580,7 +1784,8 @@ function viewDone() {
 /* ---------- Экраны ---------- */
 function modeNote() {
   const m = mode();
-  if (m === 'azure' || m === 'own') return '';
+  if (m === 'azure') return '';
+  if (m === 'own') return S.nv || !Voice.supported ? '' : '<div class="note" style="margin-top:16px"><b>Образец читает голос устройства.</b> ' + (noEnglishVoice() ? 'Английского голоса на нём нет, поэтому образец звучит с акцентом.' : 'На части устройств он звучит с акцентом.') + ' Нейроголос читает чисто на любом устройстве. <a href="#settings">Включить</a></div>';
   if (m === 'browser') return '<div class="note warn" style="margin-top:16px"><b>Базовый режим.</b> Сейчас проверяется только одно: распознал ли браузер твои слова. Акцент он не меряет. Оценка звуков, беглости и мелодики включается ключом Azure Speech: бесплатно до 5 часов аудио в месяц. <a href="#settings">Подключить</a></div>';
   return '<div class="note err" style="margin-top:16px"><b>Нет доступа к микрофону.</b> ' + (S.key ? 'Ключ сохранён, но страница открыта не по https.' : 'В этом браузере нет распознавания речи.') + ' Открой страницу по https в Chrome или Safari.</div>';
 }
@@ -1665,12 +1870,28 @@ function ownBox() {
   else h += '<button class="btn primary wide" data-act="own-on" style="margin-top:6px">Скачать и включить</button>';
   return h;
 }
+function nvBox() {
+  const st = Voice.state;
+  if (st === 'downloading') return '<div class="ownbar"><i style="width:' + Voice.pct + '%"></i></div><div class="hint" role="status">Скачиваю нейроголос: ' + Voice.pct + '%. Не закрывай вкладку.</div>';
+  if (st === 'loading') return '<div class="ownbar"><i style="width:100%"></i></div><div class="hint" role="status">Загружаю нейроголос в память</div>';
+  let h = '';
+  if (st === 'error') h += '<div class="hint" style="color:var(--bad)">' + esc(Voice.err) + '</div>';
+  if (S.nv && Voice.supported) return h + '<select class="in" id="nvoice" aria-label="Нейроголос">' + NVOICES.map(v => '<option value="' + v[0] + '"' + (v[0] === S.nv ? ' selected' : '') + '>' + v[1] + ' голос</option>').join('') + '</select>'
+    + '<div class="hint" style="color:var(--good)">Нейроголос включён.</div><div class="row" style="margin-top:10px"><button class="btn" data-act="voice-test">Послушать</button><button class="btn" data-act="nv-off">Выключить</button><button class="btn" data-act="nv-del">Удалить</button></div>';
+  const vs = enVoices();
+  if (noEnglishVoice()) h += '<div class="note err">На этом устройстве нет английского голоса, поэтому образец читался с акцентом. Включи нейроголос.</div>';
+  else if (vs.length) h += '<label class="f" for="dvoice">Сейчас читает голос устройства</label><select class="in" id="dvoice">' + vs.map(v => '<option value="' + esc(v.name) + '"' + (deviceVoice() === v ? ' selected' : '') + '>' + esc(v.name.replace(/^Microsoft\s+/, '')) + '</option>').join('') + '</select><div class="hint">Качество зависит от устройства. Если образец звучит с акцентом, включи нейроголос.</div>';
+  else h += '<div class="hint">Сейчас образец читает встроенный голос устройства.</div>';
+  h += '<div class="row" style="margin-top:10px">' + (Voice.supported ? '<button class="btn primary" data-act="nv-on">Включить нейроголос</button>' : '') + (noEnglishVoice() ? '' : '<button class="btn" data-act="voice-test">Послушать</button>') + '</div>';
+  return h;
+}
+function nvRefresh() { const b = $('#nv-box'); if (b) b.innerHTML = nvBox(); }
 function ownRefresh() { const b = $('#own-box'); if (b) b.innerHTML = ownBox(); }
 function viewSettings() {
   const m = mode();
   let h = '<h1>Настройки</h1>';
   h += '<div class="note' + (m === 'azure' || m === 'own' ? '' : m === 'browser' ? ' warn' : ' err') + '"><b>' + (m === 'own' ? 'Своя модель.' : m === 'azure' ? 'Полный режим.' : m === 'browser' ? 'Базовый режим.' : 'Речь недоступна.') + '</b> '
-    + (m === 'own' ? 'Оценка каждого звука открытой моделью прямо в этом браузере, без ключей и серверов.' : m === 'azure' ? 'Оценка каждого звука через Azure Speech, образец читает нейроголос.' : m === 'browser' ? 'Проверка по словам через распознавание браузера, образец читает голос системы.' : 'Открой страницу по https в Chrome или Safari.') + '</div>';
+    + (m === 'own' ? 'Оценка каждого звука открытой моделью прямо в этом браузере, без ключей и серверов.' : m === 'azure' ? 'Оценка каждого звука через Azure Speech, образец читает нейроголос.' : m === 'browser' ? 'Проверка по словам через распознавание браузера.' : 'Открой страницу по https в Chrome или Safari.') + '</div>';
   h += '<h2>Своя модель</h2><p class="muted small">Открытая модель распознавания звуков, работает прямо в браузере: без ключей, регистраций и оплаты. Один раз скачивается 318 МБ и остаётся на этом устройстве. Разбор фразы занимает несколько секунд. Режим экспериментальный' + (MOBILE ? ', на телефоне может не хватить памяти' : '') + '.</p>'
     + '<div id="own-box">' + ownBox() + '</div>';
   h += '<h2>Azure Speech</h2><p class="muted small">Второй способ получить разбор по звукам, работает быстрее своей модели. Нужен свой ключ Azure Speech. Бесплатный тариф F0 даёт 5 часов распознавания и 500 тысяч символов озвучки в месяц, этого хватает на ежедневные тренировки.</p>'
@@ -1679,8 +1900,9 @@ function viewSettings() {
     + '<label class="f" for="region">Регион</label><input class="in" id="region" list="regions" autocomplete="off" spellcheck="false" value="' + esc(S.region) + '"><datalist id="regions">' + REGIONS.map(r => '<option value="' + r + '">').join('') + '</datalist>'
     + '<div class="hint">Пишется слитно и строчными, как в портале: eastus, westeurope.</div>'
     + '<div class="row" style="margin-top:14px"><button class="btn primary" data-act="key-save">Сохранить и проверить</button>' + (S.key ? '<button class="btn" data-act="key-clear">Убрать ключ</button>' : '') + '</div><div id="key-msg" class="hint" role="status"></div>';
-  h += '<h2>Голос образца</h2><select class="in" id="voice"' + (m === 'azure' ? '' : ' disabled') + '>' + VOICES.map(v => '<option value="' + v[0] + '"' + (v[0] === S.voice ? ' selected' : '') + '>' + esc(v[1]) + '</option>').join('') + '</select>'
-    + '<div class="row" style="margin-top:10px"><button class="btn" data-act="voice-test">Послушать</button></div>' + (m === 'azure' ? '' : '<div class="hint">Без ключа образец читает встроенный голос системы.</div>');
+  h += '<h2>Голос образца</h2>';
+  if (m === 'azure') h += '<select class="in" id="voice">' + VOICES.map(v => '<option value="' + v[0] + '"' + (v[0] === S.voice ? ' selected' : '') + '>' + esc(v[1]) + '</option>').join('') + '</select><div class="row" style="margin-top:10px"><button class="btn" data-act="voice-test">Послушать</button></div>';
+  else h += '<p class="muted small">Нейроголос читает образец с американским произношением на любом устройстве. Работает прямо в браузере, один раз скачивается 92 МБ. Новая фраза готовится несколько секунд, повторное прослушивание включается сразу.</p><div id="nv-box">' + nvBox() + '</div>';
   h += '<h2>Данные</h2><p class="muted small">Ключ и прогресс хранятся только в этом браузере. ' + (m === 'own' ? 'Запись голоса разбирается прямо на этом устройстве и никуда не отправляется.' : 'Запись голоса уходит на оценку ' + (m === 'azure' ? 'в Azure' : 'в сервис распознавания браузера') + ', приложение её не сохраняет.') + '</p><button class="btn" data-act="reset">Сбросить прогресс</button>';
   return h;
 }
@@ -1719,8 +1941,8 @@ const ACT = {
   close() { closePlayer(); },
   mic() { micToggle(); },
   next() { nextItem(1); },
-  say() { say(sayText(cur()), false); },
-  'say-slow'() { say(sayText(cur()), true); },
+  say() { sayCur(false); },
+  'say-slow'() { sayCur(true); },
   mine() { if (P.myUrl) playUrl(P.myUrl); },
   word(d) { P.sel = +d.i; render(); },
   redo() { const q = P.queue.filter((it, i) => P.scores[i] != null && P.scores[i] < 80), t = P.title.replace(/^Тест: /, ''); P = null; startPlayer(t, q); },
@@ -1739,8 +1961,14 @@ const ACT = {
   'own-off'() { S.own = false; save(); render(); },
   'own-del'() { ask('Удалить скачанную модель с этого устройства? Режим выключится.', 'Удалить', async () => { S.own = false; save(); await Own.remove(); render(); }); },
   'key-clear'() { ask('Убрать ключ Azure? Приложение вернётся в базовый режим.', 'Убрать', () => { S.key = ''; save(); render(); }); },
-  'voice-test'() { const v = $('#voice'); if (v && !v.disabled) { S.voice = v.value; save(); } say('This is how the model voice sounds.', false); },
-  reset() { ask('Сбросить весь прогресс? Ключ Azure останется.', 'Сбросить', () => { const k = [S.key, S.region, S.voice]; S = fresh(); S.key = k[0]; S.region = k[1]; S.voice = k[2]; save(); render(); }); },
+  'voice-test'() { const v = $('#voice'); if (v) { S.voice = v.value; save(); } say('I think this is the voice you will hear in every lesson.', false); },
+  async 'nv-on'() {
+    try { await Voice.ensure(nvRefresh); S.nv = S.nv || NVOICES[0][0]; save(); render(); }
+    catch (e) { nvRefresh(); }
+  },
+  'nv-off'() { S.nv = ''; save(); stopSay(); render(); },
+  'nv-del'() { ask('Удалить скачанный нейроголос с этого устройства? Образец снова будет читать голос устройства.', 'Удалить', async () => { S.nv = ''; save(); stopSay(); await Voice.remove(); render(); }); },
+  reset() { ask('Сбросить весь прогресс? Настройки и скачанные модели останутся.', 'Сбросить', () => { const k = { key:S.key, region:S.region, voice:S.voice, own:S.own, nv:S.nv, dv:S.dv }; S = Object.assign(fresh(), k); save(); render(); }); },
   'modal-no'() { $('#modal').hidden = true; modalCb = null; },
   'modal-yes'() { $('#modal').hidden = true; const cb = modalCb; modalCb = null; if (cb) cb(); }
 };
@@ -1751,6 +1979,8 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('change', e => {
   if (e.target.id === 'voice') { S.voice = e.target.value; save(); }
+  if (e.target.id === 'nvoice') { S.nv = e.target.value; save(); }
+  if (e.target.id === 'dvoice') { S.dv = e.target.value; save(); }
   if (e.target.id === 'custom') { S.custom = e.target.value; save(); }
 });
 document.addEventListener('keydown', e => {
@@ -1758,13 +1988,13 @@ document.addEventListener('keydown', e => {
   if (!P || P.done || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
   if (e.code === 'Space') { e.preventDefault(); unlockAudio(); micToggle(); }
   else if (e.key === 'Enter' || e.key === 'ArrowRight') { if (e.target.tagName !== 'BUTTON' || e.key === 'ArrowRight') { e.preventDefault(); nextItem(1); } }
-  else if (e.key === 'l' || e.key === 'L' || e.key === 'д' || e.key === 'Д') say(sayText(cur()), false);
+  else if (e.key === 'l' || e.key === 'L' || e.key === 'д' || e.key === 'Д') sayCur(false);
   else if (e.key === 'Escape') closePlayer();
 });
 window.addEventListener('hashchange', () => { if (P) closePlayer(); else render(); window.scrollTo(0, 0); });
 window.addEventListener('pagehide', () => { Rec.close(); });
-if (window.speechSynthesis) speechSynthesis.getVoices();
-window.AG = { get S() { return S; }, get P() { return P; }, Own, GOP, plain, markup, itemsOf, parseAzure, browserAssess, align, toks, splitText, ranked, buildSession, resample, wavBlob, mode, Rec, azureAssess, errText };
+if (window.speechSynthesis) { speechSynthesis.getVoices(); try { speechSynthesis.addEventListener('voiceschanged', () => { if (Voice.state !== 'downloading' && Voice.state !== 'loading' && !(document.activeElement && document.activeElement.id === 'dvoice')) nvRefresh(); }); } catch (e) {} }
+window.AG = { get S() { return S; }, get P() { return P; }, Own, GOP, plain, markup, itemsOf, parseAzure, browserAssess, align, toks, splitText, ranked, buildSession, resample, wavBlob, mode, Rec, azureAssess, errText, Voice, say, enVoices, outState: () => ({ paused:out.paused, t:Math.round(out.currentTime * 100) / 100, blob:/^blob:/.test(out.src) }) };
 render();
 
 </script>
