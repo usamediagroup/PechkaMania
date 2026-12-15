@@ -152,6 +152,18 @@ details.how .steps{margin-top:10px;font-size:15px}
 .w[aria-pressed=true]{border-color:currentColor}
 .heard{font-size:14px;color:var(--muted);margin-top:6px}
 .heard .ipa{font-size:16px;color:var(--ink)}
+.think{font-size:14px;color:var(--muted);margin-top:8px;line-height:1.5}
+.think .ipa{color:var(--ink);font-size:15px}
+.btn.small{padding:8px 14px;font-size:14px;min-height:0}
+details.logi{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px}
+details.logi summary{display:flex;gap:12px;align-items:center;justify-content:space-between;cursor:pointer;list-style:none}
+details.logi summary::-webkit-details-marker{display:none}
+details.logi .lt{display:flex;flex-direction:column;min-width:0}
+details.logi .t{font-weight:600;overflow-wrap:anywhere}
+details.logi .d{font-size:13px;color:var(--muted)}
+.logw{display:grid;gap:8px;margin-top:10px;font-size:14px}
+.logw .ipa.small{font-size:14px;color:var(--muted);margin-top:2px;overflow-wrap:anywhere}
+.logw .pill{font-size:12px;padding:1px 7px}
 /* полоса фонем: штрих-код слова */
 .strip{display:flex;flex-wrap:wrap;gap:4px;margin:12px 0 2px}
 .ph{min-width:46px;padding:7px 6px 6px;border-radius:9px;text-align:center;background:var(--wash)}
@@ -664,7 +676,8 @@ const SHOW = {
   'ɑːɹ':'ɑr','ɔːɹ':'ɔr','oːɹ':'ɔr','ɛɹ':'ɛr','ɪɹ':'ɪr','ʊɹ':'ʊr','aɪɚ':'aɪr','aɪə':'aɪr','ɑ':'ɑ','u':'u','oɪ':'ɔɪ',
   // звуки не из английского: модель многоязычная и узнаёт русские варианты
   'r':'р','rʲ':'р','ɾʲ':'р','x':'х','ɣ':'х','ç':'х','ʋ':'v','oː':'o','o':'o','eː':'e','e':'e','a':'a','aː':'a','ɨ':'ы',
-  'tʲ':'ть','dʲ':'дь','nʲ':'нь','sʲ':'сь','ʎ':'ль','ɭʲ':'ль','ts':'ц','ɕ':'щ','ʂ':'ш','ʐ':'ж','ɫ':'л'
+  'tʲ':'ть','dʲ':'дь','nʲ':'нь','sʲ':'сь','ʎ':'ль','ɭʲ':'ль','ts':'ц','ɕ':'щ','ʂ':'ш','ʐ':'ж','ɫ':'л',
+  'd[':'д','t[':'т','t̪':'т','s̪':'с','ɛɪ':'ɛj','e̞':'e','o̞':'o','ä':'a','ɵ':'ё','ɯ':'ы','ʉ':'ю'
 };
 const show = t => SHOW[t] || t;
 const VOWEL = /[aeiouyæɑɒɔəɛɜɪʊʌɐᵻɚøœɨʉɯ]/;
@@ -1000,18 +1013,32 @@ const Own = {
     for (let i = 0; i < pcm.length; i++) x[i] = (pcm[i] - m) / sd;
     const r = await this.call({ cmd:'run', pcm:x }, [x.buffer]);
     const sc = GOP.score(r.logits, r.T, r.V, prep, { id2tok:OWN_ID2TOK });
+    // «как думала модель»: что она слышит без подсказки текста, и на что похож каждый звук
+    const T = r.T, V = r.V, lg = r.logits, FR = sc.frameSec || 0.02;
+    const best = new Int32Array(T);
+    for (let t = 0; t < T; t++) { let bi = 0, bv = -1e9; for (let v = 0; v < V; v++) { const x = lg[t * V + v]; if (x > bv) { bv = x; bi = v; } } best[t] = bi; }
+    const free = (a, b) => { const out = []; let prev = -1; for (let t = Math.max(0, a); t < Math.min(T, b); t++) { const id = best[t]; if (id !== prev && id > 3) out.push(GOP.show(OWN_ID2TOK[id])); prev = id; } return out.join(' '); };
+    const cands = (a, b) => {
+      if (a < 0) return [];
+      const acc = new Float64Array(V); let n = 0;
+      for (let t = a; t <= b; t++) { let mx = -1e9; for (let v = 0; v < V; v++) mx = Math.max(mx, lg[t * V + v]); let z = 0; for (let v = 4; v < V; v++) z += Math.exp(lg[t * V + v] - mx); for (let v = 4; v < V; v++) acc[v] += Math.exp(lg[t * V + v] - mx) / z; n++; }
+      const ids = []; for (let v = 4; v < V; v++) ids.push(v); ids.sort((x, y) => acc[y] - acc[x]);
+      const out = []; for (const id of ids.slice(0, 6)) { const k = GOP.show(OWN_ID2TOK[id]), pc = Math.round(100 * acc[id] / n); if (pc < 5) break; const ex = out.find(o => o[0] === k); if (ex) ex[1] += pc; else out.push([k, pc]); if (out.length === 3) break; }
+      return out;
+    };
     // границы, где пауза уместна: после слова со знаком препинания
     const orig = text.split(/\s+/).filter(w => /[A-Za-z0-9]/.test(w)); let oi = 0;
     const words = sc.words.map((w, wi) => {
       const k = w.w.split(' ').length; oi += k; const brk = /[,.;:!?]$/.test(orig[oi - 1] || '');
       const ph = w.units.map(u => {
         const neutral = (u.opt || u.soft) && u.p < 0.25;
-        return { p:GOP.show(u.tok), score:this.toScore(u.p), alt:u.alt && u.p < 0.5 ? GOP.show(u.alt) : '', soft:neutral, raw:u.p };
+        return { p:GOP.show(u.tok), score:this.toScore(u.p), alt:u.alt && u.p < 0.5 ? GOP.show(u.alt) : '', soft:neutral, raw:u.p, cand:cands(u.t0, u.t1) };
       });
       const scored = ph.filter(p => !p.soft), xs = scored.map(p => p.score);
       const gone = scored.length >= 2 && scored.every(p => p.raw < 0.25 && !p.alt);
       const score = !xs.length ? 100 : Math.round(0.5 * xs.reduce((a, b) => a + b, 0) / xs.length + 0.5 * Math.min(...xs));
-      return { w:w.w, score:gone ? 0 : score, err:gone ? 'Omission' : score < 60 ? 'Mispronunciation' : 'None', ph:gone ? [] : ph, t0:w.t0, t1:w.t1, brk, syl:w.units.filter(u => u.vowel && u.t0 >= 0).length };
+      const hw = w.t0 >= 0 ? free(Math.floor(w.t0 / FR) - 2, Math.ceil(w.t1 / FR) + 2) : '';
+      return { w:w.w, hw, score:gone ? 0 : score, err:gone ? 'Omission' : score < 60 ? 'Mispronunciation' : 'None', ph:gone ? [] : ph, t0:w.t0, t1:w.t1, brk, syl:w.units.filter(u => u.vowel && u.t0 >= 0).length };
     });
     if (words.every(w => w.err === 'Omission')) throw { code:'nomatch' };
     const said = words.filter(w => w.err !== 'Omission');
@@ -1044,7 +1071,7 @@ const Own = {
     }
     const ins = sc.ins.filter(i => i.after >= 0).map(i => ({ tok:GOP.show(i.tok), after:GOP.show(sc.units[i.after].tok), word:sc.words[sc.units[i.after].word].w }));
     const overall = Math.round((flu == null ? acc : 0.8 * acc + 0.2 * flu));
-    return { engine:'own', overall, acc, flu, comp, pros, words, heard:'', ins, tone, fluInfo:fluInfo || null };
+    return { engine:'own', overall, acc, flu, comp, pros, words, heard:free(0, T), ins, tone, fluInfo:fluInfo || null };
   }
 };
 const VOICE_VOCAB = {"$":0,";":1,":":2,",":3,".":4,"!":5,"?":6,"—":9,"…":10,"\"":11,"(":12,")":13,"“":14,"”":15," ":16,"̃":17,"ʣ":18,"ʥ":19,"ʦ":20,"ʨ":21,"ᵝ":22,"ꭧ":23,"A":24,"I":25,"O":31,"Q":33,"S":35,"T":36,"W":39,"Y":41,"ᵊ":42,"a":43,"b":44,"c":45,"d":46,"e":47,"f":48,"h":50,"i":51,"j":52,"k":53,"l":54,"m":55,"n":56,"o":57,"p":58,"q":59,"r":60,"s":61,"t":62,"u":63,"v":64,"w":65,"x":66,"y":67,"z":68,"ɑ":69,"ɐ":70,"ɒ":71,"æ":72,"β":75,"ɔ":76,"ɕ":77,"ç":78,"ɖ":80,"ð":81,"ʤ":82,"ə":83,"ɚ":85,"ɛ":86,"ɜ":87,"ɟ":90,"ɡ":92,"ɥ":99,"ɨ":101,"ɪ":102,"ʝ":103,"ɯ":110,"ɰ":111,"ŋ":112,"ɳ":113,"ɲ":114,"ɴ":115,"ø":116,"ɸ":118,"θ":119,"œ":120,"ɹ":123,"ɾ":125,"ɻ":126,"ʁ":128,"ɽ":129,"ʂ":130,"ʃ":131,"ʈ":132,"ʧ":133,"ʊ":135,"ʋ":136,"ʌ":138,"ɣ":139,"ɤ":140,"χ":142,"ʎ":143,"ʒ":147,"ʔ":148,"ˈ":156,"ˌ":157,"ː":158,"ʰ":162,"ʲ":164,"↓":169,"→":171,"↗":172,"↘":173,"ᵻ":177};
@@ -1648,6 +1675,38 @@ function meter() {
   b.style.setProperty('--lvl', Math.min(1, Rec.level * 7).toFixed(2));
   requestAnimationFrame(meter);
 }
+/* ---------- Журнал попыток: что сказал, что услышала модель, сама запись ---------- */
+const LOG_KEY = 'accentgym.log', LOG_CACHE = 'accentgym-log-v1', LOG_MAX = 60;
+const logUrl = id => 'https://log.accentgym.invalid/' + id;
+let LOG = []; try { LOG = JSON.parse(localStorage.getItem(LOG_KEY) || '[]'); } catch (e) { LOG = []; }
+function logSave() { try { localStorage.setItem(LOG_KEY, JSON.stringify(LOG)); } catch (e) { LOG = LOG.slice(-20); try { localStorage.setItem(LOG_KEY, JSON.stringify(LOG)); } catch (e2) {} } }
+function logAdd(item, R, take) {
+  const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  const l = item.lesson && L(item.lesson);
+  LOG.push({ id, ts:new Date().toISOString(), text:refText(item), kind:item.kind, lesson:l ? l.name : '', test:!!(P && P.test), engine:R.engine, overall:R.overall, acc:R.acc, flu:R.flu, heard:R.heard || '', dur:take ? Math.round(take.dur * 10) / 10 : 0, audio:!!take,
+    words:R.words.map(w => ({ w:w.w, score:w.score, err:w.err, hw:w.hw || '', ph:(w.ph || []).map(p => ({ p:p.p, score:p.score, alt:p.alt || '', soft:!!p.soft, cand:p.cand || [] })) })), ins:R.ins || [] });
+  const gone = LOG.length > LOG_MAX ? LOG.splice(0, LOG.length - LOG_MAX) : [];
+  logSave();
+  caches.open(LOG_CACHE).then(c => { gone.forEach(g => c.delete(logUrl(g.id))); if (take && take.wav) return c.put(logUrl(id), new Response(take.wav, { headers:{ 'content-type':'audio/wav' } })); }).catch(() => { const e = LOG.find(x => x.id === id); if (e) { e.audio = false; logSave(); } });
+  return id;
+}
+async function logAudio(id) { try { const c = await caches.open(LOG_CACHE), r = await c.match(logUrl(id)); return r ? await r.blob() : null; } catch (e) { return null; } }
+const b64 = blob => new Promise((res, rej) => { const f = new FileReader(); f.onload = () => res(String(f.result).split(',')[1] || ''); f.onerror = rej; f.readAsDataURL(blob); });
+function download(blob, name) { const a = document.createElement('a'), u = URL.createObjectURL(blob); a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 5000); }
+const slug = t => t.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'zapis';
+async function logExport(ids) {
+  const list = LOG.filter(e => ids.includes(e.id)), out = [];
+  for (const e of list) { const a = await logAudio(e.id); out.push(Object.assign({}, e, a ? { wav_base64:await b64(a) } : {})); }
+  const one = list.length === 1, stamp = new Date().toISOString().slice(0, 16).replace(/[T:]/g, '-');
+  download(new Blob([JSON.stringify({ app:'Accent Gym', exported:new Date().toISOString(), ua:navigator.userAgent, attempts:out })], { type:'application/json' }), 'accentgym-' + (one ? slug(list[0].text) + '-' : 'zhurnal-') + stamp + '.json');
+}
+function logView(e) {
+  const t = new Date(e.ts), when = t.toLocaleDateString('ru-RU', { day:'numeric', month:'short' }) + ', ' + t.toLocaleTimeString('ru-RU', { hour:'2-digit', minute:'2-digit' });
+  return '<details class="logi"><summary><span class="lt"><span class="t" lang="en">' + esc(e.text) + '</span><span class="d">' + esc(when) + (e.lesson ? '. ' + esc(e.lesson) : '') + '</span></span><span class="pill ' + cls(e.overall) + '">' + e.overall + '</span></summary>'
+    + (e.heard ? '<div class="heard">Модель услышала без подсказки: <span class="ipa">' + esc(e.heard) + '</span></div>' : '')
+    + '<div class="logw">' + e.words.map(w => '<div><b lang="en">' + esc(w.w) + '</b> <span class="pill ' + cls(w.score) + '">' + w.score + '</span>' + (w.hw ? ' <span class="muted">услышала <span class="ipa">' + esc(w.hw) + '</span></span>' : '') + '<div class="ipa small">' + w.ph.map(p => p.soft ? esc(p.p) + ' –' : esc(p.p) + ' ' + p.score + (p.cand && p.cand.length && p.cand[0][0] !== p.p ? ' (' + p.cand.map(c => esc(c[0]) + ' ' + c[1] + '%').join(', ') + ')' : '')).join(' · ') + '</div></div>').join('') + '</div>'
+    + '<div class="row" style="margin-top:8px">' + (e.audio ? '<button class="btn" data-act="log-play" data-id="' + e.id + '">Послушать запись</button>' : '') + '<button class="btn" data-act="log-dl" data-id="' + e.id + '">Скачать</button></div></details>';
+}
 async function micToggle() {
   if (!P || P.done || P.state === 'busy' || P.state === 'starting') return;
   if (P.state === 'idle') {
@@ -1680,6 +1739,7 @@ async function micToggle() {
     } else { const res = await sr.stop(); sr = null; R = browserAssess(item, res); }
     if (!P) return;
     P.R = R; P.sel = worstWord(R); P.msg = ''; commit(item, R);
+    try { P.logId = logAdd(item, R, take && take.dur > 0.3 ? take : null); } catch (e) {}
   } catch (e) { if (!P) return; P.err = true; P.msg = errText(e); }
   P.state = 'idle'; render();
 }
@@ -1723,14 +1783,17 @@ function viewResult(item) {
       ? '<button class="w ' + k + '" data-act="word" data-i="' + i + '" aria-pressed="' + (i === P.sel) + '">' + esc(w.w) + '</button>'
       : '<span class="w ' + k + '">' + esc(w.w) + '</span>';
   }).join('') + '</div>';
+  if (own && R.heard) h += '<div class="heard">Модель услышала без подсказки: <span class="ipa">' + esc(R.heard) + '</span></div>';
   if (!az && R.heard) h += '<div class="heard">Браузер услышал: <span class="ipa">' + esc(R.heard) + '</span></div>';
   if (az && P.sel >= 0 && R.words[P.sel]) {
     const w = R.words[P.sel];
     h += '<div class="strip-cap">Звуки в слове «' + esc(w.w) + '». Нажми на другое слово, чтобы разобрать его.</div><div class="strip">'
       + w.ph.map(p => p.soft ? '<div class="ph soft" title="В живой речи этот звук часто выпадает, не считается"><b>' + esc(p.p) + '</b><span>–</span></div>'
         : '<div class="ph ' + cls(p.score) + '"><b>' + esc(p.p) + '</b><span>' + p.score + '</span>' + (p.alt && p.score < 80 ? '<em>вышло ' + esc(p.alt) + '</em>' : '') + '</div>').join('') + '</div>';
+    if (own) h += '<div class="think">' + (w.hw ? 'В этом слове модель услышала: <span class="ipa">' + esc(w.hw) + '</span>. ' : '') + w.ph.filter(p => !p.soft && p.cand && p.cand.length).map(p => '<span class="ipa">' + esc(p.p) + '</span> похоже на ' + p.cand.map(c => '<span class="ipa">' + esc(c[0]) + '</span> ' + c[1] + '%').join(', ')).join('; ') + '</div>';
   }
   const tips = tipsFor(item, R);
+  if (own && P.logId) h += '<div class="row" style="margin-top:10px"><button class="btn small" data-act="log-dl" data-id="' + P.logId + '">Скачать запись и разбор</button></div>';
   if (tips.length) h += '<ul class="tips">' + tips.map(t => '<li><span class="ipa">' + esc(t.sym) + '</span><span>' + esc(t.text) + (t.word ? ' <span class="muted">Слово: ' + esc(t.word) + '.</span>' : '') + '</span></li>').join('') + '</ul>';
   return h + '</div>';
 }
@@ -1856,6 +1919,9 @@ function viewProgress() {
   h += '<h2>Диагностики</h2>';
   h += S.scans.length ? '<div class="list">' + S.scans.slice().reverse().map(s => '<div class="item" style="grid-template-columns:1fr auto"><div><span class="t">' + esc(s.d) + '</span><br><span class="d">' + (s.weak && s.weak.length ? 'Слабые: <span class="ipa">' + s.weak.map(w => esc(w[0])).join(' ') + '</span>' : 'базовый режим, по словам') + '</span></div><span class="pill ' + cls(s.avg) + '">' + s.avg + '</span></div>').join('') + '</div>' : '<p class="muted">Пока ни одной.</p>';
   h += '<button class="btn wide" data-act="scan" style="margin-top:12px">Пройти диагностику</button>';
+  h += '<h2>Журнал попыток</h2>';
+  h += LOG.length ? '<p class="muted small">' + (LOG.length === 1 ? 'Последняя попытка' : 'Последние ' + LOG.length + ' ' + plural(LOG.length, 'попытка', 'попытки', 'попыток')) + ' на этом устройстве: что ты сказал, что услышала модель и сама запись. Если оценка кажется неверной, скачай попытку и пришли файл.</p><div class="list">' + LOG.slice(-30).reverse().map(logView).join('') + '</div><div class="row" style="margin-top:12px"><button class="btn" data-act="log-dl-all">Скачать весь журнал</button><button class="btn" data-act="log-clear">Очистить</button></div>'
+    : '<p class="muted">Пока пусто. Попытки появятся здесь после записей.</p>';
   return h;
 }
 function ownBox() {
@@ -1961,6 +2027,10 @@ const ACT = {
   'own-off'() { S.own = false; save(); render(); },
   'own-del'() { ask('Удалить скачанную модель с этого устройства? Режим выключится.', 'Удалить', async () => { S.own = false; save(); await Own.remove(); render(); }); },
   'key-clear'() { ask('Убрать ключ Azure? Приложение вернётся в базовый режим.', 'Убрать', () => { S.key = ''; save(); render(); }); },
+  async 'log-play'(d, el) { const a = await logAudio(el.dataset.id); if (!a) { el.textContent = 'Записи нет'; el.disabled = true; return; } stopSay(); out.src = URL.createObjectURL(a); out.play().catch(() => {}); },
+  async 'log-dl'(d, el) { el.disabled = true; try { await logExport([el.dataset.id]); } finally { el.disabled = false; } },
+  async 'log-dl-all'(d, el) { el.disabled = true; try { await logExport(LOG.map(e => e.id)); } finally { el.disabled = false; } },
+  'log-clear'() { ask('Удалить все попытки из журнала вместе с записями?', 'Удалить', async () => { LOG = []; logSave(); try { await caches.delete(LOG_CACHE); } catch (e) {} render(); }); },
   'voice-test'() { const v = $('#voice'); if (v) { S.voice = v.value; save(); } say('I think this is the voice you will hear in every lesson.', false); },
   async 'nv-on'() {
     try { await Voice.ensure(nvRefresh); S.nv = S.nv || NVOICES[0][0]; save(); render(); }
@@ -1975,7 +2045,7 @@ const ACT = {
 document.addEventListener('click', e => {
   unlockAudio();
   const b = e.target.closest('[data-act]'); if (!b || b.disabled) return;
-  const f = ACT[b.dataset.act]; if (f) { e.preventDefault(); f(b.dataset); }
+  const f = ACT[b.dataset.act]; if (f) { e.preventDefault(); f(b.dataset, b); }
 });
 document.addEventListener('change', e => {
   if (e.target.id === 'voice') { S.voice = e.target.value; save(); }
