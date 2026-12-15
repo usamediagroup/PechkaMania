@@ -1618,6 +1618,7 @@ function worstWord(R) {
 }
 function commit(item, R) {
   S.reps++; S.days[day()] = (S.days[day()] || 0) + 1;
+  if (R.iso) { if (P) { P.iso = P.iso || {}; P.iso[P.i] = true; } save(); return; }
   if (R.engine !== 'browser') R.words.forEach(w => { if (w.err === 'Omission' || w.err === 'Insertion') return; w.ph.forEach(p => { if (p.soft || p.p === 'ɾ') return; bump(S.ph, p.p, p.score); if (P && P.scan) bump(P.agg, p.p, p.score); }); });
   let score = R.overall;
   if (item.lesson && L(item.lesson) && L(item.lesson).pro) { const xs = [R.overall, R.flu, R.pros].filter(x => x != null); score = Math.round(xs.reduce((a, b) => a + b, 0) / xs.length); }
@@ -1683,7 +1684,7 @@ function logSave() { try { localStorage.setItem(LOG_KEY, JSON.stringify(LOG)); }
 function logAdd(item, R, take) {
   const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   const l = item.lesson && L(item.lesson);
-  LOG.push({ id, ts:new Date().toISOString(), text:refText(item), kind:item.kind, lesson:l ? l.name : '', test:!!(P && P.test), engine:R.engine, overall:R.overall, acc:R.acc, flu:R.flu, heard:R.heard || '', dur:take ? Math.round(take.dur * 10) / 10 : 0, audio:!!take,
+  LOG.push({ id, ts:new Date().toISOString(), text:refText(item), kind:item.kind, lesson:l ? l.name : '', test:!!(P && P.test), engine:R.engine, iso:!!R.iso, overall:R.overall, acc:R.acc, flu:R.flu, heard:R.heard || '', dur:take ? Math.round(take.dur * 10) / 10 : 0, audio:!!take,
     words:R.words.map(w => ({ w:w.w, score:w.score, err:w.err, hw:w.hw || '', ph:(w.ph || []).map(p => ({ p:p.p, score:p.score, alt:p.alt || '', soft:!!p.soft, cand:p.cand || [] })) })), ins:R.ins || [] });
   const gone = LOG.length > LOG_MAX ? LOG.splice(0, LOG.length - LOG_MAX) : [];
   logSave();
@@ -1702,7 +1703,7 @@ async function logExport(ids) {
 }
 function logView(e) {
   const t = new Date(e.ts), when = t.toLocaleDateString('ru-RU', { day:'numeric', month:'short' }) + ', ' + t.toLocaleTimeString('ru-RU', { hour:'2-digit', minute:'2-digit' });
-  return '<details class="logi"><summary><span class="lt"><span class="t" lang="en">' + esc(e.text) + '</span><span class="d">' + esc(when) + (e.lesson ? '. ' + esc(e.lesson) : '') + '</span></span><span class="pill ' + cls(e.overall) + '">' + e.overall + '</span></summary>'
+  return '<details class="logi"><summary><span class="lt"><span class="t" lang="en">' + esc(e.text) + '</span><span class="d">' + esc(when) + (e.lesson ? '. ' + esc(e.lesson) : '') + '</span></span>' + (e.iso ? '<span class="pill">без оценки</span>' : '<span class="pill ' + cls(e.overall) + '">' + e.overall + '</span>') + '</summary>'
     + (e.heard ? '<div class="heard">Модель услышала без подсказки: <span class="ipa">' + esc(e.heard) + '</span></div>' : '')
     + '<div class="logw">' + e.words.map(w => '<div><b lang="en">' + esc(w.w) + '</b> <span class="pill ' + cls(w.score) + '">' + w.score + '</span>' + (w.hw ? ' <span class="muted">услышала <span class="ipa">' + esc(w.hw) + '</span></span>' : '') + '<div class="ipa small">' + w.ph.map(p => p.soft ? esc(p.p) + ' –' : esc(p.p) + ' ' + p.score + (p.cand && p.cand.length && p.cand[0][0] !== p.p ? ' (' + p.cand.map(c => esc(c[0]) + ' ' + c[1] + '%').join(', ') + ')' : '')).join(' · ') + '</div></div>').join('') + '</div>'
     + '<div class="row" style="margin-top:8px">' + (e.audio ? '<button class="btn" data-act="log-play" data-id="' + e.id + '">Послушать запись</button>' : '') + '<button class="btn" data-act="log-dl" data-id="' + e.id + '">Скачать</button></div></details>';
@@ -1736,6 +1737,8 @@ async function micToggle() {
     } else if (P.engine === 'own') {
       if (!take || take.dur < 0.4 || take.peak < 0.01) throw { code:'silent' };
       R = await Own.assess(take.pcm, item);
+      // Отдельные слова модель оценивает плохо даже у носителей (проверено на записях Speech Commands): оценку не ставим
+      if (item.kind === 'pair' || item.kind === 'words') R.iso = true;
     } else { const res = await sr.stop(); sr = null; R = browserAssess(item, res); }
     if (!P) return;
     P.R = R; P.sel = worstWord(R); P.msg = ''; commit(item, R);
@@ -1765,8 +1768,21 @@ function finish() {
   render(); window.scrollTo(0, 0);
 }
 
+function viewIso(item, R) {
+  const hw = R.words.map(w => (w.hw || '').trim());
+  let h = '<div class="res card"><div class="verdict">Отдельные слова своя модель не оценивает</div>'
+    + '<p class="muted small" style="margin:6px 0 0">На записях носителей, которые говорят слова по одному, она ошибается в большинстве случаев. Оценки звуков тут были бы враньём. Ниже только то, что она услышала. Звуки честно проверяются во фразах.</p>';
+  h += '<div class="logw" style="margin-top:12px">' + R.words.map((w, i) => '<div><b lang="en">' + esc(w.w) + '</b> <span class="muted">услышала</span> <span class="ipa">' + esc(hw[i] || '—') + '</span></div>').join('') + '</div>';
+  if (item.kind === 'pair' && R.words.length === 2 && hw[0] && hw[1]) {
+    const same = hw[0].replace(/\s+/g, '') === hw[1].replace(/\s+/g, '');
+    h += '<div class="note' + (same ? ' err' : '') + '" style="margin-top:12px">' + (same ? 'Для модели оба слова прозвучали одинаково. Проверь разницу: послушай образец и повтори медленно.' : 'Модель слышит разницу между словами.') + '</div>';
+  }
+  if (P.logId) h += '<div class="row" style="margin-top:10px"><button class="btn small" data-act="log-dl" data-id="' + P.logId + '">Скачать запись и разбор</button></div>';
+  return h + '</div>';
+}
 function viewResult(item) {
   const R = P.R; if (!R) return '';
+  if (R.iso) return viewIso(item, R);
   const az = R.engine !== 'browser', own = R.engine === 'own', c = cls(R.overall);
   const verdict = az
     ? (R.overall >= 90 ? 'Звучит чисто' : R.overall >= 80 ? 'Хорошо, почти чисто' : R.overall >= 60 ? 'Понятно, но акцент слышен' : 'Тут есть над чем поработать')
@@ -1838,7 +1854,7 @@ function viewDone() {
       const top = ranked()[0];
       h += '<p style="margin-top:16px">План перестроен. Первым идёт урок «' + esc(top.name) + '».</p>';
     }
-    h += '<h2>По заданиям</h2><div class="list">' + P.queue.map((it, i) => '<div class="item" style="grid-template-columns:1fr auto"><div class="ipa" lang="en" style="font-size:19px">' + esc(it.kind === 'pair' ? it.a + ' / ' + it.b : it.text) + '</div>' + (P.scores[i] != null ? '<span class="pill ' + cls(P.scores[i]) + '">' + P.scores[i] + '</span>' : '<span class="pill">пропуск</span>') + '</div>').join('') + '</div>';
+    h += '<h2>По заданиям</h2><div class="list">' + P.queue.map((it, i) => '<div class="item" style="grid-template-columns:1fr auto"><div class="ipa" lang="en" style="font-size:19px">' + esc(it.kind === 'pair' ? it.a + ' / ' + it.b : it.text) + '</div>' + (P.scores[i] != null ? '<span class="pill ' + cls(P.scores[i]) + '">' + P.scores[i] + '</span>' : '<span class="pill">' + (P.iso && P.iso[i] ? 'без оценки' : 'пропуск') + '</span>') + '</div>').join('') + '</div>';
   }
   h += '<div class="pfoot">' + (weakItems.length ? '<button class="btn" data-act="redo">Повторить слабые (' + weakItems.length + ')</button>' : '') + '<button class="btn primary" data-act="close">Готово</button></div>';
   return h;
