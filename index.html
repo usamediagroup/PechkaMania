@@ -153,6 +153,11 @@ details.how .steps{margin-top:10px;font-size:15px}
 .heard{font-size:14px;color:var(--muted);margin-top:6px}
 .heard .ipa{font-size:16px;color:var(--ink)}
 .mel{margin-top:14px}
+.ear{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.btn.earw{font-family:'Charis SIL',Georgia,serif;font-size:24px;padding:18px 10px;min-height:68px}
+.btn.earw.right{border-color:var(--good);background:var(--good-wash,var(--accent-wash));color:var(--ink);opacity:1}
+.btn.earw.wrong{border-color:var(--bad);background:var(--bad-wash);color:var(--ink);opacity:1}
+.listen .muted.small{align-self:center}
 .melbox{overflow-x:auto;margin-top:6px;-webkit-overflow-scrolling:touch}
 .melbox svg{display:block;min-width:100%}
 .mel-legend{display:flex;gap:16px;font-size:13px;color:var(--muted);margin-top:4px}
@@ -1809,6 +1814,8 @@ async function micToggle() {
 function nextItem(step) {
   if (!P || P.state !== 'idle') return;
   stopSay();
+  { const it = cur(); if (mode() === 'own' && step > 0) { P.iso = P.iso || {}; if (it.kind === 'pair' && P.ear && P.ear.n >= EAR_ROUNDS) P.iso[P.i] = 'слух ' + P.ear.ok + '/' + EAR_ROUNDS; else if (it.kind === 'words') P.iso[P.i] = 'повтор'; } }
+  P.ear = null;
   if (P.i + step >= P.queue.length) return finish();
   P.i = Math.max(0, P.i + step); P.R = null; P.sel = -1; P.msg = ''; P.err = false; P.mel = null; P.pcm = null;
   if (P.myUrl) { URL.revokeObjectURL(P.myUrl); P.myUrl = ''; }
@@ -1888,9 +1895,64 @@ function viewResult(item) {
 }
 const MIC_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
 const STOP_SVG = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2"/></svg>';
+/* ---------- Своя модель: пары → тренировка слуха, списки слов → повтори за образцом ----------
+   Отдельные слова модель оценивает плохо даже у носителей (Speech Commands: up красный в 100% записей),
+   а внутри фразы «I said A, not B» ложных тревог всё ещё ~23% слов. Поэтому пары тут проверяют слух, а не произношение. */
+const EAR_ROUNDS = 6;
+/* Слова, которые нейроголос произносит так, что распознаватель Whisper слышит в них соседнее слово пары (проверка всех пар уроков) */
+const EAR_BAD = new Set(['mouth|af_heart', 'den|am_michael', 'doze|am_michael', 'lock|am_michael', 'calm|am_michael', 'calm|af_heart', 'goal|am_michael', 'soul|am_michael']);
+const earVoices = w => NVOICES.map(v => v[0]).filter(v => !EAR_BAD.has(String(w).toLowerCase() + '|' + v));
+function earSay(word) {
+  stopSay(); const tok = sayTok;
+  if (S.nv && Voice.supported) {
+    const ok = earVoices(word), v = ok[Math.floor(Math.random() * ok.length)] || NVOICES[0][0];
+    sayWait = 'norm'; markSay();
+    Voice.ask(word + '.', false, v, true).then(url => { if (tok !== sayTok) return; sayWait = ''; markSay(); out.src = url; out.play().catch(() => {}); })
+      .catch(() => { if (tok !== sayTok) return; sayWait = ''; markSay(); browserSay(word, false); });
+    return;
+  }
+  if (!browserSay(word, false) && P) { P.msg = 'На этом устройстве нет английского голоса. Включи нейроголос в настройках.'; P.err = true; render(); }
+}
+function viewEar(it, l) {
+  if (S.nv && (!earVoices(it.a).length || !earVoices(it.b).length))
+    return '<div class="card"><div class="kind">Пара' + (l ? '. Урок: ' + esc(l.name) : '') + '</div><p class="target" lang="en">' + esc(it.a) + '<span class="sep">/</span>' + esc(it.b) + '</p>'
+      + '<div class="listen"><button class="btn" data-act="say">Слушать</button><button class="btn" data-act="say-slow">Медленно</button></div>'
+      + '<p class="muted small" style="margin:12px 0 0">Эту пару нейроголос произносит недостаточно чётко, поэтому слух на ней не тренируем. Послушай и повтори вслух.</p></div>';
+  const E = P.ear || (P.ear = { n:0, ok:0, cur:null, picked:null });
+  const done = E.n >= EAR_ROUNDS && E.picked == null;
+  let h = '<div class="card"><div class="kind">Слух: какое слово прозвучало?' + (l ? ' Урок: ' + esc(l.name) : '') + '</div>';
+  if (done) {
+    h += '<p class="verdict" style="margin:8px 0 4px">' + E.ok + ' из ' + EAR_ROUNDS + '</p><p class="muted small" style="margin:0">' + (E.ok === EAR_ROUNDS ? 'Разницу слышишь уверенно. Теперь её надо так же чётко произносить во фразах.' : E.ok >= EAR_ROUNDS - 1 ? 'Почти всегда слышишь разницу.' : 'Разница пока сливается. Послушай оба слова медленно и пройди ещё раз.') + '</p>';
+    h += '<div class="row" style="margin-top:12px"><button class="btn" data-act="ear-again">Ещё раз</button></div>';
+  } else {
+    h += '<p class="muted small" style="margin:4px 0 12px">' + (E.n === 0 && !E.cur ? 'Нажми «Сыграть слово». Прозвучит одно из двух, разными голосами. Выбери, какое.' : 'Слово ' + Math.min(E.n + (E.picked == null ? 1 : 0), EAR_ROUNDS) + ' из ' + EAR_ROUNDS + '. Верно: ' + E.ok + '.') + '</p>';
+    h += '<div class="ear">' + ['a', 'b'].map(k => { const w = it[k], st = E.picked == null ? '' : k === E.cur ? ' right' : k === E.picked ? ' wrong' : '';
+      return '<button class="btn earw' + st + '" data-act="ear-pick" data-w="' + k + '" lang="en"' + (!E.cur || E.picked != null ? ' disabled' : '') + '>' + esc(w) + '</button>'; }).join('') + '</div>';
+    if (E.picked != null) h += '<div class="note' + (E.picked === E.cur ? '' : ' err') + '" role="status" style="margin-top:12px">' + (E.picked === E.cur ? 'Верно, это ' : 'Нет, прозвучало ') + '<b lang="en">' + esc(it[E.cur]) + '</b>.</div>';
+    h += '<div class="row" style="margin-top:12px">' + (E.picked != null || !E.cur
+      ? '<button class="btn primary' + (sayWait === 'norm' ? ' wait' : '') + '" data-act="ear-next">' + (E.cur ? 'Следующее слово' : 'Сыграть слово') + '</button>'
+      : '<button class="btn' + (sayWait === 'norm' ? ' wait' : '') + '" data-act="ear-play">Сыграть ещё раз</button>') + '</div>';
+  }
+  h += '<div class="listen" style="margin-top:14px"><span class="muted small">Сравнить:</span><button class="btn small" data-act="ear-hear" data-w="a" lang="en">' + esc(it.a) + '</button><button class="btn small" data-act="ear-hear" data-w="b" lang="en">' + esc(it.b) + '</button></div>';
+  if (l) h += '<details class="how"><summary>' + (l.pro ? 'Как это делать' : 'Как делать этот звук') + '</summary><ol class="steps">' + l.how.map(x => '<li>' + esc(x) + '</li>').join('') + '</ol></details>';
+  return h + '</div>';
+}
+function viewEcho(it, l) {
+  let h = '<div class="card"><div class="kind">Слова: повтори за образцом' + (l ? '. Урок: ' + esc(l.name) : '') + '</div><p class="target" lang="en">' + (it.mk ? markup(it.mk) : esc(it.text)) + '</p>'
+    + '<div class="listen"><button class="btn' + (sayWait === 'norm' ? ' wait' : '') + '" data-act="say">Слушать</button><button class="btn' + (sayWait === 'slow' ? ' wait' : '') + '" data-act="say-slow">Медленно</button></div>'
+    + '<p class="muted small" style="margin:12px 0 0">Повтори вслух пару раз. Слова по одному своя модель не проверяет, звуки проверятся дальше, во фразах.</p>';
+  if (l) h += '<details class="how"><summary>' + (l.pro ? 'Как это делать' : 'Как делать этот звук') + '</summary><ol class="steps">' + l.how.map(x => '<li>' + esc(x) + '</li>').join('') + '</ol></details>';
+  return h + '</div>';
+}
 function viewPlayer() {
   if (P.done) return viewDone();
   const it = cur(), l = it.lesson && L(it.lesson);
+  if (mode() === 'own' && (it.kind === 'pair' || it.kind === 'words')) {
+    const last = P.i === P.queue.length - 1, E = P.ear, ready = it.kind === 'words' || (S.nv && (!earVoices(it.a).length || !earVoices(it.b).length)) || (E && E.n >= EAR_ROUNDS && E.picked == null);
+    return '<div class="ptop"><button class="x" data-act="close" aria-label="Закрыть тренировку">×</button><div class="bar"><i style="width:' + Math.round(100 * P.i / P.queue.length) + '%"></i></div><div class="count">' + (P.i + 1) + ' / ' + P.queue.length + '</div></div>'
+      + (it.kind === 'pair' ? viewEar(it, l) : viewEcho(it, l))
+      + '<div class="pfoot">' + (ready ? '' : '<button class="btn ghost" data-act="next">Пропустить</button>') + (ready ? '<button class="btn primary" data-act="next">' + (last ? 'Закончить' : 'Дальше') + '</button>' : '') + '</div>';
+  }
   const learn = !P.test;
   const kind = P.test ? 'Тест без подсказок' : { words:'Слова', pair:'Пара: разница должна быть слышна', phrase:'Фраза', long:'Длинная фраза', shadow:'Шедоуинг: послушай и повтори в том же темпе', scan:'Диагностика: прочитай вслух в обычном темпе', custom:'Твой текст' }[it.kind];
   const target = it.kind === 'pair' ? (learn ? markup(it.mkA) : esc(it.a)) + '<span class="sep">/</span>' + (learn ? markup(it.mkB) : esc(it.b)) : (learn && it.mk ? markup(it.mk) : esc(it.text));
@@ -1911,10 +1973,11 @@ function viewPlayer() {
     + (P.R ? '<button class="btn primary" data-act="next">' + (last ? 'Закончить' : 'Дальше') + '</button>' : '') + '</div>';
   return h;
 }
+function doneList() { return '<h2>По заданиям</h2><div class="list">' + P.queue.map((it, i) => '<div class="item" style="grid-template-columns:1fr auto"><div class="ipa" lang="en" style="font-size:19px">' + esc(it.kind === 'pair' ? it.a + ' / ' + it.b : it.text) + '</div>' + (P.scores[i] != null ? '<span class="pill ' + cls(P.scores[i]) + '">' + P.scores[i] + '</span>' : '<span class="pill">' + (P.iso && P.iso[i] ? (typeof P.iso[i] === 'string' ? P.iso[i] : 'без оценки') : 'пропуск') + '</span>') + '</div>').join('') + '</div>'; }
 function viewDone() {
   const weakItems = P.queue.filter((it, i) => P.scores[i] != null && P.scores[i] < 80);
   let h = '<h1>' + (P.scan ? 'Диагностика готова' : P.test ? 'Тест по теме закончен' : 'Тренировка закончена') + '</h1>';
-  if (P.avg == null) h += '<p class="muted">Ни одной записи не сделано. Оценки нет.</p>';
+  if (P.avg == null) h += P.iso && Object.keys(P.iso).length ? '<p class="muted">Оценки за произношение нет: тут были слух и повтор за образцом.</p>' + doneList() : '<p class="muted">Ни одной записи не сделано. Оценки нет.</p>';
   else {
     h += '<div class="card"><div class="scorerow"><div class="score ' + cls(P.avg) + '">' + P.avg + '</div><div><div class="verdict">' + (P.test ? 'Оценка за тест' : 'Средняя оценка') + '</div><div class="muted small">' + P.scores.filter(x => x != null).length + ' из ' + P.queue.length + ' заданий записано</div></div></div></div>';
     if (P.scan) {
@@ -1927,7 +1990,7 @@ function viewDone() {
       const top = ranked()[0];
       h += '<p style="margin-top:16px">План перестроен. Первым идёт урок «' + esc(top.name) + '».</p>';
     }
-    h += '<h2>По заданиям</h2><div class="list">' + P.queue.map((it, i) => '<div class="item" style="grid-template-columns:1fr auto"><div class="ipa" lang="en" style="font-size:19px">' + esc(it.kind === 'pair' ? it.a + ' / ' + it.b : it.text) + '</div>' + (P.scores[i] != null ? '<span class="pill ' + cls(P.scores[i]) + '">' + P.scores[i] + '</span>' : '<span class="pill">' + (P.iso && P.iso[i] ? 'без оценки' : 'пропуск') + '</span>') + '</div>').join('') + '</div>';
+    h += doneList();
   }
   h += '<div class="pfoot">' + (weakItems.length ? '<button class="btn" data-act="redo">Повторить слабые (' + weakItems.length + ')</button>' : '') + '<button class="btn primary" data-act="close">Готово</button></div>';
   return h;
@@ -2116,6 +2179,11 @@ const ACT = {
   'own-off'() { S.own = false; save(); render(); },
   'own-del'() { ask('Удалить скачанную модель с этого устройства? Режим выключится.', 'Удалить', async () => { S.own = false; save(); await Own.remove(); render(); }); },
   'key-clear'() { ask('Убрать ключ Azure? Приложение вернётся в базовый режим.', 'Убрать', () => { S.key = ''; save(); render(); }); },
+  'ear-next'() { const E = P.ear || (P.ear = { n:0, ok:0, cur:null, picked:null }); if (E.n >= EAR_ROUNDS) return; E.cur = Math.random() < 0.5 ? 'a' : 'b'; E.picked = null; render(); earSay(cur()[E.cur]); },
+  'ear-play'() { const E = P.ear; if (E && E.cur) earSay(cur()[E.cur]); },
+  'ear-pick'(d) { const E = P.ear; if (!E || !E.cur || E.picked != null) return; E.picked = d.w; E.n++; if (d.w === E.cur) E.ok++; render(); if (E.n >= EAR_ROUNDS) setTimeout(() => { if (P && P.ear === E) { E.picked = null; render(); } }, 1400); },
+  'ear-hear'(d) { earSay(cur()[d.w]); },
+  'ear-again'() { P.ear = { n:0, ok:0, cur:null, picked:null }; render(); },
   async mel() {
     if (!P || !P.R || !P.pcm) return;
     const item = cur(), R = P.R; P.mel = { state:'loading' }; render();
