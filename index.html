@@ -1624,9 +1624,30 @@ function playUrl(url) { stopSay(); out.src = url; const p = out.play(); if (p &&
 /* ---------- Базовый режим: распознавание браузера, проверка по словам ---------- */
 const CANON = {}; HOMO.forEach(g => g.forEach(x => { CANON[x] = g[0]; }));
 const canon = t => CANON[t] || t;
+/* Распознавание пишет числа цифрами («a thousand» → «1000», «13th»): переводим в слова */
+const ONES = 'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split(' ');
+const TENS = ',,twenty,thirty,forty,fifty,sixty,seventy,eighty,ninety'.split(',');
+function numWords(n) {
+  if (n < 20) return ONES[n];
+  if (n < 100) return TENS[Math.floor(n / 10)] + (n % 10 ? ' ' + ONES[n % 10] : '');
+  if (n < 1000) return ONES[Math.floor(n / 100)] + ' hundred' + (n % 100 ? ' ' + numWords(n % 100) : '');
+  if (n < 1e6) return numWords(Math.floor(n / 1000)) + ' thousand' + (n % 1000 ? ' ' + numWords(n % 1000) : '');
+  if (n < 1e9) return numWords(Math.floor(n / 1e6)) + ' million' + (n % 1e6 ? ' ' + numWords(n % 1e6) : '');
+  return String(n);
+}
+const ORD = { one:'first', two:'second', three:'third', five:'fifth', eight:'eighth', nine:'ninth', twelve:'twelfth' };
+function numText(m, suf) {
+  const n = parseInt(m.replace(/,/g, ''), 10); if (!isFinite(n)) return m;
+  let w = NUMWORDS[m] || numWords(n);
+  if (suf) { const ws = w.split(' '), l = ws.pop(); ws.push(ORD[l] || (l.endsWith('y') ? l.slice(0, -1) + 'ieth' : l + 'th')); w = ws.join(' '); }
+  return ' ' + w + ' ';
+}
+const MAG = new Set(['hundred', 'thousand', 'million']);
 function toks(s) {
-  return String(s).toLowerCase().replace(/[’‘`]/g, "'").replace(/\d[\d,]*/g, m => NUMWORDS[m] || m)
+  const t = String(s).toLowerCase().replace(/[’‘`]/g, "'").replace(/(\d[\d,]*)(st|nd|rd|th)?\b/g, (_, m, suf) => numText(m, suf))
     .replace(/[^a-z0-9' ]+/g, ' ').split(/\s+/).map(t => t.replace(/'/g, '')).filter(Boolean);
+  // «one thousand» и «a thousand» — одно и то же
+  return t.map((x, i) => x === 'one' && MAG.has(t[i + 1]) ? 'a' : x);
 }
 function align(T, H) {
   const n = T.length, m = H.length, d = [];
@@ -1642,14 +1663,20 @@ function align(T, H) {
   }
   return res;
 }
+/* На айфоне распознавание иногда не завершается само: прошлое гасим перед новым, иначе следующие попытки ломаются */
+let srLive = null;
 function srStart() {
+  if (srLive) { try { srLive.abort(); } catch (e) {} srLive = null; }
+  try { out.pause(); out.removeAttribute('src'); out.load(); } catch (e) {}   // отпускаем звук, чтобы микрофон достался распознаванию
   const r = new SRClass(); r.lang = 'en-US'; r.interimResults = false; r.maxAlternatives = 5; r.continuous = true;
+  srLive = r;
   const finals = []; let err = null, done; const ended = new Promise(res => { done = res; });
   r.onresult = e => { for (let i = e.resultIndex; i < e.results.length; i++) if (e.results[i].isFinal) { const a = []; for (let j = 0; j < e.results[i].length; j++) a.push(e.results[i][j].transcript); finals.push(a); } };
   r.onerror = e => { err = e.error; };
-  r.onend = () => done({ finals, err });
-  r.start();
-  return { stop() { try { r.stop(); } catch (e) {} return Promise.race([ended, new Promise(res => setTimeout(() => res({ finals, err }), 4000))]); }, abort() { try { r.abort(); } catch (e) {} } };
+  r.onend = () => { if (srLive === r) srLive = null; done({ finals, err }); };
+  try { r.start(); } catch (e) { srLive = null; throw { code:'sr-start', detail:e && e.name }; }
+  const kill = () => { try { r.abort(); } catch (e) {} if (srLive === r) srLive = null; };
+  return { stop() { try { r.stop(); } catch (e) {} return Promise.race([ended, new Promise(res => setTimeout(() => { kill(); res({ finals, err }); }, 4000))]); }, abort:kill };
 }
 function browserAssess(item, sr) {
   if (!sr.finals.length) throw { code:sr.err ? 'sr-' + sr.err : 'nomatch' };
@@ -1752,7 +1779,8 @@ function errText(e) {
   if (c === 'sr-network') return 'Распознавание браузера не дозвонилось до сервера. Проверь интернет.';
   if (c === 'sr-no-speech') return 'Тебя не слышно. Говори сразу после нажатия.';
   if (c === 'sr-audio-capture') return 'Браузер не смог открыть микрофон. Закрой другие приложения с микрофоном и повтори.';
-  return 'Что-то пошло не так. Попробуй ещё раз.';
+  if (c === 'sr-aborted' || c === 'sr-start') return 'Распознавание оборвалось. Нажми микрофон ещё раз.';
+  return 'Что-то пошло не так' + (c ? ' (' + String(c).slice(0, 30) + ')' : e && e.name ? ' (' + String(e.name).slice(0, 30) + ')' : '') + '. Попробуй ещё раз.';
 }
 
 /* ---------- Плеер ---------- */
@@ -2132,12 +2160,12 @@ function nvBox() {
   if (st === 'error') h += '<div class="hint" style="color:var(--bad)">' + esc(Voice.err) + '</div>';
   if (S.nv && Voice.supported) return h + '<select class="in" id="nvoice" aria-label="Нейроголос">' + NVOICES.map(v => '<option value="' + v[0] + '"' + (v[0] === S.nv ? ' selected' : '') + '>' + v[1] + ' голос</option>').join('') + '</select>'
     + '<div class="hint" style="color:var(--good)">Нейроголос включён.</div><div class="row" style="margin-top:10px"><button class="btn" data-act="voice-test">Послушать</button><button class="btn" data-act="nv-off">Выключить</button><button class="btn" data-act="nv-del">Удалить</button></div>';
-  if (CLIPSET.size) h += '<label class="f" for="cvoice">Фразы уроков озвучены нейроголосом заранее</label><select class="in" id="cvoice">' + NVOICES.map(v => '<option value="' + v[0] + '"' + (v[0] === Clips.voice() ? ' selected' : '') + '>' + v[1] + ' голос</option>').join('') + '</select><div class="hint">Ничего скачивать не нужно. Голос устройства и нейроголос ниже нужны только для своего текста.</div>';
+  if (CLIPSET.size) h += '<label class="f" for="cvoice">Фразы уроков озвучены нейроголосом заранее</label><select class="in" id="cvoice">' + NVOICES.map(v => '<option value="' + v[0] + '"' + (v[0] === Clips.voice() ? ' selected' : '') + '>' + v[1] + ' голос</option>').join('') + '</select><div class="hint">Ничего скачивать не нужно. Ниже настройки только для раздела «Свой текст»: его читает голос устройства или тот же нейроголос, если скачать его на телефон.</div>';
   const vs = enVoices();
   if (noEnglishVoice()) h += '<div class="note err">На этом устройстве нет английского голоса, поэтому образец читался с акцентом. Включи нейроголос.</div>';
   else if (vs.length) h += '<label class="f" for="dvoice">Сейчас читает голос устройства</label><select class="in" id="dvoice">' + vs.map(v => '<option value="' + esc(v.name) + '"' + (deviceVoice() === v ? ' selected' : '') + '>' + esc(v.name.replace(/^Microsoft\s+/, '')) + '</option>').join('') + '</select><div class="hint">Качество зависит от устройства. Если образец звучит с акцентом, включи нейроголос.</div>';
   else h += '<div class="hint">Сейчас образец читает встроенный голос устройства.</div>';
-  h += '<div class="row" style="margin-top:10px">' + (Voice.supported ? '<button class="btn primary" data-act="nv-on">Включить нейроголос</button>' : '') + (noEnglishVoice() ? '' : '<button class="btn" data-act="voice-test">Послушать</button>') + '</div>';
+  h += '<div class="row" style="margin-top:10px">' + (Voice.supported ? '<button class="btn' + (CLIPSET.size ? '' : ' primary') + '" data-act="nv-on">' + (CLIPSET.size ? 'Скачать нейроголос для своего текста, 92 МБ' : 'Включить нейроголос') + '</button>' : '') + (noEnglishVoice() ? '' : '<button class="btn" data-act="voice-test">Послушать</button>') + '</div>';
   return h;
 }
 function nvRefresh() { const b = $('#nv-box'); if (b) b.innerHTML = nvBox(); }
