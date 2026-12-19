@@ -1651,10 +1651,13 @@ const TALK_OPENERS = ['what did you have for breakfast today', 'how did you slee
   'what was the last thing you watched', 'what did you do yesterday evening', 'what are you working on today', 'what is the best thing you ate this week', 'have you been anywhere fun lately',
   'what time did you wake up today and why', 'what is on your playlist these days', 'what is one thing that annoyed you this week', 'if you had a free day tomorrow, what would you do',
   'what was the last thing you bought', 'are you a morning person or a night person', 'what did you have for dinner last night'];
-const talkVoice = () => S.tv || TALK_VOICES[0][0];
+// облачные голоса Deepgram Aura-2: разговорные мужские и один женский
+const DG_VOICES = [['aura-2-apollo-en', 'Аполло, мужской'], ['aura-2-arcas-en', 'Аркас, мужской'], ['aura-2-aries-en', 'Эрис, мужской'], ['aura-2-thalia-en', 'Талия, женский']];
+const talkCloud = () => !!S.dk && S.tcl !== false;
+const talkVoice = () => talkCloud() ? (S.dvv || DG_VOICES[0][0]) : (S.tv || TALK_VOICES[0][0]);
 // репетитора зовут как голос: Liam, Bella…
-const talkName = () => { const v = (T && T.voice) || talkVoice(); return v.split('_')[1].replace(/^./, c => c.toUpperCase()); };
-const talkNameRu = () => { const v = TALK_VOICES.find(x => x[0] === ((T && T.voice) || talkVoice())); return v ? v[1].split(',')[0] : 'Репетитор'; };
+const talkName = () => { const v = (T && T.voice) || talkVoice(); return (/^aura/.test(v) ? v.split('-')[2] : v.split('_')[1]).replace(/^./, c => c.toUpperCase()); };
+const talkNameRu = () => { const v = TALK_VOICES.concat(DG_VOICES).find(x => x[0] === ((T && T.voice) || talkVoice())); return v ? v[1].split(',')[0] : 'Репетитор'; };
 let T = null;          // текущий разговор
 /* Уровень микрофона: по нему понимаем, говорит ли человек. Браузерное распознавание выдаёт текст рывками и
    иногда замирает, поэтому конец фразы и перебивание определяем по звуку, а не по тексту. На айфоне не включаем:
@@ -1694,7 +1697,7 @@ function talkAdd(ms) { const d = talkDay(); if (!S.talk || S.talk.d !== d) S.tal
 function mmss(ms) { const s = Math.ceil(ms / 1000); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
 
 function talkSave() { try { if (T) sessionStorage.setItem('ag.talk', JSON.stringify(Object.assign({}, T, { sr:null, poll:null, busy:false, state:T.state === 'done' ? 'done' : 'idle' }))); else sessionStorage.removeItem('ag.talk'); } catch (e) {} }
-function talkRestore() { try { const t = JSON.parse(sessionStorage.getItem('ag.talk') || 'null'); if (t && t.msgs) { T = t; T.sr = null; T.hands = false; T.last = Date.now(); if (T.state !== 'done') talkStartTick(); } } catch (e) {} }
+function talkRestore() { try { const t = JSON.parse(sessionStorage.getItem('ag.talk') || 'null'); if (t && t.msgs) { T = t; T.sr = null; T.hands = false; if (T.cloud && T.state !== 'done') T.err = 'Звонок прервался после перезагрузки. Положи трубку и позвони снова.'; T.last = Date.now(); if (T.state !== 'done') talkStartTick(); } } catch (e) {} }
 
 /* Запрос к Claude прямо из браузера. Размышления модели выключаем: в разговоре они дают только задержку,
    а ещё съедают лимит токенов, и ответ обрывался на полуслове. Если модель не разрешает выключить, просим думать по минимуму. */
@@ -1780,9 +1783,120 @@ function talkStartTick() {
   }, 1000);
 }
 
+
+/* ---------- Облако Deepgram (тест): уши и рот звонка ----------
+   Слух: микрофон потоком (16-бит PCM) в распознавание Nova-3, оно само говорит, когда человек договорил и когда начал говорить.
+   Голос: Aura-2 потоком, звук начинает играть с первых кусков. Ключ лежит только в этом браузере. */
+const DG = {
+  ws:null, tts:null, ttsVoice:'', ctx:null, proc:null, stream:null, h:null, keep:null, closing:false,
+  playAt:0, srcs:[], cur:null, rem:null, first:true,
+  open(url) { return new Promise((res, rej) => { let ok = false; const ws = new WebSocket(url, ['token', S.dk]); ws.binaryType = 'arraybuffer';
+    ws.onopen = () => { ok = true; res(ws); }; ws.onerror = () => { if (!ok) rej({ code:'dg-net' }); }; ws.onclose = () => { if (!ok) rej({ code:'dg-net' }); };
+    setTimeout(() => { if (!ok) { try { ws.close(); } catch (e) {} rej({ code:'dg-net' }); } }, 9000); }); },
+  async start(h) {
+    this.h = h; this.closing = false;
+    this.stream = await navigator.mediaDevices.getUserMedia({ audio:{ echoCancellation:true, noiseSuppression:true, autoGainControl:true } });
+    const C = window.AudioContext || window.webkitAudioContext; this.ctx = new C(); if (this.ctx.state !== 'running') this.ctx.resume().catch(() => {});
+    const rate = this.ctx.sampleRate;
+    const q = 'model=nova-3&language=en-US&encoding=linear16&sample_rate=' + rate + '&channels=1&interim_results=true&smart_format=true&endpointing=1000&utterance_end_ms=1500&vad_events=true';
+    this.ws = await this.open('wss://api.deepgram.com/v1/listen?' + q);
+    this.ws.onmessage = e => { try { this.msg(JSON.parse(e.data)); } catch (er) {} };
+    this.ws.onclose = () => { if (!this.closing && this.h && this.h.lost) this.h.lost(); };
+    const src = this.ctx.createMediaStreamSource(this.stream); this.proc = this.ctx.createScriptProcessor(4096, 1, 1);
+    const mute = this.ctx.createGain(); mute.gain.value = 0; src.connect(this.proc); this.proc.connect(mute); mute.connect(this.ctx.destination);
+    this.proc.onaudioprocess = e => {
+      if (!this.ws || this.ws.readyState !== 1) return;
+      const f = e.inputBuffer.getChannelData(0), b = new Int16Array(f.length);
+      for (let i = 0; i < f.length; i++) { const v = Math.max(-1, Math.min(1, f[i])); b[i] = v < 0 ? v * 32768 : v * 32767; }
+      this.ws.send(b.buffer);
+    };
+    this.keep = setInterval(() => { try { if (this.tts && this.tts.readyState === 1) this.tts.send(JSON.stringify({ type:'KeepAlive' })); } catch (e) {} }, 8000);
+  },
+  msg(d) {
+    const h = this.h; if (!h) return;
+    if (d.type === 'Results') { const t = ((d.channel && d.channel.alternatives && d.channel.alternatives[0]) || {}).transcript || ''; if (d.is_final) h.final(t, !!d.speech_final); else h.interim(t); }
+    else if (d.type === 'UtteranceEnd') h.end();
+    else if (d.type === 'SpeechStarted') h.started && h.started();
+  },
+  async ttsOpen(voice) {
+    if (this.tts && this.tts.readyState === 1 && this.ttsVoice === voice) return;
+    if (this.tts) { try { this.tts.close(); } catch (e) {} }
+    this.ttsVoice = voice;
+    this.tts = await this.open('wss://api.deepgram.com/v1/speak?model=' + voice + '&encoding=linear16&sample_rate=24000');
+    this.tts.onmessage = e => {
+      if (typeof e.data !== 'string') { this.chunk(e.data); return; }
+      let d = {}; try { d = JSON.parse(e.data); } catch (er) {}
+      if (d.type === 'Flushed' && this.cur) { const c = this.cur, ctx = Out.ac(); const wait = Math.max(0, this.playAt - ctx.currentTime); setTimeout(() => { if (this.cur === c) { this.cur = null; c.res(); } }, wait * 1000 + 80); }
+    };
+  },
+  chunk(ab) {
+    if (!this.cur) return;
+    let u8 = new Uint8Array(ab);
+    if (this.first && u8.length > 44 && u8[0] === 0x52 && u8[1] === 0x49 && u8[2] === 0x46 && u8[3] === 0x46) u8 = u8.subarray(44);   // заголовок WAV, если пришёл
+    this.first = false;
+    if (this.rem) { const m = new Uint8Array(this.rem.length + u8.length); m.set(this.rem); m.set(u8, this.rem.length); u8 = m; this.rem = null; }
+    if (u8.length % 2) { this.rem = u8.slice(u8.length - 1); u8 = u8.subarray(0, u8.length - 1); }
+    if (!u8.length) return;
+    const i16 = new Int16Array(u8.buffer.slice(u8.byteOffset, u8.byteOffset + u8.length)), f = new Float32Array(i16.length);
+    for (let i = 0; i < i16.length; i++) f[i] = i16[i] / 32768;
+    const ctx = Out.ac(), buf = ctx.createBuffer(1, f.length, 24000); buf.copyToChannel(f, 0);
+    const sn = ctx.createBufferSource(); sn.buffer = buf; sn.connect(ctx.destination);
+    const at = Math.max(ctx.currentTime + 0.04, this.playAt); sn.start(at); this.playAt = at + buf.duration;
+    this.srcs.push(sn); sn.onended = () => { this.srcs = this.srcs.filter(x => x !== sn); };
+  },
+  /* сказать фразу; промис закрывается, когда она доиграла или её оборвали */
+  async say(text, voice) {
+    this.clear();
+    await this.ttsOpen(voice);
+    const ctx = Out.ac(); if (ctx.state !== 'running') { try { await ctx.resume(); } catch (e) {} }
+    this.playAt = 0; this.first = true; this.rem = null;
+    const p = new Promise(res => { this.cur = { res }; });
+    this.tts.send(JSON.stringify({ type:'Speak', text })); this.tts.send(JSON.stringify({ type:'Flush' }));
+    return p;
+  },
+  speaking() { return !!this.cur; },
+  clear() {
+    if (this.tts && this.tts.readyState === 1 && this.cur) { try { this.tts.send(JSON.stringify({ type:'Clear' })); } catch (e) {} }
+    this.srcs.forEach(sn => { try { sn.stop(); } catch (e) {} }); this.srcs = []; this.playAt = 0;
+    if (this.cur) { const c = this.cur; this.cur = null; c.res(); }
+  },
+  stop() {
+    this.closing = true; this.clear(); clearInterval(this.keep);
+    try { if (this.ws && this.ws.readyState === 1) this.ws.send(JSON.stringify({ type:'CloseStream' })); } catch (e) {}
+    [this.ws, this.tts].forEach(w => { try { w && w.close(); } catch (e) {} }); this.ws = this.tts = null; this.ttsVoice = '';
+    if (this.proc) { try { this.proc.disconnect(); } catch (e) {} this.proc = null; }
+    if (this.stream) this.stream.getTracks().forEach(t => t.stop()); this.stream = null;
+    if (this.ctx) this.ctx.close().catch(() => {}); this.ctx = null; this.h = null;
+  }
+};
+/* Похоже ли услышанное на эхо репетитора из динамиков: большинство слов есть в его текущей фразе */
+function talkEcho(heard) {
+  const last = [...(T ? T.msgs : [])].reverse().find(x => x.who === 'ai'); if (!last) return false;
+  const mine = new Set(last.text.toLowerCase().replace(/[^a-z' ]/g, ' ').split(/\s+/).filter(Boolean));
+  const w = heard.toLowerCase().replace(/[^a-z' ]/g, ' ').split(/\s+/).filter(Boolean); if (!w.length) return true;
+  return w.filter(x => mine.has(x)).length / w.length >= 0.6;
+}
+function talkCloudHandlers(id) {
+  const alive = () => T && T.id === id && T.state !== 'done';
+  const live = t => { const el = document.getElementById('talk-live'); if (el) el.textContent = t; };
+  const barge = t => { if (T.state === 'speak' && t.split(/\s+/).length >= 2 && !talkEcho(t)) { DG.clear(); T.state = 'rec'; T.cur = ''; renderTalk(); return true; } return false; };
+  return {
+    interim(t) { if (!alive() || !t) return; if (T.state === 'speak') { barge(t); return; } if (T.state === 'rec') live(((T.cur || '') + ' ' + t).trim()); },
+    final(t, sf) {
+      if (!alive() || !t) return;
+      if (T.state === 'speak' && !barge(t)) return;
+      T.cur = ((T.cur || '') + ' ' + t).trim(); if (T.state === 'rec') live(T.cur);
+      if (sf && T.state === 'rec') talkSend();
+    },
+    end() { if (alive() && T.state === 'rec' && (T.cur || '').trim()) talkSend(); },
+    lost() { if (!alive()) return; T.err = 'Связь с Deepgram оборвалась. Положи трубку и позвони снова.'; T.hands = false; renderTalk(); }
+  };
+}
+
 /* Реплика репетитора: нейроголос через Web Audio, по предложениям (следующее готовится, пока звучит текущее).
    Если человек заговорил поверх (уровень микрофона держится выше фона), замолкаем и слушаем. */
 async function talkSpeak(text, barge) {
+  if (T && T.cloud) { stopSay(); try { await DG.say(text, T.voice); } catch (e) { T.err = 'Голос Deepgram не ответил. Проверь ключ.'; renderTalk(); } return; }
   stopSay(); const tok = sayTok;
   let bargeOff = null;
   if (barge && Mic.on) {
@@ -1826,6 +1940,7 @@ async function talkReply() {
 function talkListen() {
   if (!T || T.state === 'think' || T.state === 'done' || T.state === 'rec') return;
   if (talkLeft() <= 0) { talkFinish(true); return; }
+  if (T.cloud) { DG.clear(); T.err = ''; T.state = 'rec'; renderTalk(); if ((T.cur || '').trim()) setTimeout(() => { if (T && T.state === 'rec' && (T.cur || '').trim()) talkSend(); }, 1500); return; }
   if (!SRClass) { T.err = 'В этом браузере нет распознавания речи. Открой страницу в Google Chrome или Safari.'; T.hands = false; renderTalk(); return; }
   stopSay(); T.err = ''; T.srFix = false;
   if (T.hands && !Mic.on) Mic.start();
@@ -1852,6 +1967,7 @@ function talkListen() {
 }
 async function talkSend() {
   if (!T || T.state !== 'rec') return;
+  if (T.cloud) { const said = (T.cur || '').trim(); if (!said) return; T.cur = ''; T.msgs.push({ who:'me', text:said }); talkSave(); talkReply(); return; }
   clearInterval(T.poll); T.state = 'think'; renderTalk();
   let res; try { res = await T.sr.stop(); } catch (e) { res = { finals:[], err:'aborted' }; } T.sr = null;
   const said = (res.finals || []).map(a => a[0]).join(' ').replace(/\s+/g, ' ').trim();
@@ -1863,6 +1979,7 @@ async function talkSend() {
 /* Кнопка: пока говорит репетитор — перебить и отвечать; пока слушаем — отправить сразу; в паузе — начать говорить */
 function talkMic() {
   if (!T || T.state === 'think' || T.state === 'done') return;
+  if (T.cloud) { if (T.state === 'rec') { const el = document.getElementById('talk-live'); if (!(T.cur || '').trim() && el && el.textContent) T.cur = el.textContent; talkSend(); return; } DG.clear(); T.state = 'idle'; talkListen(); return; }
   if (T.state === 'rec') { talkSend(); return; }
   if (T.state === 'speak') { stopSay(); T.state = 'idle'; }
   talkListen();
@@ -1871,7 +1988,7 @@ async function talkFinish(byLimit) {
   if (!T) return;
   if (T.sr) { try { T.sr.abort(); } catch (e) {} T.sr = null; }
   clearInterval(T.poll); stopSay();
-  T.state = 'done'; T.byLimit = !!byLimit; clearInterval(talkTick); Mic.stop();
+  T.state = 'done'; T.byLimit = !!byLimit; clearInterval(talkTick); Mic.stop(); DG.stop();
   const mine = T.msgs.filter(x => x.who === 'me').length;
   if (mine < 2) { T.report = ''; talkSave(); renderTalk(); return; }
   T.reporting = true; renderTalk();
@@ -1901,7 +2018,8 @@ function viewTalk() {
     return '<h1>Разговор с репетитором</h1><p class="muted">Как звонок другу: репетитор сразу о чём-нибудь спросит, ты отвечаешь, он слушает и отвечает сам, кнопки жать не надо. Ошибки поправит коротко по ходу, полный разбор в конце.</p>'
       + '<div class="stats"><div class="stat"><b>' + mmss(left) + '</b><span>осталось сегодня</span></div><div class="stat"><b>30:00</b><span>в день, сброс в полночь</span></div></div>'
       + '<label class="f" for="talk-topic">Тема</label><select class="in" id="talk-topic">' + TALK_TOPICS.map(t => '<option value="' + t[0] + '"' + (t[0] === (S.tt || 'free') ? ' selected' : '') + '>' + esc(t[1]) + '</option>').join('') + '</select>'
-      + (Voice.supported ? '<label class="f" for="talk-voice">Голос репетитора</label><div class="row" style="gap:8px;flex-wrap:nowrap"><select class="in" id="talk-voice" style="flex:1">' + TALK_VOICES.map(v => '<option value="' + v[0] + '"' + (v[0] === talkVoice() ? ' selected' : '') + '>' + esc(v[1]) + '</option>').join('') + '</select><button class="btn" data-act="talk-hear">Послушать</button></div>'
+      + (talkCloud() ? '<label class="f" for="talk-voice">Голос репетитора (облако Deepgram)</label><div class="row" style="gap:8px;flex-wrap:nowrap"><select class="in" id="talk-voice" style="flex:1">' + DG_VOICES.map(v => '<option value="' + v[0] + '"' + (v[0] === talkVoice() ? ' selected' : '') + '>' + esc(v[1]) + '</option>').join('') + '</select><button class="btn" data-act="talk-hear">Послушать</button></div><p class="hint">Тест облака: слух и голос через Deepgram, мозги — Claude. Выключить можно в настройках.</p>'
+        : Voice.supported ? '<label class="f" for="talk-voice">Голос репетитора</label><div class="row" style="gap:8px;flex-wrap:nowrap"><select class="in" id="talk-voice" style="flex:1">' + TALK_VOICES.map(v => '<option value="' + v[0] + '"' + (v[0] === talkVoice() ? ' selected' : '') + '>' + esc(v[1]) + '</option>').join('') + '</select><button class="btn" data-act="talk-hear">Послушать</button></div>'
         + (Voice.state !== 'ready' ? '<p class="hint">Перед первым звонком один раз скачается голос, 92 МБ.</p>' : '') : '<p class="hint">Голос репетитора: голос устройства.</p>')
       + '<button class="btn primary wide" data-act="talk-start" style="margin-top:14px"' + (left <= 0 ? ' disabled' : '') + '>' + (left <= 0 ? 'Лимит на сегодня закончился' : 'Позвонить') + '</button>';
   }
@@ -1935,16 +2053,28 @@ const TALK_ACT = {
   'talk-start'() {
     if (talkLeft() <= 0) return;
     Out.wake();                    // звук разблокирован этим нажатием: дальше реплики играют сами
-    const sel = $('#talk-topic'); S.tt = sel ? sel.value : 'free'; const vs = $('#talk-voice'); if (vs) S.tv = vs.value; save();
+    const sel = $('#talk-topic'); S.tt = sel ? sel.value : 'free'; const vs = $('#talk-voice'); if (vs) { if (talkCloud()) S.dvv = vs.value; else S.tv = vs.value; } save();
     T = { id:Date.now(), topic:S.tt, msgs:[], state:'idle', err:'', hands:true, opener:TALK_OPENERS[Math.floor(Math.random() * TALK_OPENERS.length)] };
     T.voice = talkVoice();
+    if (talkCloud()) {
+      T.cloud = true; T.cur = ''; T.state = 'think'; talkStartTick(); talkSave(); renderTalk();
+      const id = T.id;
+      DG.start(talkCloudHandlers(id)).then(() => { if (T && T.id === id) talkReply(); })
+        .catch(e => { if (!T || T.id !== id) return; DG.stop(); T.state = 'idle'; T.hands = false; T.err = e && e.name === 'NotAllowedError' ? 'Нет доступа к микрофону. Разреши его для этой страницы.' : 'Deepgram не подключился. Проверь ключ в настройках и интернет.'; renderTalk(); });
+      return;
+    }
     if (Voice.supported) { Voice.ensure(renderTalk).then(() => Voice.useVoice(talkVoice())).catch(() => {}); }
     Mic.start();
     talkStartTick(); talkSave(); talkReply();
   },
-  'talk-hear'() { const v = ($('#talk-voice') || {}).value || talkVoice(); S.tv = v; save(); Out.wake(); stopSay(); Out.playWait('voices/' + v + '.mp3').catch(() => {}); },
+  async 'talk-hear'() {
+    const v = ($('#talk-voice') || {}).value || talkVoice(); Out.wake(); stopSay();
+    if (talkCloud()) { S.dvv = v; save(); const n = v.split('-')[2].replace(/^./, c => c.toUpperCase());
+      try { await DG.say("Hey, it's " + n + ". So, quick question: what did you have for breakfast today?", v); } catch (e) { const m = document.querySelector('.hint'); if (m) m.textContent = 'Deepgram не ответил. Проверь ключ в настройках.'; } return; }
+    S.tv = v; save(); Out.playWait('voices/' + v + '.mp3').catch(() => {});
+  },
   'talk-mic'() { talkMic(); },
-  'talk-say'(d) { const x = T && T.msgs[+d.i]; if (!x) return; if (T.state === 'rec') { try { T.sr.abort(); } catch (e) {} T.sr = null; clearInterval(T.poll); T.state = 'idle'; renderTalk(); } Out.wake(); talkSpeak(x.text); },
+  'talk-say'(d) { const x = T && T.msgs[+d.i]; if (!x) return; if (T.state === 'rec') { try { T.sr.abort(); } catch (e) {} T.sr = null; clearInterval(T.poll); T.state = 'idle'; renderTalk(); } Out.wake(); if (T.cloud) { if (T.state === 'rec') T.state = 'speak'; renderTalk(); talkSpeak(x.text).then(() => { if (T && T.state === 'speak') { T.state = 'idle'; talkListen(); } }); return; } talkSpeak(x.text); },
   'talk-end'() { talkFinish(false); },
   'talk-report'() { if (T) { T.reportErr = ''; T.state = 'idle'; talkFinish(false); } },
   'talk-new'() { T = null; talkSave(); render(); },
@@ -1953,7 +2083,7 @@ const TALK_ACT = {
     let ok = false; try { await navigator.clipboard.writeText(txt); ok = true; } catch (e) {}
     const m = $('#talk-copied'); if (m) m.textContent = ok ? 'Скопировано.' : 'Не получилось скопировать, браузер не дал доступ к буферу.';
   },
-  'talk-close'() { ask('Выйти из разговора? Разбор не будет готов.', 'Выйти', () => { if (T && T.sr) { try { T.sr.abort(); } catch (e) {} } if (T) clearInterval(T.poll); Mic.stop(); stopSay(); clearInterval(talkTick); T = null; talkSave(); render(); }); },
+  'talk-close'() { ask('Выйти из разговора? Разбор не будет готов.', 'Выйти', () => { if (T && T.sr) { try { T.sr.abort(); } catch (e) {} } if (T) clearInterval(T.poll); Mic.stop(); DG.stop(); stopSay(); clearInterval(talkTick); T = null; talkSave(); render(); }); },
   'talk-reload'() { talkSave(); location.reload(); },
   async 'ak-save'() {
     const v = ($('#ak') || {}).value; S.ak = String(v || '').trim(); S.am = ($('#am') || {}).value || TALK_MODELS[0][0]; save();
@@ -1962,13 +2092,25 @@ const TALK_ACT = {
     try { await claudeAsk('Reply with one word.', [{ role:'user', content:'Say OK.' }], 5); if (m) { m.textContent = 'Ключ работает. Можно разговаривать.'; m.style.color = 'var(--good)'; } }
     catch (e) { if (m) { m.textContent = apiErrText(e); m.style.color = 'var(--bad)'; } }
   },
+  async 'dk-save'() {
+    S.dk = String(($('#dk') || {}).value || '').trim(); const c = $('#dcl'); S.tcl = c ? c.checked : true; save();
+    const m = $('#dk-msg'); if (!S.dk) { if (m) m.textContent = 'Ключ убран.'; return; }
+    if (m) { m.textContent = 'Проверяю…'; m.style.color = ''; }
+    try { const ws = await DG.open('wss://api.deepgram.com/v1/speak?model=' + DG_VOICES[0][0] + '&encoding=linear16&sample_rate=24000'); ws.close(); if (m) { m.textContent = 'Ключ работает. Звонок пойдёт через облако.'; m.style.color = 'var(--good)'; } }
+    catch (e) { if (m) { m.textContent = 'Deepgram не принял подключение. Проверь, что ключ скопирован целиком, и интернет.'; m.style.color = 'var(--bad)'; } }
+  },
+  'dk-clear'() { ask('Убрать ключ Deepgram с этого устройства?', 'Убрать', () => { S.dk = ''; save(); render(); }); },
   'ak-clear'() { ask('Убрать ключ Anthropic с этого устройства?', 'Убрать', () => { S.ak = ''; save(); render(); }); }
 };
 function talkSettings() {
   return '<h2>Разговор с репетитором</h2><p class="muted small">Ключ Anthropic: console.anthropic.com → API Keys. Кредиты подписки Max привязываются к консоли на claude.ai: Settings → Billing. Ключ хранится только на этом устройстве, запросы идут напрямую в Anthropic.</p>'
     + '<label class="f" for="ak">Ключ</label><input class="in" id="ak" type="password" autocomplete="off" spellcheck="false" value="' + esc(S.ak || '') + '" placeholder="sk-ant-...">'
     + '<label class="f" for="am">Модель</label><select class="in" id="am">' + TALK_MODELS.map(m => '<option value="' + m[0] + '"' + (m[0] === (S.am || TALK_MODELS[0][0]) ? ' selected' : '') + '>' + esc(m[1]) + '</option>').join('') + '</select>'
-    + '<div class="row" style="margin-top:14px"><button class="btn primary" data-act="ak-save">Сохранить и проверить</button>' + (S.ak ? '<button class="btn" data-act="ak-clear">Убрать ключ</button>' : '') + '</div><div id="ak-msg" class="hint" role="status"></div>';
+    + '<div class="row" style="margin-top:14px"><button class="btn primary" data-act="ak-save">Сохранить и проверить</button>' + (S.ak ? '<button class="btn" data-act="ak-clear">Убрать ключ</button>' : '') + '</div><div id="ak-msg" class="hint" role="status"></div>'
+    + '<h3 style="margin-top:18px">Облако Deepgram (тест)</h3><p class="muted small">Слух и голос звонка через Deepgram: точнее распознаёт, понимает, когда ты договорил, можно перебивать голосом, голос звучит почти сразу. Ключ: console.deepgram.com → API Keys. Хранится только на этом устройстве.</p>'
+    + '<label class="f" for="dk">Ключ Deepgram</label><input class="in" id="dk" type="password" autocomplete="off" spellcheck="false" value="' + esc(S.dk || '') + '" placeholder="40 символов">'
+    + '<label class="small" style="display:flex;gap:6px;align-items:center;margin-top:8px"><input type="checkbox" id="dcl"' + (S.tcl !== false ? ' checked' : '') + '> Звонить через облако, когда ключ есть</label>'
+    + '<div class="row" style="margin-top:12px"><button class="btn primary" data-act="dk-save">Сохранить и проверить</button>' + (S.dk ? '<button class="btn" data-act="dk-clear">Убрать ключ</button>' : '') + '</div><div id="dk-msg" class="hint" role="status"></div>';
 }
 
 </script>
@@ -3026,7 +3168,8 @@ document.addEventListener('change', e => {
   if (e.target.id === 'dvoice') { S.dv = e.target.value; save(); }
   if (e.target.id === 'cvoice') { S.cv = e.target.value; save(); }
   if (e.target.id === 'custom') { S.custom = e.target.value; save(); }
-  if (e.target.id === 'talk-voice') { S.tv = e.target.value; save(); }
+  if (e.target.id === 'talk-voice') { if (talkCloud()) S.dvv = e.target.value; else S.tv = e.target.value; save(); }
+  if (e.target.id === 'dcl') { S.tcl = e.target.checked; save(); }
   if (e.target.id === 'talk-hands' && T) { T.hands = e.target.checked; if (T.hands && T.state === 'idle') talkListen(); }
 });
 document.addEventListener('keydown', e => {
@@ -3046,7 +3189,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
   // просим браузер не чистить скачанные модели и образцы, когда места мало
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persisted().then(p => { if (!p) navigator.storage.persist().catch(() => {}); }); } catch (e) {}
 }
-window.AG = { get S() { return S; }, get P() { return P; }, Own, GOP, plain, markup, itemsOf, parseAzure, browserAssess, align, toks, splitText, ranked, buildSession, resample, wavBlob, mode, Rec, azureAssess, errText, Mel, Voice, say, enVoices, outState: () => Out.state(), IOS, Out, get T() { return T; }, get Mic() { return Mic; }, talkLeft, tipsFor, Words };
+window.AG = { get S() { return S; }, get P() { return P; }, Own, GOP, plain, markup, itemsOf, parseAzure, browserAssess, align, toks, splitText, ranked, buildSession, resample, wavBlob, mode, Rec, azureAssess, errText, Mel, Voice, say, enVoices, outState: () => Out.state(), IOS, Out, get T() { return T; }, get Mic() { return Mic; }, DG, talkLeft, tipsFor, Words };
 talkRestore();
 render();
 /* Вернуться к той же фразе после перезапуска распознавания */
