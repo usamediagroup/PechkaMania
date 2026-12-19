@@ -2,7 +2,7 @@
    Страница: сначала сеть (чтобы обновления приходили сразу), без сети — сохранённая копия.
    Библиотеки, шрифты и готовые образцы: из сохранённого, а если нет — скачать и сохранить.
    Большие модели с huggingface.co приложение кладёт в своё хранилище само, сюда они не дублируются. */
-const SHELL = 'ag-shell-v1', LIBS = 'ag-libs-v1', CLIPS = 'ag-clips-v1';
+const SHELL = 'ag-shell-v2', LIBS = 'ag-libs-v1', CLIPS = 'ag-clips-v1';
 const SHELL_FILES = ['./', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(SHELL).then(c => c.addAll(SHELL_FILES)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => {
