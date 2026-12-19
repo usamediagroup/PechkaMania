@@ -283,7 +283,8 @@ nav.tabs a{position:relative;display:flex;flex-direction:column;align-items:cent
 nav.tabs a svg{width:24px;height:24px}
 nav.tabs a[aria-current=page]{color:var(--accent)}
 nav.tabs a[aria-current=page]::before{content:'';position:absolute;top:0;left:50%;width:28px;height:3px;margin-left:-14px;border-radius:0 0 3px 3px;background:var(--accent)}
-body.playing nav.tabs{display:none}
+body.playing nav.tabs,body.incall nav.tabs{display:none}
+body.incall #app{padding-bottom:0}
 
 /* диалог подтверждения */
 .modal{position:fixed;inset:0;z-index:20;background:rgba(8,6,14,.7);display:grid;place-items:center;padding:20px}
@@ -1698,7 +1699,8 @@ const TALK_OPENERS = ['what did you have for breakfast today', 'how did you slee
   'what was the last thing you watched', 'what did you do yesterday evening', 'what are you working on today', 'what is the best thing you ate this week', 'have you been anywhere fun lately',
   'what is on your playlist these days', 'what is one thing that annoyed you this week', 'if you had a free day tomorrow, what would you do', 'what was the last thing you bought',
   'are you a morning person or a night person', 'what did you have for dinner last night'];
-const talkVoice = () => TALK_VOICES.some(v => v[0] === S.dvv) ? S.dvv : TALK_VOICES[0][0];
+// один раз переводим всех на новые голоса Flux: они начинают звучать с первых слов ответа
+const talkVoice = () => { if (!S.vflux) { S.vflux = 1; if (/^aura/.test(S.dvv || '')) S.dvv = ''; save(); } return TALK_VOICES.some(v => v[0] === S.dvv) ? S.dvv : TALK_VOICES[0][0]; };
 const voiceName = v => (/^aura/.test(v) ? v.split('-')[2] : v.split('-')[1]).replace(/^./, c => c.toUpperCase());
 const talkName = () => voiceName((T && T.voice) || talkVoice());
 const talkNameRu = () => { const v = TALK_VOICES.find(x => x[0] === ((T && T.voice) || talkVoice())); return v ? v[1].split(',')[0] : 'Репетитор'; };
@@ -1768,7 +1770,7 @@ function talkSystem(topic) {
     + 'Their words come from automatic speech recognition. When a word looks wrong but the meaning is obvious from context, just go with the meaning. When you are not sure what they meant, do not invent a story: ask a quick casual question like "wait, you grabbed what?" '
     + 'If a reply of yours is marked as cut off, they interrupted you: do not repeat it, just respond to what they said. '
     + 'Write for the ear: plain sentences, at most one interjection at the start, never cut a word off. No emojis, no lists, no stage directions, no asterisks. '
-    + 'After your spoken reply, only if their last message had a clear grammar or word-choice mistake, or a word that looks like a pronunciation slip, add one new line starting with "FIX:" and a very short note in Russian: what they said and how to say it better. '
+    + 'After your spoken reply, only if their last message had a clear grammar or word-choice mistake, or a word that looks like a pronunciation slip, add one new line starting with "FIX:" and a very short note in Russian: what they said and how to say it better. No FIX line when their sentence was fine or the difference is only style. '
     + 'Never write Russian outside the FIX line. The spoken reply always comes first.';
 }
 function talkReportPrompt() {
@@ -1777,7 +1779,7 @@ function talkReportPrompt() {
     + 'Правила: запинки, повторы слов, «hmm», «you know», «man» и сленг — это нормальная живая речь, не ошибки, не упоминай их. Грубые слова не осуждай. '
     + 'Если слово явно искажено распознаванием, это не ошибка грамматики: либо пропусти, либо отнеси в «Произношение», если похоже, что виной произношение. Не выдумывай, что ученик имел в виду, когда это неясно. '
     + 'Разделы, каждый начинается со строки с двоеточием на конце:\n'
-    + 'Ошибки:\n- сказал: ... → лучше: ... (очень коротко почему). Только настоящие ошибки грамматики и выбора слов, до 6 пунктов, самые важные. Если их нет, напиши «серьёзных ошибок нет».\n'
+    + 'Ошибки:\n- сказал: ... → лучше: ... (очень коротко почему). Только настоящие ошибки грамматики и выбора слов, до 6 пунктов, самые важные. Правильные фразы сюда не включай и не оценивай, насколько ответ подошёл к вопросу. Если ошибок нет, напиши одну строку «серьёзных ошибок нет».\n'
     + 'Произношение:\n- слово, которое распознавание, похоже, услышало неверно, во что превратилось и какой звук проверить. До 4 пунктов или «замечаний нет».\n'
     + 'Полезные фразы:\n- 3–4 естественные фразы по теме разговора с коротким переводом.\n'
     + 'Итог:\n2 коротких предложения: что получается хорошо и над чем работать.';
@@ -1826,9 +1828,9 @@ const Ears = {
     try { this.ctx = new C({ sampleRate:16000 }); } catch (e) { this.ctx = new C(); }
     if (this.ctx.state !== 'running') { try { await this.ctx.resume(); } catch (e) {} }
     const rate = this.ctx.sampleRate;
-    this.ws = await dgOpen('wss://api.deepgram.com/v2/listen?model=flux-general-en&encoding=linear16&sample_rate=' + rate + '&eot_threshold=0.75&eager_eot_threshold=0.5&eot_timeout_ms=4500');
-    this.ws.onmessage = e => { if (typeof e.data !== 'string') return; let d; try { d = JSON.parse(e.data); } catch (er) { return; } this.msg(d); };
-    this.ws.onclose = () => { if (!this.closing && this.on && this.on.lost) this.on.lost(); };
+    const ws = this.ws = await dgOpen('wss://api.deepgram.com/v2/listen?model=flux-general-en&encoding=linear16&sample_rate=' + rate + '&eot_threshold=0.7&eager_eot_threshold=0.45&eot_timeout_ms=4500');
+    ws.onmessage = e => { if (this.ws !== ws || typeof e.data !== 'string') return; let d; try { d = JSON.parse(e.data); } catch (er) { return; } this.msg(d); };
+    ws.onclose = () => { if (this.ws === ws && !this.closing && this.on && this.on.lost) this.on.lost(); };
     const src = this.ctx.createMediaStreamSource(this.stream), mute = this.ctx.createGain(); mute.gain.value = 0; mute.connect(this.ctx.destination);
     const feed = (pcm, rms) => { this.level = rms; if (this.ws && this.ws.readyState === 1) { this.ws.send(pcm); this.sentAt = Date.now(); } if (this.on && this.on.level) this.on.level(rms); };
     if (this.ctx.audioWorklet) {
@@ -1851,7 +1853,7 @@ const Ears = {
   stop() {
     this.closing = true;
     try { if (this.ws && this.ws.readyState === 1) this.ws.send(JSON.stringify({ type:'CloseStream' })); } catch (e) {}
-    try { this.ws && this.ws.close(); } catch (e) {} this.ws = null;
+    const ws = this.ws; this.ws = null; if (ws) { ws.onclose = null; ws.onmessage = null; try { ws.close(); } catch (e) {} }
     if (this.node) { try { this.node.disconnect(); } catch (e) {} this.node = null; }
     if (this.stream) this.stream.getTracks().forEach(t => t.stop()); this.stream = null;
     if (this.ctx) this.ctx.close().catch(() => {}); this.ctx = null; this.on = null; this.level = 0;
@@ -3072,6 +3074,7 @@ function render() {
   else if (h === 'talk') { tab = 'talk'; html = viewTalk(); }
   else { tab = 'today'; html = viewToday(); }
   app.innerHTML = html;
+  document.body.classList.toggle('incall', h === 'talk' && !!T && T.state !== 'done');
   document.querySelectorAll('nav.tabs a').forEach(a => { if (a.dataset.tab === tab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
 }
 let modalCb = null;
@@ -3142,7 +3145,7 @@ const ACT = {
   },
   'nv-off'() { S.nv = ''; save(); stopSay(); render(); },
   'nv-del'() { ask('Удалить скачанный нейроголос с этого устройства? Образец снова будет читать голос устройства.', 'Удалить', async () => { S.nv = ''; save(); stopSay(); await Voice.remove(); render(); }); },
-  reset() { ask('Сбросить весь прогресс? Настройки и скачанные модели останутся.', 'Сбросить', () => { const k = { own:S.own, nv:S.nv, dv:S.dv, cv:S.cv, ak:S.ak, am:S.am, tt:S.tt, talk:S.talk, dk:S.dk, dvv:S.dvv }; S = Object.assign(fresh(), k); save(); render(); }); },
+  reset() { ask('Сбросить весь прогресс? Настройки и скачанные модели останутся.', 'Сбросить', () => { const k = { own:S.own, nv:S.nv, dv:S.dv, cv:S.cv, ak:S.ak, am:S.am, tt:S.tt, talk:S.talk, dk:S.dk, dvv:S.dvv, vflux:S.vflux }; S = Object.assign(fresh(), k); save(); render(); }); },
   'modal-no'() { $('#modal').hidden = true; modalCb = null; },
   'modal-yes'() { $('#modal').hidden = true; const cb = modalCb; modalCb = null; if (cb) cb(); }
 };
