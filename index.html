@@ -1502,15 +1502,15 @@ const Voice = {
   },
   key(text, slow, voice) { return voice + '|' + (slow ? 1 : 0) + '|' + text; },
   /* Очередь: то, что человек нажал, идёт первым; заготовки впрок ждут и сбрасываются при смене фразы */
-  ask(text, slow, voice, urgent) {
-    const k = this.key(text, slow, voice);
-    if (Clips.hasKey(k)) return Clips.get(text, slow, voice);
+  ask(text, slow, voice, urgent, speed) {
+    const k = this.key(text, slow, voice) + (speed ? '|' + speed : '');
+    if (!speed && Clips.hasKey(k)) return Clips.get(text, slow, voice);
     if (this.mem.has(k)) { const u = this.mem.get(k); this.mem.delete(k); this.mem.set(k, u); return Promise.resolve(u); }
     let p = this.pending.get(k);
     if (p) { if (urgent) { const i = this.jobs.findIndex(j => j.k === k); if (i > 0) this.jobs.unshift(this.jobs.splice(i, 1)[0]); if (i >= 0) this.jobs[0].urgent = true; } return p.promise; }
     p = {}; p.promise = new Promise((res, rej) => { p.res = res; p.rej = rej; }); p.promise.catch(() => {});
     this.pending.set(k, p);
-    const job = { k, text, slow, voice, urgent };
+    const job = { k, text, slow, voice, urgent, speed };
     if (urgent) this.jobs.unshift(job); else this.jobs.push(job);
     this.pump();
     return p.promise;
@@ -1532,7 +1532,7 @@ const Voice = {
         try { store = await caches.open(VOICE_CLIPS); const hit = await store.match(clipKey(j.k)); if (hit) blob = await hit.blob(); } catch (e) {}
         if (!blob) {
           await this.ensure(); await this.useVoice(j.voice);
-          const r = await this.call({ cmd:'say', text:j.text, voice:j.voice, speed:j.slow ? 0.7 : 1 });
+          const r = await this.call({ cmd:'say', text:j.text, voice:j.voice, speed:j.speed || (j.slow ? 0.7 : 1) });
           blob = wavBlob(r.pcm, 24000);
           if (store && j.text.length <= 400) store.put(clipKey(j.k), new Response(blob, { headers:{ 'content-type':'audio/wav' } })).catch(() => {});
         }
@@ -1664,20 +1664,28 @@ function mmss(ms) { const s = Math.ceil(ms / 1000); return Math.floor(s / 60) + 
 function talkSave() { try { if (T) sessionStorage.setItem('ag.talk', JSON.stringify(Object.assign({}, T, { sr:null, poll:null, busy:false, state:T.state === 'done' ? 'done' : 'idle' }))); else sessionStorage.removeItem('ag.talk'); } catch (e) {} }
 function talkRestore() { try { const t = JSON.parse(sessionStorage.getItem('ag.talk') || 'null'); if (t && t.msgs) { T = t; T.sr = null; T.hands = false; T.last = Date.now(); if (T.state !== 'done') talkStartTick(); } } catch (e) {} }
 
-/* Запрос к Claude прямо из браузера */
+/* Запрос к Claude прямо из браузера. Размышления модели выключаем: в разговоре они дают только задержку,
+   а ещё съедают лимит токенов, и ответ обрывался на полуслове. Если модель не разрешает выключить, просим думать по минимуму. */
 async function claudeAsk(system, messages, maxTokens) {
-  let r;
-  try {
-    r = await fetch('https://api.anthropic.com/v1/messages', {
-      method:'POST',
-      headers:{ 'content-type':'application/json', 'x-api-key':S.ak, 'anthropic-version':'2023-06-01', 'anthropic-dangerous-direct-browser-access':'true' },
-      body:JSON.stringify({ model:S.am || TALK_MODELS[0][0], max_tokens:maxTokens, system:[{ type:'text', text:system, cache_control:{ type:'ephemeral' } }], messages })
-    });
-  } catch (e) { throw { code:'api-net' }; }
-  if (!r.ok) { let d = ''; try { const j = await r.json(); d = (j.error && j.error.message) || ''; } catch (e) {} throw { code:'api', status:r.status, detail:d }; }
-  const j = await r.json();
-  return (j.content || []).filter(c => c.type === 'text').map(c => c.text).join('').trim();
+  const base = { model:S.am || TALK_MODELS[0][0], max_tokens:maxTokens, system:[{ type:'text', text:system, cache_control:{ type:'ephemeral' } }], messages };
+  const send = async extra => {
+    let r;
+    try { r = await fetch('https://api.anthropic.com/v1/messages', { method:'POST', headers:{ 'content-type':'application/json', 'x-api-key':S.ak, 'anthropic-version':'2023-06-01', 'anthropic-dangerous-direct-browser-access':'true' }, body:JSON.stringify(Object.assign({}, base, extra)) }); }
+    catch (e) { throw { code:'api-net' }; }
+    if (!r.ok) { let d = ''; try { const j = await r.json(); d = (j.error && j.error.message) || ''; } catch (e) {} throw { code:'api', status:r.status, detail:d }; }
+    const j = await r.json();
+    return (j.content || []).filter(c => c.type === 'text').map(c => c.text).join('').trim();
+  };
+  const modes = [{ thinking:{ type:'disabled' } }, { thinking:{ type:'adaptive' }, output_config:{ effort:'low' } }, {}];
+  let i = claudeAsk.mode[base.model] || 0;
+  for (;;) {
+    try { const t = await send(modes[i]); claudeAsk.mode[base.model] = i; return t; }
+    catch (e) { if (e.code === 'api' && e.status === 400 && /thinking|effort|output_config/i.test(e.detail) && i < modes.length - 1) { i++; continue; } throw e; }
+  }
 }
+claudeAsk.mode = {};
+/* для озвучки и показа: без звёздочек и прочей разметки */
+const talkClean = t => String(t || '').replace(/[*_#`~]+/g, '').replace(/\s+/g, ' ').trim();
 function apiErrText(e) {
   if (!e || e.code === 'api-net') return 'Нет связи с Anthropic. Проверь интернет.';
   if (e.code !== 'api') return errText(e);
@@ -1698,8 +1706,9 @@ function talkSystem(topic) {
     + 'Speak only English. Keep every reply short: 1 to 2 sentences of casual spoken American English with contractions, like real speech. '
     + 'Usually end with a question that keeps them talking, but vary it, and follow up on details they mention. If they struggle, simplify. '
     + 'Topic if the chat needs one: ' + t[2] + '. '
-    + 'Their words come from automatic speech recognition, so ignore punctuation and capitalization; an odd or wrong word may be a recognition error caused by pronunciation, so just roll with the likely meaning. '
-    + 'After your reply, only if their last message had a clear grammar or word-choice mistake, or a word that looks like a pronunciation slip, add one new line starting with "FIX:" and a very short note in Russian: what they said and how to say it better. '
+    + 'Their words come from automatic speech recognition, so ignore punctuation and capitalization. When a word looks wrong, work out what they most likely meant from context and answer that, the way a friend would; only if you truly cannot guess, ask casually. A message may be a fragment cut off mid-sentence: then just say something short like "go on" and let them finish. '
+    + 'Write for the ear: plain sentences, at most one interjection at the start, no stacked exclamations like "Hey, hi! Oh man", never cut a word off. '
+    + 'After your reply, only if their last message had a clear grammar or word-choice mistake, or a word that looks like a pronunciation slip, add one new line starting with "FIX:" and a very short note in Russian: what they said and how to say it better. If a word was probably misrecognized because of pronunciation, say in the FIX line which word you think they meant and how it came out. The spoken reply always comes first, never only a FIX line. '
     + 'Never write Russian outside the FIX line. No emojis, no lists, no stage directions, no asterisks.';
 }
 function talkReportPrompt() {
@@ -1743,9 +1752,10 @@ async function talkSpeak(text) {
   if (Voice.supported && Voice.state !== 'error') {
     // по предложениям: первое звучит, пока готовится следующее
     const parts = (text.match(/[^.!?]+[.!?]+["')]*\s*|[^.!?]+$/g) || [text]).map(x => x.trim()).filter(Boolean);
-    const chunks = []; parts.forEach(x => { if (chunks.length && (chunks[chunks.length - 1].length < 25 || x.length < 12)) chunks[chunks.length - 1] += ' ' + x; else chunks.push(x); });
+    // короткий ответ целиком: так интонация цельная; длинный — первое предложение отдельно, чтобы начать раньше
+    const chunks = text.length < 140 || parts.length < 2 ? [text] : [parts[0], parts.slice(1).join(' ')];
     try {
-      const urls = chunks.map((c, i) => Voice.ask(c, false, talkVoice(), i === 0));
+      const urls = chunks.map((c, i) => Voice.ask(c, false, talkVoice(), i === 0, 0.92));
       for (const u of urls) { const url = await u; if (tok !== sayTok) return; await Out.playWait(url); if (tok !== sayTok) return; }
       return;
     } catch (e) { if (tok !== sayTok) return; }
@@ -1758,9 +1768,11 @@ async function talkSpeak(text) {
 async function talkReply() {
   T.state = 'think'; T.err = ''; renderTalk();
   try {
-    const raw = await claudeAsk(talkSystem(T.topic), talkApiMessages(), 300);
+    let raw = await claudeAsk(talkSystem(T.topic), talkApiMessages(), 800);
     if (!T || T.state === 'done') return;
-    const { text, fix } = talkSplit(raw);
+    let { text, fix } = talkSplit(raw);
+    if (!talkClean(text)) { raw = await claudeAsk(talkSystem(T.topic) + ' Your previous answer had no spoken part. Always start with what you say out loud.', talkApiMessages(), 800); if (!T || T.state === 'done') return; ({ text, fix } = talkSplit(raw)); fix = fix || talkSplit(raw).fix; }
+    text = talkClean(text) || 'Sorry, say that again?';
     if (fix) { const last = [...T.msgs].reverse().find(x => x.who === 'me'); if (last) last.fix = fix; }
     T.msgs.push({ who:'ai', text });
     T.state = 'speak'; talkSave(); renderTalk();
@@ -1784,7 +1796,8 @@ function talkListen() {
     if (!T || T.id !== id || T.sr !== sr || T.state !== 'rec') { clearInterval(T && T.poll); return; }
     const now = sr.peek(); if (now !== last) { last = now; since = Date.now(); }
     const el = document.getElementById('talk-live'); if (el) el.textContent = now;
-    if (T.hands && now && Date.now() - since > 1600) talkSend();
+    const words = now ? now.split(' ').length : 0;
+    if (T.hands && now && Date.now() - since > (words < 4 ? 2800 : 1900)) talkSend();
     else if (Date.now() - t0 > 90000) talkSend();
   }, 200);
   sr.ended.then(r => { if (T && T.sr === sr && T.state === 'rec' && !(r.finals || []).length && r.err && r.err !== 'no-speech' && r.err !== 'aborted') { clearInterval(T.poll); T.sr = null; T.state = 'idle'; T.hands = false; T.err = errText({ code:'sr-' + r.err }); T.srFix = IOS; renderTalk(); } });
@@ -1814,7 +1827,7 @@ async function talkFinish(byLimit) {
   if (mine < 2) { T.report = ''; talkSave(); renderTalk(); return; }
   T.reporting = true; renderTalk();
   const script = T.msgs.map(x => (x.who === 'me' ? 'Ученик: ' : 'Репетитор: ') + x.text).join('\n');
-  try { T.report = await claudeAsk(talkReportPrompt(), [{ role:'user', content:script }], 1200); }
+  try { T.report = await claudeAsk(talkReportPrompt(), [{ role:'user', content:script }], 2500); if (!T.report) T.reportErr = 'Разбор пришёл пустым. Попробуй ещё раз.'; }
   catch (e) { T.reportErr = apiErrText(e); }
   T.reporting = false; talkSave(); renderTalk();
 }
@@ -1854,12 +1867,12 @@ function viewTalk() {
     else if (T.report) h += reportHtml(T.report);
     else if (T.reportErr) h += '<p style="color:var(--bad)">' + esc(T.reportErr) + '</p><button class="btn small" data-act="talk-report">Попробовать ещё раз</button>';
     else h += '<p class="muted">Слишком короткий разговор для разбора.</p>';
-    h += '<div class="row" style="margin-top:12px"><button class="btn primary" data-act="talk-new">Новый разговор</button></div></div>';
+    h += '<div class="row" style="margin-top:12px"><button class="btn primary" data-act="talk-new">Новый разговор</button><button class="btn" data-act="talk-copy">Скопировать расшифровку</button></div><div class="hint" id="talk-copied" role="status"></div></div>';
     return h;
   }
   const rec = T.state === 'rec', busy = T.state === 'think', spk = T.state === 'speak';
   const vs = Voice.state === 'downloading' ? 'Загружаю голос: ' + Voice.pct + '%' : Voice.state === 'loading' ? 'Включаю голос' : '';
-  const st = T.err || (busy ? (T.msgs.length ? 'Сэм думает' : (vs || 'Соединяю')) : spk ? 'Сэм говорит. Нажми, чтобы перебить' : rec ? (T.hands ? 'Слушаю. Замолчишь — отправлю сам' : 'Говори. Нажми, чтобы отправить') : 'Нажми и отвечай');
+  const st = T.err || (busy ? (T.msgs.length ? 'Сэм думает' : (vs || 'Соединяю')) : spk ? 'Сэм говорит. Нажми, чтобы перебить' : rec ? (T.hands ? 'Слушаю. Замолчишь на пару секунд — отправлю сам' : 'Говори. Нажми, чтобы отправить') : 'Нажми и отвечай');
   h += '<div class="micwrap"><button class="mic' + (rec ? ' rec' : busy ? ' busy' : '') + '" data-act="talk-mic" aria-label="' + (rec ? 'Отправить сейчас' : spk ? 'Перебить' : 'Говорить') + '"' + (busy ? ' disabled' : '') + '>' + (rec ? STOP_SVG : MIC_SVG) + '</button>'
     + '<div class="status" role="status"' + (T.err ? ' style="color:var(--bad)"' : '') + '>' + esc(st) + '</div>'
     + (rec ? '<div class="hint" id="talk-live" lang="en" style="min-height:1.4em;text-align:center"></div>' : '')
@@ -1884,6 +1897,11 @@ const TALK_ACT = {
   'talk-end'() { talkFinish(false); },
   'talk-report'() { if (T) { T.reportErr = ''; T.state = 'idle'; talkFinish(false); } },
   'talk-new'() { T = null; talkSave(); render(); },
+  async 'talk-copy'() {
+    if (!T) return; const txt = T.msgs.map(x => (x.who === 'me' ? 'Я: ' : 'Сэм: ') + x.text + (x.fix ? '\n   (' + x.fix + ')' : '')).join('\n') + (T.report ? '\n\nРазбор:\n' + T.report : '');
+    let ok = false; try { await navigator.clipboard.writeText(txt); ok = true; } catch (e) {}
+    const m = $('#talk-copied'); if (m) m.textContent = ok ? 'Скопировано.' : 'Не получилось скопировать, браузер не дал доступ к буферу.';
+  },
   'talk-close'() { ask('Выйти из разговора? Разбор не будет готов.', 'Выйти', () => { if (T && T.sr) { try { T.sr.abort(); } catch (e) {} } if (T) clearInterval(T.poll); stopSay(); clearInterval(talkTick); T = null; talkSave(); render(); }); },
   'talk-reload'() { talkSave(); location.reload(); },
   async 'ak-save'() {
