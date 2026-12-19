@@ -1644,6 +1644,14 @@ const TALK_TOPICS = [
   ['cafe', 'Кафе и магазины', 'ordering food and coffee, shopping, small everyday situations'],
   ['smalltalk', 'Small talk', 'casual American small talk: weekend, weather, sports, movies']
 ];
+const TALK_VOICES = [['am_liam', 'Лиам, мужской'], ['am_michael', 'Майкл, мужской'], ['am_fenrir', 'Фенрир, мужской'], ['am_puck', 'Пак, мужской'], ['am_eric', 'Эрик, мужской'], ['am_adam', 'Адам, мужской'],
+  ['af_heart', 'Харт, женский'], ['af_bella', 'Белла, женский'], ['af_nicole', 'Николь, женский'], ['af_sarah', 'Сара, женский'], ['af_nova', 'Нова, женский'], ['af_jessica', 'Джессика, женский']];
+// с чего друг начинает звонок: сразу конкретный вопрос, без «чем могу помочь»
+const TALK_OPENERS = ['what did you have for breakfast today', 'how did you sleep last night', 'what is the weather like where you are right now', 'what are you doing this weekend',
+  'what was the last thing you watched', 'what did you do yesterday evening', 'what are you working on today', 'what is the best thing you ate this week', 'have you been anywhere fun lately',
+  'what time did you wake up today and why', 'what is on your playlist these days', 'what is one thing that annoyed you this week', 'if you had a free day tomorrow, what would you do',
+  'what was the last thing you bought', 'are you a morning person or a night person', 'what did you have for dinner last night'];
+const talkVoice = () => S.tv || TALK_VOICES[0][0];
 let T = null;          // текущий разговор
 let talkTick = null;
 
@@ -1653,8 +1661,8 @@ function talkLeft() { return Math.max(0, TALK_LIMIT_MS - talkUsed()); }
 function talkAdd(ms) { const d = talkDay(); if (!S.talk || S.talk.d !== d) S.talk = { d, ms:0 }; S.talk.ms += ms; save(); }
 function mmss(ms) { const s = Math.ceil(ms / 1000); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
 
-function talkSave() { try { if (T) sessionStorage.setItem('ag.talk', JSON.stringify(Object.assign({}, T, { sr:null, busy:false, state:T.state === 'done' ? 'done' : 'idle' }))); else sessionStorage.removeItem('ag.talk'); } catch (e) {} }
-function talkRestore() { try { const t = JSON.parse(sessionStorage.getItem('ag.talk') || 'null'); if (t && t.msgs) { T = t; T.sr = null; T.last = Date.now(); if (T.state !== 'done') talkStartTick(); } } catch (e) {} }
+function talkSave() { try { if (T) sessionStorage.setItem('ag.talk', JSON.stringify(Object.assign({}, T, { sr:null, poll:null, busy:false, state:T.state === 'done' ? 'done' : 'idle' }))); else sessionStorage.removeItem('ag.talk'); } catch (e) {} }
+function talkRestore() { try { const t = JSON.parse(sessionStorage.getItem('ag.talk') || 'null'); if (t && t.msgs) { T = t; T.sr = null; T.hands = false; T.last = Date.now(); if (T.state !== 'done') talkStartTick(); } } catch (e) {} }
 
 /* Запрос к Claude прямо из браузера */
 async function claudeAsk(system, messages, maxTokens) {
@@ -1684,14 +1692,15 @@ function apiErrText(e) {
 
 function talkSystem(topic) {
   const t = TALK_TOPICS.find(x => x[0] === topic) || TALK_TOPICS[0];
-  return 'You are Sam, a friendly American English conversation tutor talking by voice with a Russian-speaking adult. '
-    + 'They already speak English and want to practice speaking naturally, with an American accent. '
-    + 'Speak only English. Keep every reply short: 1 to 3 sentences of natural spoken American English, contractions are welcome. '
-    + 'Always end with a question or a prompt that keeps them talking. Match their level; if they struggle, simplify. '
-    + 'Topic: ' + t[2] + '. '
-    + 'Their words come from automatic speech recognition, so ignore punctuation and capitalization; an odd or wrong word may be a recognition error caused by pronunciation. '
+  return 'You are Sam, an easygoing American in your late twenties on a voice call with a Russian-speaking friend who wants to practice spoken English. '
+    + 'It should feel like chatting with a friend on the phone, not like a lesson: be curious, react to what they say, share a quick bit about your own day or opinion sometimes, joke a little. '
+    + 'Never act like an assistant or teacher: no "How can I help", no "Great job", no explanations unless they ask. '
+    + 'Speak only English. Keep every reply short: 1 to 2 sentences of casual spoken American English with contractions, like real speech. '
+    + 'Usually end with a question that keeps them talking, but vary it, and follow up on details they mention. If they struggle, simplify. '
+    + 'Topic if the chat needs one: ' + t[2] + '. '
+    + 'Their words come from automatic speech recognition, so ignore punctuation and capitalization; an odd or wrong word may be a recognition error caused by pronunciation, so just roll with the likely meaning. '
     + 'After your reply, only if their last message had a clear grammar or word-choice mistake, or a word that looks like a pronunciation slip, add one new line starting with "FIX:" and a very short note in Russian: what they said and how to say it better. '
-    + 'Never write Russian outside the FIX line. No emojis, no lists, no stage directions.';
+    + 'Never write Russian outside the FIX line. No emojis, no lists, no stage directions, no asterisks.';
 }
 function talkReportPrompt() {
   return 'Ниже расшифровка устного разговора ученика с репетитором английского. Реплики ученика получены распознаванием речи, '
@@ -1708,7 +1717,7 @@ function talkSplit(txt) {
   return { text:txt.slice(0, i).trim(), fix:txt.slice(i).replace(/^\s*FIX:\s*/i, '').trim() };
 }
 function talkApiMessages() {
-  const m = [{ role:'user', content:'(The learner has just started the call. Greet them and start the conversation.)' }];
+  const m = [{ role:'user', content:'(The call just connected. Say hi like a friend picking up the phone, a few words only, then right away ask: ' + (T.opener || TALK_OPENERS[0]) + '? Use your own casual wording.)' }];
   T.msgs.forEach(x => {
     const role = x.who === 'me' ? 'user' : 'assistant', content = x.text;
     if (m.length && m[m.length - 1].role === role) m[m.length - 1].content += '\n' + content; else m.push({ role, content });
@@ -1728,45 +1737,78 @@ function talkStartTick() {
   }, 1000);
 }
 
+/* Реплика репетитора: нейроголос через Web Audio, ждём конца фразы. Голос устройства только если нейроголос недоступен. */
 async function talkSpeak(text) {
   stopSay(); const tok = sayTok;
-  if ((S.nv && Voice.supported) || Clips.has(text, false)) {
-    try { const url = await Voice.get(text, false); if (tok !== sayTok) return; await Out.play(url); return; } catch (e) {}
+  if (Voice.supported && Voice.state !== 'error') {
+    // по предложениям: первое звучит, пока готовится следующее
+    const parts = (text.match(/[^.!?]+[.!?]+["')]*\s*|[^.!?]+$/g) || [text]).map(x => x.trim()).filter(Boolean);
+    const chunks = []; parts.forEach(x => { if (chunks.length && (chunks[chunks.length - 1].length < 25 || x.length < 12)) chunks[chunks.length - 1] += ' ' + x; else chunks.push(x); });
+    try {
+      const urls = chunks.map((c, i) => Voice.ask(c, false, talkVoice(), i === 0));
+      for (const u of urls) { const url = await u; if (tok !== sayTok) return; await Out.playWait(url); if (tok !== sayTok) return; }
+      return;
+    } catch (e) { if (tok !== sayTok) return; }
   }
-  browserSay(text, false);
+  if (tok !== sayTok || !window.speechSynthesis) return;
+  await new Promise(res => { const u = new SpeechSynthesisUtterance(text); u.lang = 'en-US'; u.rate = 0.95; const pick = deviceVoice(); if (pick) { try { u.voice = pick; u.lang = pick.lang; } catch (e) {} }
+    u.onend = u.onerror = res; speechSynthesis.speak(u); setTimeout(res, 400 + text.length * 120); });
 }
+/* Ход репетитора: ответ модели, голос, потом сразу слушаем, как в звонке */
 async function talkReply() {
   T.state = 'think'; T.err = ''; renderTalk();
   try {
     const raw = await claudeAsk(talkSystem(T.topic), talkApiMessages(), 300);
-    if (!T) return;
+    if (!T || T.state === 'done') return;
     const { text, fix } = talkSplit(raw);
     if (fix) { const last = [...T.msgs].reverse().find(x => x.who === 'me'); if (last) last.fix = fix; }
     T.msgs.push({ who:'ai', text });
-    T.state = 'idle'; talkSave(); renderTalk(); talkSpeak(text);
+    T.state = 'speak'; talkSave(); renderTalk();
+    const id = T.id; await talkSpeak(text);
+    if (!T || T.id !== id || T.state !== 'speak') return;
+    T.state = 'idle'; renderTalk();
+    if (T.hands) talkListen();
   } catch (e) { if (!T) return; T.state = 'idle'; T.err = apiErrText(e); renderTalk(); }
 }
-async function talkMic() {
-  if (!T || T.state === 'think' || T.state === 'done') return;
-  if (T.state !== 'rec') {
-    if (talkLeft() <= 0) { T.err = 'Лимит на сегодня закончился. Новые 30 минут будут после полуночи.'; renderTalk(); return; }
-    if (!SRClass) { T.err = 'В этом браузере нет распознавания речи. Открой страницу в Safari или Chrome.'; renderTalk(); return; }
-    stopSay(); T.err = ''; T.srFix = false;
-    try { T.sr = srStart(); T.state = 'rec'; renderTalk(); T.auto = setTimeout(talkMic, 60000); }
-    catch (e) { T.err = errText(e); T.srFix = IOS; renderTalk(); }
-    return;
-  }
-  clearTimeout(T.auto); T.state = 'think'; renderTalk();
+/* Слушаем ответ. В режиме звонка отправляем сами, когда человек замолчал на 1.6 с. */
+function talkListen() {
+  if (!T || T.state === 'think' || T.state === 'done' || T.state === 'rec') return;
+  if (talkLeft() <= 0) { talkFinish(true); return; }
+  if (!SRClass) { T.err = 'В этом браузере нет распознавания речи. Открой страницу в Google Chrome или Safari.'; T.hands = false; renderTalk(); return; }
+  stopSay(); T.err = ''; T.srFix = false;
+  try { T.sr = srStart(); } catch (e) { T.err = errText(e); T.srFix = IOS; T.hands = false; renderTalk(); return; }
+  T.state = 'rec'; renderTalk();
+  const sr = T.sr, id = T.id, t0 = Date.now(); let last = '', since = Date.now();
+  clearInterval(T.poll);
+  T.poll = setInterval(() => {
+    if (!T || T.id !== id || T.sr !== sr || T.state !== 'rec') { clearInterval(T && T.poll); return; }
+    const now = sr.peek(); if (now !== last) { last = now; since = Date.now(); }
+    const el = document.getElementById('talk-live'); if (el) el.textContent = now;
+    if (T.hands && now && Date.now() - since > 1600) talkSend();
+    else if (Date.now() - t0 > 90000) talkSend();
+  }, 200);
+  sr.ended.then(r => { if (T && T.sr === sr && T.state === 'rec' && !(r.finals || []).length && r.err && r.err !== 'no-speech' && r.err !== 'aborted') { clearInterval(T.poll); T.sr = null; T.state = 'idle'; T.hands = false; T.err = errText({ code:'sr-' + r.err }); T.srFix = IOS; renderTalk(); } });
+}
+async function talkSend() {
+  if (!T || T.state !== 'rec') return;
+  clearInterval(T.poll); T.state = 'think'; renderTalk();
   let res; try { res = await T.sr.stop(); } catch (e) { res = { finals:[], err:'aborted' }; } T.sr = null;
   const said = (res.finals || []).map(a => a[0]).join(' ').replace(/\s+/g, ' ').trim();
-  if (!said) { T.state = 'idle'; T.err = res.err ? errText({ code:'sr-' + res.err }) : 'Не расслышал. Нажми микрофон и скажи ещё раз.'; T.srFix = IOS && /aborted/.test(String(res.err)); renderTalk(); return; }
+  if (!said) { T.state = 'idle'; T.err = res.err && res.err !== 'no-speech' ? errText({ code:'sr-' + res.err }) : 'Не расслышал. Скажи ещё раз.'; T.srFix = IOS && /aborted/.test(String(res.err)); renderTalk(); if (T.hands && !res.err) talkListen(); return; }
   T.msgs.push({ who:'me', text:said }); talkSave();
   talkReply();
+}
+/* Кнопка: пока говорит репетитор — перебить и отвечать; пока слушаем — отправить сразу; в паузе — начать говорить */
+function talkMic() {
+  if (!T || T.state === 'think' || T.state === 'done') return;
+  if (T.state === 'rec') { talkSend(); return; }
+  if (T.state === 'speak') { stopSay(); T.state = 'idle'; }
+  talkListen();
 }
 async function talkFinish(byLimit) {
   if (!T) return;
   if (T.sr) { try { T.sr.abort(); } catch (e) {} T.sr = null; }
-  clearTimeout(T.auto); stopSay();
+  clearInterval(T.poll); stopSay();
   T.state = 'done'; T.byLimit = !!byLimit; clearInterval(talkTick);
   const mine = T.msgs.filter(x => x.who === 'me').length;
   if (mine < 2) { T.report = ''; talkSave(); renderTalk(); return; }
@@ -1794,11 +1836,12 @@ function viewTalk() {
     + '<div class="note warn"><b>Нужен ключ Anthropic.</b> Вставь его в настройках, в разделе «Разговор с репетитором».</div><a class="btn primary wide" href="#settings" style="margin-top:12px;text-decoration:none">Открыть настройки</a>';
   if (!T) {
     const left = talkLeft();
-    return '<h1>Разговор с репетитором</h1><p class="muted">Говоришь только по-английски, репетитор отвечает голосом. Ошибки он поправит коротко по ходу, полный разбор будет в конце.</p>'
+    return '<h1>Разговор с репетитором</h1><p class="muted">Как звонок другу: репетитор сразу о чём-нибудь спросит, ты отвечаешь, он слушает и отвечает сам, кнопки жать не надо. Ошибки поправит коротко по ходу, полный разбор в конце.</p>'
       + '<div class="stats"><div class="stat"><b>' + mmss(left) + '</b><span>осталось сегодня</span></div><div class="stat"><b>30:00</b><span>в день, сброс в полночь</span></div></div>'
       + '<label class="f" for="talk-topic">Тема</label><select class="in" id="talk-topic">' + TALK_TOPICS.map(t => '<option value="' + t[0] + '"' + (t[0] === (S.tt || 'free') ? ' selected' : '') + '>' + esc(t[1]) + '</option>').join('') + '</select>'
-      + (!S.nv ? '<p class="hint">Голос репетитора: ' + (Voice.supported ? 'сейчас читает голос устройства. Нейроголос (92 МБ, настройки) звучит естественнее.' : 'голос устройства.') + '</p>' : '')
-      + '<button class="btn primary wide" data-act="talk-start" style="margin-top:14px"' + (left <= 0 ? ' disabled' : '') + '>' + (left <= 0 ? 'Лимит на сегодня закончился' : 'Начать разговор') + '</button>';
+      + (Voice.supported ? '<label class="f" for="talk-voice">Голос репетитора</label><div class="row" style="gap:8px;flex-wrap:nowrap"><select class="in" id="talk-voice" style="flex:1">' + TALK_VOICES.map(v => '<option value="' + v[0] + '"' + (v[0] === talkVoice() ? ' selected' : '') + '>' + esc(v[1]) + '</option>').join('') + '</select><button class="btn" data-act="talk-hear">Послушать</button></div>'
+        + (Voice.state !== 'ready' ? '<p class="hint">Перед первым звонком один раз скачается голос, 92 МБ.</p>' : '') : '<p class="hint">Голос репетитора: голос устройства.</p>')
+      + '<button class="btn primary wide" data-act="talk-start" style="margin-top:14px"' + (left <= 0 ? ' disabled' : '') + '>' + (left <= 0 ? 'Лимит на сегодня закончился' : 'Позвонить') + '</button>';
   }
   let h = '<div class="ptop"><button class="x" data-act="talk-close" aria-label="Выйти из разговора">×</button><div class="bar"><i style="width:' + Math.round(100 * talkUsed() / TALK_LIMIT_MS) + '%"></i></div><div class="count" id="talk-left">' + mmss(talkLeft()) + '</div></div>';
   h += '<div class="chat">' + T.msgs.map(x => '<div class="bub ' + x.who + '"' + (x.who === 'ai' ? ' lang="en"' : ' lang="en"') + '>' + esc(x.text)
@@ -1814,26 +1857,34 @@ function viewTalk() {
     h += '<div class="row" style="margin-top:12px"><button class="btn primary" data-act="talk-new">Новый разговор</button></div></div>';
     return h;
   }
-  const rec = T.state === 'rec', busy = T.state === 'think';
-  h += '<div class="micwrap"><button class="mic' + (rec ? ' rec' : busy ? ' busy' : '') + '" data-act="talk-mic" aria-label="' + (rec ? 'Остановить и отправить' : 'Говорить') + '"' + (busy ? ' disabled' : '') + '>' + (rec ? STOP_SVG : MIC_SVG) + '</button>'
-    + '<div class="status" role="status"' + (T.err ? ' style="color:var(--bad)"' : '') + '>' + esc(T.err || (rec ? 'Говори. Нажми ещё раз, чтобы отправить' : busy ? 'Репетитор думает' : 'Нажми и отвечай')) + '</div>'
+  const rec = T.state === 'rec', busy = T.state === 'think', spk = T.state === 'speak';
+  const vs = Voice.state === 'downloading' ? 'Загружаю голос: ' + Voice.pct + '%' : Voice.state === 'loading' ? 'Включаю голос' : '';
+  const st = T.err || (busy ? (T.msgs.length ? 'Сэм думает' : (vs || 'Соединяю')) : spk ? 'Сэм говорит. Нажми, чтобы перебить' : rec ? (T.hands ? 'Слушаю. Замолчишь — отправлю сам' : 'Говори. Нажми, чтобы отправить') : 'Нажми и отвечай');
+  h += '<div class="micwrap"><button class="mic' + (rec ? ' rec' : busy ? ' busy' : '') + '" data-act="talk-mic" aria-label="' + (rec ? 'Отправить сейчас' : spk ? 'Перебить' : 'Говорить') + '"' + (busy ? ' disabled' : '') + '>' + (rec ? STOP_SVG : MIC_SVG) + '</button>'
+    + '<div class="status" role="status"' + (T.err ? ' style="color:var(--bad)"' : '') + '>' + esc(st) + '</div>'
+    + (rec ? '<div class="hint" id="talk-live" lang="en" style="min-height:1.4em;text-align:center"></div>' : '')
+    + '<label class="small" style="display:flex;gap:6px;align-items:center;margin-top:6px"><input type="checkbox" id="talk-hands"' + (T.hands ? ' checked' : '') + '> Как звонок: отвечать без кнопок</label>'
     + (T.srFix ? '<button class="btn small" data-act="talk-reload" style="margin-top:10px">Перезапустить распознавание</button>' : '') + '</div>';
-  h += '<div class="pfoot"><button class="btn" data-act="talk-end">Закончить и разобрать</button></div>';
+  h += '<div class="pfoot"><button class="btn" data-act="talk-end">Положить трубку и разобрать</button></div>';
   return h;
 }
 
 const TALK_ACT = {
   'talk-start'() {
     if (talkLeft() <= 0) return;
-    const sel = $('#talk-topic'); S.tt = sel ? sel.value : 'free'; save();
-    T = { topic:S.tt, msgs:[], state:'idle', err:'' }; talkStartTick(); talkSave(); talkReply();
+    Out.wake();                    // звук разблокирован этим нажатием: дальше реплики играют сами
+    const sel = $('#talk-topic'); S.tt = sel ? sel.value : 'free'; const vs = $('#talk-voice'); if (vs) S.tv = vs.value; save();
+    T = { id:Date.now(), topic:S.tt, msgs:[], state:'idle', err:'', hands:true, opener:TALK_OPENERS[Math.floor(Math.random() * TALK_OPENERS.length)] };
+    if (Voice.supported) { Voice.ensure(renderTalk).then(() => Voice.useVoice(talkVoice())).catch(() => {}); }
+    talkStartTick(); talkSave(); talkReply();
   },
+  'talk-hear'() { const v = ($('#talk-voice') || {}).value || talkVoice(); S.tv = v; save(); Out.wake(); stopSay(); Out.playWait('voices/' + v + '.mp3').catch(() => {}); },
   'talk-mic'() { talkMic(); },
-  'talk-say'(d) { const x = T && T.msgs[+d.i]; if (x) talkSpeak(x.text); },
+  'talk-say'(d) { const x = T && T.msgs[+d.i]; if (!x) return; if (T.state === 'rec') { try { T.sr.abort(); } catch (e) {} T.sr = null; clearInterval(T.poll); T.state = 'idle'; renderTalk(); } Out.wake(); talkSpeak(x.text); },
   'talk-end'() { talkFinish(false); },
   'talk-report'() { if (T) { T.reportErr = ''; T.state = 'idle'; talkFinish(false); } },
   'talk-new'() { T = null; talkSave(); render(); },
-  'talk-close'() { ask('Выйти из разговора? Разбор не будет готов.', 'Выйти', () => { if (T && T.sr) { try { T.sr.abort(); } catch (e) {} } stopSay(); clearInterval(talkTick); T = null; talkSave(); render(); }); },
+  'talk-close'() { ask('Выйти из разговора? Разбор не будет готов.', 'Выйти', () => { if (T && T.sr) { try { T.sr.abort(); } catch (e) {} } if (T) clearInterval(T.poll); stopSay(); clearInterval(talkTick); T = null; talkSave(); render(); }); },
   'talk-reload'() { talkSave(); location.reload(); },
   async 'ak-save'() {
     const v = ($('#ak') || {}).value; S.ak = String(v || '').trim(); S.am = ($('#am') || {}).value || TALK_MODELS[0][0]; save();
@@ -2092,7 +2143,20 @@ const Out = {
     s.onended = () => { if (this.src === s) { this.src = null; this.playing = false; } };
     s.start(); this.src = s; this.playing = true; this.url = url; this.t0 = this.ctx.currentTime;
   },
-  stop() { if (this.src) { try { this.src.stop(); } catch (e) {} this.src = null; } this.playing = false; try { out.pause(); } catch (e) {} },
+  /* Для звонка: всегда через Web Audio (разблокируется нажатием «Позвонить»), ждём конца фразы */
+  async playWait(url) {
+    const c = this.ac(); if (!c) { out.src = url; await out.play(); return new Promise(res => { out.onended = res; }); }
+    if (c.state !== 'running') { try { await c.resume(); } catch (e) {} }
+    let b = this.bufs.get(url);
+    if (!b) { const ab = await (await fetch(url)).arrayBuffer(); b = await new Promise((res, rej) => { const p = c.decodeAudioData(ab, res, rej); if (p && p.then) p.then(res, rej); }); this.bufs.set(url, b); if (this.bufs.size > 40) this.bufs.delete(this.bufs.keys().next().value); }
+    this.stop();
+    const sn = c.createBufferSource(); sn.buffer = b; sn.connect(c.destination);
+    const fin = new Promise(res => { sn.onended = () => { if (this.src === sn) { this.src = null; this.playing = false; } res(); }; });
+    sn.start(); this.src = sn; this.playing = true; this.url = url; this.t0 = c.currentTime;
+    return fin;
+  },
+  wake() { const c = this.ac(); if (c && c.state !== 'running') c.resume().catch(() => {}); if (c) { try { const b = c.createBuffer(1, 1, 22050), sn = c.createBufferSource(); sn.buffer = b; sn.connect(c.destination); sn.start(); } catch (e) {} } },
+  stop() { if (this.src) { const sn = this.src; this.src = null; try { sn.stop(); } catch (e) {} } this.playing = false; try { out.pause(); } catch (e) {} },
   quiet() { this.stop(); if (this.ctx && this.ctx.state === 'running') this.ctx.suspend().catch(() => {}); },
   state() { return IOS && this.ctx ? { paused:!this.playing, t:this.playing ? Math.round((this.ctx.currentTime - this.t0) * 100) / 100 : 0, blob:/^blob:/.test(this.url) } : { paused:out.paused, t:Math.round(out.currentTime * 100) / 100, blob:/^blob:/.test(out.src) }; }
 };
@@ -2233,7 +2297,10 @@ function srStart() {
       if (!r) done({ finals:all, err }); else { try { r.stop(); } catch (e) {} }
       return Promise.race([ended, new Promise(res => setTimeout(() => { try { r && r.abort(); } catch (e) {} if (srLive === r) srLive = null; res({ finals:all.concat(snap), err }); }, 4000))]);
     },
-    abort() { stopping = true; try { srLive && srLive.abort(); } catch (e) {} srLive = null; done({ finals:all, err }); }
+    abort() { stopping = true; try { srLive && srLive.abort(); } catch (e) {} srLive = null; done({ finals:all, err }); },
+    peek() { return all.concat(snap).map(a => a[0]).join(' ').replace(/\s+/g, ' ').trim(); },
+    error() { return err; },
+    ended
   };
 }
 function browserAssess(item, sr) {
@@ -2356,7 +2423,7 @@ function errText(e) {
     return 'Azure вернул ошибку: ' + d.slice(0, 140);
   }
   if (c === 'sr-not-allowed' || c === 'sr-service-not-allowed') return 'Браузер не дал доступ к распознаванию речи. Разреши микрофон для этой страницы.';
-  if (c === 'sr-network') return 'Распознавание браузера не дозвонилось до сервера. Проверь интернет.';
+  if (c === 'sr-network') return 'Распознавание браузера не дозвонилось до сервера. Если интернет есть, дело в браузере: в Яндекс Браузере и других сборках на Chromium распознавание речи обычно не работает. Открой сайт в Google Chrome или Safari.';
   if (c === 'sr-no-speech') return 'Тебя не слышно. Говори сразу после нажатия.';
   if (c === 'sr-audio-capture') return 'Браузер не смог открыть микрофон. Закрой другие приложения с микрофоном и повтори.';
   if (c === 'sr-aborted' || c === 'sr-start') return IOS ? 'Айфон оборвал распознавание (' + c.replace('sr-', '') + (d ? ', ' + d : '') + '). В свежих iOS так бывает после звука на странице. Нажми «Перезапустить распознавание»: страница перезагрузится и вернётся к этой фразе.' : 'Распознавание оборвалось, ничего не успело услышать (' + c.replace('sr-', '') + (d ? ', ' + d : '') + '). Нажми микрофон ещё раз.';
@@ -2890,6 +2957,8 @@ document.addEventListener('change', e => {
   if (e.target.id === 'dvoice') { S.dv = e.target.value; save(); }
   if (e.target.id === 'cvoice') { S.cv = e.target.value; save(); }
   if (e.target.id === 'custom') { S.custom = e.target.value; save(); }
+  if (e.target.id === 'talk-voice') { S.tv = e.target.value; save(); }
+  if (e.target.id === 'talk-hands' && T) { T.hands = e.target.checked; if (T.hands && T.state === 'idle') talkListen(); }
 });
 document.addEventListener('keydown', e => {
   if (!$('#modal').hidden) { if (e.key === 'Escape') ACT['modal-no'](); return; }
