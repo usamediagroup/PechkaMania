@@ -1717,8 +1717,8 @@ function talkRestore() { try { const t = JSON.parse(sessionStorage.getItem('ag.t
 
 /* ---------- Мозги: запрос к Claude прямо из браузера, ответ потоком ----------
    Размышления модели выключаем: в разговоре они дают только задержку и съедают лимит ответа. */
-async function claude(system, messages, maxTokens, onText, signal) {
-  const base = { model:S.am || TALK_MODELS[0][0], max_tokens:maxTokens, stream:true, system:[{ type:'text', text:system, cache_control:{ type:'ephemeral' } }], messages };
+async function claude(system, messages, maxTokens, onText, signal, model) {
+  const base = { model:model || S.am || TALK_MODELS[0][0], max_tokens:maxTokens, stream:true, system:[{ type:'text', text:system, cache_control:{ type:'ephemeral' } }], messages };
   const send = async extra => {
     let r;
     try { r = await fetch('https://api.anthropic.com/v1/messages', { method:'POST', signal, headers:{ 'content-type':'application/json', 'x-api-key':S.ak, 'anthropic-version':'2023-06-01', 'anthropic-dangerous-direct-browser-access':'true' }, body:JSON.stringify(Object.assign({}, base, extra)) }); }
@@ -1761,28 +1761,42 @@ function apiErrText(e) {
 }
 function talkSystem(topic) {
   const t = TALK_TOPICS.find(x => x[0] === topic) || TALK_TOPICS[0];
-  return 'You are ' + talkName() + ', an easygoing American in your late twenties on a voice call with a Russian-speaking friend who wants to practice spoken English. '
-    + 'It should feel like chatting with a friend on the phone, not like a lesson: be curious, react to what they say, share a quick bit about your own day or opinion sometimes, joke a little. '
-    + 'Never act like an assistant or teacher: no "How can I help", no "Great job", no explanations unless they ask. '
-    + 'Speak only English. Keep every reply short: 1 to 2 sentences of casual spoken American English with contractions, in a single paragraph. '
-    + 'Usually end with one question that keeps them talking, but vary it, and follow up on details they mention. Ask one thing at a time. If they struggle, simplify. '
-    + 'Topic if the chat needs one: ' + t[2] + '. '
-    + 'Their words come from automatic speech recognition. When a word looks wrong but the meaning is obvious from context, just go with the meaning. When you are not sure what they meant, do not invent a story: ask a quick casual question like "wait, you grabbed what?" '
-    + 'If a reply of yours is marked as cut off, they interrupted you: do not repeat it, just respond to what they said. '
+  return 'You are ' + talkName() + ', an easygoing American in your late twenties, on a voice call with a Russian-speaking friend. You are also their English speaking coach: they call you to practice spoken American English and to get better at it. '
+    + 'Default mode is a relaxed chat between friends: be curious, react to what they say, share a quick bit about your own day or opinion sometimes, joke a little. In this mode keep every reply to 1 or 2 short sentences and usually end with one question that keeps them talking. '
+    + 'Coach mode: whenever they ask for help with their English, do it gladly and right away. That includes pointing out or analyzing their mistakes, explaining a word or a grammar point, telling them how to say something, practicing a situation such as a client call, an interview or ordering food, speaking slower or simpler, or giving them an exercise. Never say that you are not a tutor or that you cannot teach. '
+    + 'How to coach by voice: when they ask about their mistakes, pick the two or three most important ones from this call (grammar or word choice, never hesitations, repeats or filler words). For each, say briefly what they said and the natural way to say it. Then ask them to repeat one corrected sentence, and when they do, tell them honestly whether the words came out right. For a role-play, set the scene in one sentence and play your part. In coach mode a reply can be up to four short sentences. After some coaching, slide back into normal chat unless they want more. '
+    + 'You only receive the text of their speech from speech recognition, not the sound. You can judge words and grammar, but not the accent itself. If they ask about their accent or a specific sound, say so honestly in one sentence and point out words that came through wrong in recognition, since that usually means the pronunciation slipped; add that the sound trainer in the app scores each sound. '
+    + 'Speak only English, simple enough for their level, in a single paragraph. Topic if the chat needs one: ' + t[2] + '. '
+    + 'When a recognized word looks wrong but the meaning is obvious from context, just go with the meaning. When you are not sure what they meant, do not invent a story: ask a quick casual question like "wait, you grabbed what?" '
+    + 'If a reply of yours is marked as cut off, they interrupted you: do not repeat it, just respond to what they said. When they say goodbye, say a short goodbye and nothing else. '
     + 'Write for the ear: plain sentences, at most one interjection at the start, never cut a word off. No emojis, no lists, no stage directions, no asterisks. '
-    + 'After your spoken reply, only if their last message had a clear grammar or word-choice mistake, or a word that looks like a pronunciation slip, add one new line starting with "FIX:" and a very short note in Russian: what they said and how to say it better. No FIX line when their sentence was fine or the difference is only style. '
+    + 'After your spoken reply, add one new line starting with "FIX:" only if their LAST message had a clear grammar or word-choice mistake. The note is in Russian and very short: quote the wrong part exactly as they said it and give the correct version. Only about the last message, never about earlier ones. Do not guess what they meant: if a phrase is unclear or may be a recognition error, write no FIX line. No FIX for hesitations, repeated words, filler words, slang or style, and none if you already corrected them out loud in this reply. '
     + 'Never write Russian outside the FIX line. The spoken reply always comes first.';
 }
 function talkReportPrompt() {
   return 'Ниже расшифровка устного разговора ученика с репетитором английского. Реплики ученика получены распознаванием речи, оно иногда ошибается на акценте. '
     + 'Напиши короткий разбор для ученика по-русски, по-дружески, без нравоучений. Только обычный текст без markdown, без звёздочек и решёток. '
-    + 'Правила: запинки, повторы слов, «hmm», «you know», «man» и сленг — это нормальная живая речь, не ошибки, не упоминай их. Грубые слова не осуждай. '
-    + 'Если слово явно искажено распознаванием, это не ошибка грамматики: либо пропусти, либо отнеси в «Произношение», если похоже, что виной произношение. Не выдумывай, что ученик имел в виду, когда это неясно. '
+    + 'Правила: запинки, повторы слов («I I», «you you»), «uh», «um», «you know», «like», «man» и сленг — это нормальная живая речь, не ошибки: пунктов про них быть не должно. Грубые слова не осуждай. '
+    + 'Цитируй ученика точно и коротко, только кусок с ошибкой, без запинок. Не выдумывай, что ученик имел в виду: если фраза непонятна или похожа на сбой распознавания, в «Ошибки» её не бери. '
     + 'Разделы, каждый начинается со строки с двоеточием на конце:\n'
     + 'Ошибки:\n- сказал: ... → лучше: ... (очень коротко почему). Только настоящие ошибки грамматики и выбора слов, до 6 пунктов, самые важные. Правильные фразы сюда не включай и не оценивай, насколько ответ подошёл к вопросу. Если ошибок нет, напиши одну строку «серьёзных ошибок нет».\n'
-    + 'Произношение:\n- слово, которое распознавание, похоже, услышало неверно, во что превратилось и какой звук проверить. До 4 пунктов или «замечаний нет».\n'
+    + 'Произношение:\n- только слова, вместо которых в расшифровке явно стоит другое слово (по смыслу понятно, какое было задумано): что задумано, во что превратилось, какой звук проверить. Слова, которые распознались правильно, не упоминай. До 4 пунктов или одна строка «замечаний нет».\n'
     + 'Полезные фразы:\n- 3–4 естественные фразы по теме разговора с коротким переводом.\n'
+    + 'Потренировать:\n- 3–6 исправленных английских предложений из раздела «Ошибки», целиком, как их стоило сказать. Только английский текст, по одному предложению в строке, без перевода и пояснений. Если ошибок не было, возьми фразы из «Полезных фраз».\n'
     + 'Итог:\n2 коротких предложения: что получается хорошо и над чем работать.';
+}
+/* фразы из разбора, которые можно проговорить в тренажёре с оценкой по звукам */
+function talkDrills() {
+  const out = []; let on = false;
+  String((T && T.report) || '').split('\n').forEach(l => {
+    l = l.replace(/[*#]/g, '').trim(); if (!l) return;
+    if (/^Потренировать:?$/i.test(l)) { on = true; return; }
+    if (/:$/.test(l) && l.length < 40) { on = false; return; }
+    if (!on) return;
+    const x = l.replace(/^[-•\d.)\s]+/, '').replace(/^["«“]|["»”]$/g, '').trim();
+    if (/[a-z]/i.test(x) && !/[а-яё]/i.test(x) && x.split(' ').length >= 2) out.push(x);
+  });
+  return out.slice(0, 8);
 }
 const talkClean = t => String(t || '').replace(/[*_#`~]+/g, '').replace(/\s+/g, ' ').trim();
 function talkSplit(txt) {
@@ -2032,6 +2046,7 @@ function talkReplyStart(user, draft) {
       R.show();
       R.dead = true; if (T.reply === R) T.reply = null; T.spokeAt = Date.now(); T.lastSaid = R.ai ? R.ai.text : '';
       talkSave(); T.state = 'listen'; T.hearing = false; T.live = ''; renderTalk();
+      if (T.bye) talkFinish(false);
     } catch (e) { if (e && e.code === 'abort') return; R.fail(e || { code:'api-net' }); }
   })();
   return R;
@@ -2041,6 +2056,7 @@ function talkCommit(user) {
   if (!T || T.state === 'done') return;
   Mouth.duck(false); T.err = ''; T.live = ''; T.hearing = false;
   T.msgs.push({ who:'me', text:user }); talkSave();
+  { const tk = talkToks(user); T.bye = tk.length <= 7 && /\b(bye|goodbye|see you|see ya|talk (to you )?(later|soon)|gotta go|got to go|have to go)\b/i.test(user); }
   let R = T.draft; T.draft = null;
   if (R && !R.dead && R.user === user) { T.reply = R; T.state = 'think'; renderTalk(); R.commit(); }
   else { if (R) R.cancel(); T.state = 'think'; renderTalk(); T.reply = talkReplyStart(null, false); }
@@ -2121,8 +2137,12 @@ async function talkReport() {
   if (!T) return;
   T.reporting = true; T.reportErr = ''; renderTalk();
   const script = T.msgs.map(x => (x.who === 'me' ? 'Ученик: ' : 'Репетитор: ') + x.text).join('\n');
-  try { T.report = await claude(talkReportPrompt(), [{ role:'user', content:script }], 2500); if (!T.report) T.reportErr = 'Разбор пришёл пустым. Попробуй ещё раз.'; }
-  catch (e) { T.reportErr = apiErrText(e); }
+  // разбор пишет модель поумнее: это один запрос за звонок, а ошибок в нём заметно меньше
+  try {
+    try { T.report = await claude(talkReportPrompt(), [{ role:'user', content:script }], 2500, null, null, 'claude-sonnet-5-5'); }
+    catch (e) { if (e && e.code === 'api' && (e.status === 404 || e.status === 400 || e.status === 403)) T.report = await claude(talkReportPrompt(), [{ role:'user', content:script }], 2500); else throw e; }
+    if (!T.report) T.reportErr = 'Разбор пришёл пустым. Попробуй ещё раз.';
+  } catch (e) { T.reportErr = apiErrText(e); }
   T.reporting = false; talkSave(); renderTalk();
 }
 function reportHtml(txt) {
@@ -2158,7 +2178,7 @@ function viewTalk() {
   if (T.state === 'done') {
     h += '<div class="card" style="margin-top:14px"><b>' + (T.byLimit ? 'Лимит на сегодня закончился.' : T.cut ? 'Звонок прервался.' : 'Звонок закончен.') + '</b>';
     if (T.reporting) h += '<p class="muted" style="margin-top:8px">Готовлю разбор…</p>';
-    else if (T.report) h += reportHtml(T.report);
+    else if (T.report) h += reportHtml(T.report) + (talkDrills().length ? '<button class="btn primary wide" data-act="talk-drill" style="margin-top:16px">Проговорить эти фразы в тренажёре</button><p class="hint" style="text-align:center">Тренажёр оценит каждый звук.</p>' : '');
     else if (T.reportErr) h += '<p class="err" style="margin-top:8px">' + esc(T.reportErr) + '</p><button class="btn small" data-act="talk-report">Попробовать ещё раз</button>';
     else if (T.msgs.filter(x => x.who === 'me').length >= 2) h += '<p class="muted" style="margin-top:8px">Разбора пока нет.</p><button class="btn small" data-act="talk-report">Сделать разбор</button>';
     else h += '<p class="muted" style="margin-top:8px">Слишком короткий разговор для разбора.</p>';
@@ -2178,6 +2198,7 @@ const TALK_ACT = {
   'talk-end'() { talkFinish(false); },
   'talk-report'() { talkReport(); },
   'talk-new'() { T = null; talkSave(); render(); },
+  'talk-drill'() { const q = talkDrills().map(x => ({ kind:'custom', text:x })); if (q.length) startPlayer('Из разговора', q); },
   'talk-close'() { ask('Выйти из звонка? Разбор не будет готов.', 'Выйти', () => { if (T) { if (T.reply) T.reply.cancel(); if (T.draft) T.draft.cancel(); } Ears.stop(); Mouth.stop(); clearInterval(talkTick); T = null; talkSave(); location.hash = '#today'; render(); }); },
   async 'talk-hear'() {
     const v = ($('#talk-voice') || {}).value || talkVoice(); S.dvv = v; save(); Out.wake();
