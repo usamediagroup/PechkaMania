@@ -224,6 +224,16 @@ body.playing nav.tabs{display:none}
 /* диалог подтверждения */
 .modal{position:fixed;inset:0;z-index:20;background:rgba(8,14,26,.55);display:grid;place-items:center;padding:20px}
 .modal .card{max-width:420px;width:100%}
+/* разговор: реплики репетитора слева на бумаге, свои справа кобальтом */
+.chat{display:flex;flex-direction:column;gap:10px;margin:14px 0 8px}
+.bub{max-width:86%;padding:12px 14px;border-radius:16px;font-size:17px;line-height:1.45}
+.bub.ai{align-self:flex-start;background:var(--card);border:1px solid var(--line);border-bottom-left-radius:4px}
+.bub.me{align-self:flex-end;background:var(--accent);color:var(--accent-ink);border-bottom-right-radius:4px}
+.bub.think{color:var(--muted);letter-spacing:3px}
+.bub .rp{margin-left:6px;padding:2px 8px;min-height:0;font-size:14px;vertical-align:middle}
+.bub .fix{margin-top:8px;padding-top:8px;border-top:1px solid color-mix(in srgb,currentColor 30%,transparent);font-size:14px;line-height:1.4;opacity:.92}
+.card h3{font-size:15px;margin:16px 0 6px}
+ul.rep{margin:0;padding-left:20px;display:grid;gap:4px;font-size:15px}
 [hidden]{display:none!important}
 .hero h1{overflow-wrap:anywhere}
 @media (max-width:380px){.glyph{font-size:88px}.glyph.wide{font-size:48px}.target{font-size:28px}.subs{grid-template-columns:repeat(2,minmax(0,1fr))}.listen .btn{font-size:14px}}
@@ -252,9 +262,9 @@ const LESSONS = [
     pairs:[['[s]ink','[th]ink'],['[t]ree','[th]ree'],['mou[se]','mou[th]'],['pa[ss]','pa[th]'],['[f]ree','[th]ree']],
     phrases:['I [th]ink so.','[Th]anks for every[th]ing.','[Th]ree [th]ousand [th]ings.','Bo[th] of them [th]ink the same [th]ing.'],
     long:['I [th]ink we should [th]ank bo[th] of them for every[th]ing they did this mon[th].',
-      'My [th]irty-[th]ird bir[th]day is on [Th]ursday, the [th]irteen[th] of next mon[th].',
+      'I [th]ink my bir[th]day is on a [Th]ursday this year.',
       'No[th]ing is wor[th] more than your heal[th], and I [th]ink you know it.',
-      'We walked [th]rough the nor[th] pa[th] and saw [th]ree [th]ousand [th]ings wor[th] a photo.',
+      'We walked [th]rough the park and [th]ought about it.',
       '[Th]anks for [th]inking it [th]rough, I owe you some[th]ing for bo[th] ideas.'] },
 
   { id:'dh', ipa:'ð', ph:['ð'], name:'Звонкий TH', ex:'this',
@@ -265,8 +275,8 @@ const LESSONS = [
     phrases:['[Th]is is [th]e one.','My mo[th]er and fa[th]er are toge[th]er.','I would ra[th]er go [th]ere [th]an stay here.','Is [th]at [th]e o[th]er bro[th]er?'],
     long:['[Th]ey said [th]at [th]e wea[th]er over [th]ere is better [th]an [th]is, so let us go with [th]em.',
       'My bro[th]er would ra[th]er stay with our mo[th]er [th]an move to ano[th]er city.',
-      '[Th]ose are [th]e clo[th]es [th]at [th]ey bought [th]e o[th]er day, al[th]ough [th]ey never wore [th]em.',
-      'Nei[th]er [th]is one nor [th]at one works, so give me [th]e o[th]er one ra[th]er [th]an [th]ese.',
+      '[Th]ey bought [th]ese clo[th]es [th]e o[th]er day.',
+      'I would ra[th]er wait for [th]e o[th]er one.',
       '[Th]ere is nothing fur[th]er to add, [th]ough [th]e o[th]ers may disagree wi[th] [th]at.'] },
 
   { id:'w', ipa:'w', ph:['w','v'], name:'W против V', ex:'west',
@@ -277,21 +287,21 @@ const LESSONS = [
     phrases:['[W]e [w]ant [wh]ite [w]ine.','[Wh]at a [v]ery [w]et [w]eek.','[Wh]y [w]ould [V]ictor [w]ait?','[W]elcome to the [w]orld[w]ide [w]eb.'],
     long:['[W]e [w]ere [w]ondering [wh]ether you [w]ould [w]ant to [w]ork [w]ith us next [w]eek.',
       '[V]ictor [w]as [v]ery [w]orried [wh]en the [w]eather [w]ent wrong on [W]ednesday.',
-      '[Wh]y [w]ould anyone [w]aste such a [w]onderful [v]iew on a [w]et [w]inter e[v]ening?',
+      '[Wh]y don\'t [w]e [w]atch a mo[v]ie this [w]eekend?',
       '[W]e [w]ill re[v]iew the [v]ideo t[w]ice and deal [w]ith [wh]ate[v]er q[u]estions you ha[v]e.',
-      '[W]omen and [w]orkers e[v]ery[wh]ere [w]anted [w]ages [w]orth [w]aiting for.'] },
+      '[W]e [w]ill [w]ait for you at the [w]est entrance.'] },
 
   { id:'r', ipa:'r', ph:['r','ɪr','ɛr','ʊr','ɔr','ɑr','aɪr','aʊr'], name:'Американская R', ex:'right',
     ru:'Русская «р» раскатистая, язык бьёт по нёбу. Американская R тянется, язык ничего не касается.',
     how:['Кончик языка подними и оттяни назад. Он висит в воздухе и ничего не трогает.','Губы слегка округли, как будто собираешься сказать «у».','Тяни звук: rrrr. Если язык задрожал — это русская «р», начни заново.','В конце слова R не пропадает: car, there, more.'],
     words:['[r]ed','[r]ight','[r]eally','a[r]ound','so[rr]y','ve[r]y','ca[r]','the[re]'],
     pairs:[['[l]ight','[r]ight'],['[l]ead','[r]ead'],['g[l]ass','g[r]ass'],['co[ll]ect','co[rr]ect'],['f[l]y','f[r]y']],
-    phrases:['A[re] you [r]eady?','The ca[r] is [r]ight he[re].','So[rr]y, I [r]eally fo[r]got.','[R]a[re]ly a[re] the[re] th[r]ee [r]ed ca[r]s.'],
+    phrases:['A[re] you [r]eady?','The ca[r] is [r]ight he[re].','So[rr]y, I [r]eally fo[r]got.','I [r]eally like you[r] ca[r].'],
     long:['I am [r]eally so[rr]y, but the [r]epo[r]t you[r] b[r]othe[r] [wr]ote is not [r]eady fo[r] [r]eview.',
       'The[re] a[re] th[r]ee [r]estau[r]ants [r]ight a[r]ound the co[r]ne[r] f[r]om ou[r] office.',
       '[R]emembe[r] to b[r]ing the [r]ed ca[r] ea[r]ly tomo[rr]ow mo[r]ning befo[re] the [r]ain sta[r]ts.',
       'He[r] pa[r]ents [r]a[re]ly t[r]avel fa[r] f[r]om thei[r] fa[r]m in the no[r]th.',
-      'The di[r]ecto[r] p[r]efe[rr]ed a sho[r]te[r] ve[r]sion with b[r]ighte[r] colo[r]s and a st[r]onge[r] sto[r]y.'] },
+      'The di[r]ecto[r] wants a sho[r]te[r] video.'] },
 
   { id:'er', ipa:'ɝ', ph:['ɝ','ɚ'], name:'Звук ER', ex:'work',
     ru:'Work звучит как «ворк», girl как «гёрл». На деле это один звук, гласный и R одновременно.',
@@ -302,8 +312,8 @@ const LESSONS = [
     long:['H[er] f[ir]st w[or]k trip was to G[er]many, and she l[ear]ned a few w[or]ds [ear]ly.',
       'The n[ur]se was c[er]tain the g[ir]l would ret[ur]n on Th[ur]sday or the th[ir]d.',
       'I pref[er] to l[ear]n the w[or]ds f[ir]st and w[orr]y about the s[er]vice lat[er].',
-      'Any p[er]son who w[or]ks in comm[er]ce l[ear]ns to s[er]ve the custom[er] f[ir]st.',
-      'They s[ear]ched the [ear]th for p[er]fect p[ear]ls and ret[ur]ned on the th[ir]ty-f[ir]st.'] },
+      'My b[ir]thday is on the th[ir]d.',
+      'I l[ear]ned a lot at my f[ir]st job.'] },
 
   { id:'ae', ipa:'æ', ph:['æ','ɛ'], name:'Широкий Æ', ex:'bad',
     ru:'Bad и bed у русских звучат одинаково, оба через «э».',
@@ -314,7 +324,7 @@ const LESSONS = [
     long:['My d[a]d h[a]d a pl[a]n to tr[a]vel b[a]ck to C[a]nada with the whole f[a]mily in J[a]nuary.',
       'The m[a]nager [a]sked [A]nna to h[a]ndle the b[a]nk tr[a]ns[a]ction th[a]t h[a]ppened l[a]st S[a]turday.',
       '[A]ctually, I c[a]n\'t st[a]nd tr[a]ffic j[a]ms, so I gr[a]b a c[a]b [a]fter cl[a]ss.',
-      'Th[a]t [a]pp tr[a]cks every s[a]ndwich, sn[a]ck, and s[a]lad th[a]t D[a]n h[a]s.',
+      'D[a]n has a sn[a]ck in his b[a]g.',
       'The bl[a]ck b[a]g in the b[a]ck of the v[a]n is p[a]cked with c[a]mera b[a]tteries.'] },
 
   { id:'ih', ipa:'ɪ', ph:['ɪ','i'], name:'Короткий I и долгий EE', ex:'ship',
@@ -337,9 +347,9 @@ const LESSONS = [
     phrases:['L[oo]k at this g[oo]d b[oo]k.','You sh[ou]ld p[u]t it there.','C[ou]ld you p[u]ll the door?','The c[oo]k t[oo]k the s[u]gar.'],
     long:['You sh[ou]ld l[oo]k at the b[oo]k I p[u]t on the w[oo]den shelf, it is really g[oo]d.',
       'The c[oo]k t[oo]k a g[oo]d l[oo]k at the f[oo]d and p[u]shed the s[u]gar away.',
-      'W[ou]ld you p[u]ll the bl[ue] s[ui]t out and p[u]t it in the r[oo]m by the p[oo]l?',
-      'A g[oo]d c[oo]kb[oo]k sh[ou]ld be f[u]ll of pictures, not f[u]ll of f[oo]lish r[u]les.',
-      'The w[o]man st[oo]d on one f[oo]t and sh[oo]k the w[oo]l c[u]shion.'] },
+      'C[ou]ld you p[u]t the b[oo]ks back?',
+      'This c[oo]kb[oo]k is really g[oo]d.',
+      'She st[oo]d by the door and l[oo]ked outside.'] },
 
   { id:'uh', ipa:'ʌ', ph:['ʌ','ɑ'], name:'Cup против cop', ex:'cup',
     ru:'Luck и lock, cup и cop у русских одинаковые.',
@@ -362,7 +372,7 @@ const LESSONS = [
     long:['I have been worki[ng] lo[ng] hours and thi[n]ki[ng] about taki[ng] a break this spri[ng].',
       'She kept talki[ng] and laughi[ng] duri[ng] the meeti[ng], which was surprisi[ng].',
       'Bri[ng] everythi[ng] you are planni[ng] to use for the traini[ng] on Monday morni[ng].',
-      'The you[ng] si[ng]er is goi[ng] to si[ng] a lo[ng] so[ng] this eveni[ng].',
+      'She is goi[ng] to si[ng] at the weddi[ng].',
       'Nothi[ng] is more annoyi[ng] than waiti[ng] for somethi[ng] that is not comi[ng].'] },
 
   { id:'h', ipa:'h', ph:['h'], name:'Мягкий H', ex:'home',
@@ -373,9 +383,9 @@ const LESSONS = [
     phrases:['[H]e [h]as a [h]uge [h]ouse.','[H]ello, [h]ow are you?','[H]elp [h]er [h]old it.','[Wh]o is be[h]ind [h]im?'],
     long:['[H]e [h]oped [h]is [h]usband would [h]elp [h]er carry the [h]eavy boxes [h]ome.',
       '[H]ow [h]ard is it to [h]ear a [h]uman voice in a [h]uge [h]all?',
-      '[H]arry [h]ad a [h]eadache and [h]id be[h]ind the [h]otel until [h]alf past eight.',
+      '[H]arry [h]ad a [h]eadache, so [h]e went [h]ome.',
       '[Wh]o [h]as the [h]ammer that was [h]anging [h]ere in the [h]allway?',
-      'Per[h]aps [h]er [h]obby is [h]orses, but [h]is [h]eart is in [h]ockey.'] },
+      '[H]is [h]obby is playing [h]ockey.'] },
 
   { id:'fin', ipa:'d', ph:['b','d','g','z','v','ʒ','dʒ'], name:'Звонкий конец слова', ex:'bad',
     ru:'Русский язык оглушает конец слова: «сад» звучит как «сат». В английском это меняет слово: bad становится bat.',
@@ -435,7 +445,7 @@ const LESSONS = [
       'N[o]b[o]dy t[o]ld me the ph[o]ne was br[o]ken, s[o] I wr[o]te a n[o]te.',
       'We dr[o]ve sl[ow]ly al[o]ng the c[oa]st r[oa]d with the wind[ow]s [o]pen.',
       'M[o]st h[o]tels by the [o]cean cl[o]se in Oct[o]ber, I supp[o]se.',
-      "H[o]ld the r[o]pe, g[o] sl[ow], and d[o]n't let g[o] until I say s[o]."] },
+      'G[o] sl[ow] on this r[oa]d, it is very narr[ow].'] },
 
   { id:'schwa', ipa:'ə', ph:['ə'], name:'Шва и ударение в слове', ex:'about',
     ru:'Русские проговаривают каждую гласную полностью: «ба-на-на», «ком-пью-тер». В английском безударные гласные сжимаются.',
@@ -444,7 +454,7 @@ const LESSONS = [
     words:['[a]bout','t[o]day','b[a]nan[a]','c[o]mput[er]','probl[e]m','[A]meric[a]n','phot[o]graph','ph[o]togr[a]phy'],
     pairs:[],
     phrases:['[A] cup [o]f coffee f[o]r you.','I c[a]n do it t[o]day.','What [a]re you going t[o] do [a]bout it?','Th[e] ph[o]togr[a]ph[er] took [a] phot[o]graph.'],
-    long:['Th[e] pr[o]fess[io]n[a]l ph[o]togr[a]ph[er] c[o]llected sever[a]l fam[ou]s phot[o]graphs [o]f [A]meric[a].',
+    long:['Th[e] p[o]lice c[a]me t[o] th[e] hotel [a]t seven.',
       'T[o]morrow we c[a]n talk [a]bout th[e] probl[e]m with th[e] c[o]mput[er] syst[e]m.',
       '[A] b[a]nan[a] [a]nd [a] glass [o]f wat[er] [a]re [a]vail[a]ble [a]t th[e] hotel.',
       'Th[e] pres[i]d[e]nt [o]f th[e] comp[a]ny s[u]pports [a] diff[e]r[e]nt s[o]lution.',
@@ -528,17 +538,17 @@ const LESSONS = [
 const DEFAULT_ORDER = ['th','dh','w','r','stress','ae','ih','reduce','er','ng','inton','uh','h','fin','link','uu','ow','l','ptk','schwa','flap','shadow'];
 
 const SCAN = [
-  { t:'I think this weather is worth a thousand thanks.', focus:['th','dh','w'] },
+  { t:'I think the weather will be better this weekend.', focus:['th','dh','w'] },
   { t:'Victor went to work very early on Wednesday.', focus:['w','er'] },
-  { t:'The bad man sat on a red bed with a black hat.', focus:['ae','fin'] },
-  { t:'She will sit in this seat and eat a little bit of fish.', focus:['ih'] },
-  { t:'Look, you should put the good food in the blue pool room.', focus:['uu'] },
-  { t:'My brother loves hot coffee and a cup of honey.', focus:['uh','h'] },
-  { t:'Bring the long thing and keep singing the song.', focus:['ng'] },
-  { t:'The girl turned thirty and learned the first words of the world.', focus:['er','l'] },
-  { t:"Don't go home alone, I hope you know the road.", focus:['ow','h'] },
-  { t:'Please take ten cups of tea to the park by the big dog.', focus:['ptk','fin'] },
-  { t:'Rarely are there three red cars right around the corner.', focus:['r'] },
+  { t:'Can you pass me that bag on the bed?', focus:['ae','fin'] },
+  { t:'Please sit here and eat a little bit.', focus:['ih'] },
+  { t:'You should look at the new book I put on the table.', focus:['uu'] },
+  { t:'My brother wants a cup of hot coffee.', focus:['uh','h'] },
+  { t:'I am going to bring something to the meeting.', focus:['ng'] },
+  { t:'Her first job was at a small bakery in the city.', focus:['er','l'] },
+  { t:"I don't know if he is going home.", focus:['ow','h'] },
+  { t:'Please take the big bag to the car.', focus:['ptk','fin'] },
+  { t:'There is a really good restaurant around the corner.', focus:['r'] },
   { t:'What are you going to do about it today?', focus:['schwa','link'] }
 ];
 
@@ -584,6 +594,50 @@ const PH_TIP = {
   'n':'Кончик языка на бугорках, не на зубах.',
   'm':'Губы сомкнуты, воздух через нос.',
   'j':'Короткий «й» перед гласной.'
+};
+
+/* как звук говорят носители: что именно делать ртом */
+const NATIVE = {
+  'θ':'кончик языка чуть выглядывает между зубами, воздух тихо шипит в щель. Удара нет, звук мягкий.',
+  'ð':'язык так же между зубами, но с голосом, язык слегка вибрирует. В the и this кончик лишь касается зубов, но это не «д» и не «з».',
+  'w':'губы округляются, как для «у», и сразу раскрываются в гласную: «у-эст». Зубы губ не касаются.',
+  'v':'верхние зубы лежат на нижней губе, звук гудит с голосом.',
+  'r':'язык оттянут назад и приподнят, кончик ничего не касается, губы чуть округлены. Звук тянется и не дрожит.',
+  'ɝ':'вместо гласной одна долгая R: язык оттянут, «о» или «э» перед ней нет. bird звучит как «бррд».',
+  'ɚ':'в безударном слоге гласной почти нет, только короткая R: язык просто оттягивается назад. better звучит как «бэдр».',
+  'æ':'звук между «а» и «э»: челюсть опущена ниже, чем для «э», губы растянуты, звук тянется.',
+  'ɛ':'короткое «э», как в русском «это». Челюсть опущена совсем чуть-чуть, широко рот не открывают.',
+  'ɪ':'короткий расслабленный звук между «и» и «ы». Губы не растягивают, язык чуть ниже, чем для «и».',
+  'i':'долгое напряжённое «и»: губы растянуты в улыбку, звук тянется.',
+  'ʊ':'короткий расслабленный звук между «у» и «ы». Губы чуть округлены и не вытянуты.',
+  'u':'долгое «у»: губы округлены и вытянуты, звук тянется.',
+  'ʌ':'короткое расслабленное «а», как безударное «а» в «молоко». Челюсть почти не опускается.',
+  'ɑ':'широкое долгое «а», рот открыт, как у врача. Губы не округляются, никакого «о».',
+  'ɔ':'в американском это почти всегда широкое «а»: рот открыт, губы не округляются.',
+  'ŋ':'задняя часть языка прижата к нёбу, воздух идёт через нос. Кончик языка внизу, «г» на конце нет.',
+  'h':'просто выдох, как будто дышишь на стекло. Горло не напряжено, хрипа нет.',
+  'l':'кончик языка упирается в бугорки за верхними зубами. В конце слова (call, feel) звук «тёмный», но не мягкий «ль».',
+  'ə':'самый короткий и слабый звук, «э» или «а» без усилия. Гласную полностью не проговаривают.',
+  'oʊ':'двойной звук: начинается с «о» и скользит к «у», губы постепенно округляются: «оу».',
+  'eɪ':'двойной звук: «э» скользит к «й»: «эй». На ровном «э» не останавливаются.',
+  'aɪ':'двойной звук: широкое «а» скользит к «й»: «ай».',
+  'aʊ':'двойной звук: «а» скользит к «у»: «ау».',
+  'p':'в начале ударного слога после звука идёт отчётливый выдох: «пх».',
+  't':'кончик языка на бугорках за зубами, не на самих зубах. В начале ударного слога выдох «тх», между гласными t быстрая, почти «д».',
+  'k':'в начале ударного слога после звука идёт отчётливый выдох: «кх».',
+  'b':'голос держится до конца, даже в конце слова. Гласная перед ним звучит длиннее.',
+  'd':'голос держится до конца, даже в конце слова: bad длиннее, чем bat. Кончик языка на бугорках.',
+  'g':'голос держится до конца, даже в конце слова. Гласная перед ним звучит длиннее.',
+  'z':'звонкое «з», голос не пропадает и в конце слова: is, was, dogs.',
+  'ʒ':'звонкое «ж», мягче и дальше вперёд, чем русское.',
+  'dʒ':'слитное мягкое «дж», губы чуть вытянуты.',
+  'tʃ':'слитное «ч», губы чуть вытянуты, твёрже русского «ч».',
+  'ʃ':'мягче русского «ш», губы чуть вытянуты вперёд.',
+  's':'чистое «с», кончик языка у бугорков за зубами.',
+  'f':'верхние зубы на нижней губе, звук без голоса.',
+  'n':'кончик языка на бугорках за зубами, не на самих зубах.',
+  'm':'губы сомкнуты, воздух идёт через нос.',
+  'j':'короткий «й» перед гласной.'
 };
 
 /* конкретные подмены: ожидался > прозвучал */
@@ -1089,7 +1143,7 @@ const Own = {
     return { engine:'own', overall, acc, flu, comp, pros, words, heard:free(0, T), ins, tone, fluInfo:fluInfo || null };
   }
 };
-const CLIPSET = new Set(["1a30lw5","cl1gaq","1kht4r5","13jcroe","lxw1g4","uemiih","12afvjc","i03erh","61fpbw","qhu489","y7nhwo","16khnmt","17x5xlr","1ioshs6","17fjas3","wnhl8a","11ngxm3","1w1i8nw","16gp6on","bxi9iw","1g36htz","16yayuk","1y79qmz","1mr7hv4","rt4me5","1mzfmoc","1mr4q8h","mq8mq8","154gjfe","jk23qh","ijjgbq","1ysle0l","j3tt9c","15ohdlt","trgnxo","ouiood","ib5vmw","ucbrwt","1bgml24","11pfj41","rrk9jm","imhw37","ahnljy","1b8jrrj","ecbw02","zjjx5z","xvt0mm","12nofur","62wknj","j771qu","1ho6igj","qglqsa","gdrx2m","192p0r","2bjyn6","e7rmy7","1pbnr5v","ruo9i8","n568s7","ynud4k","16yor4i","t44z89","h0hf26","1e4pxph","1v2a08h","1yk8cr0","kbuqst","5ra0ag","1l3n7p4","1j34l43","1sjoamk","1yytwkn","1gw05mb","6qssei","p3kcjj","145rec6","135xugr","z7v4nu","5lmxun","odu37i","72zbbn","1kjuco2","1cwzk0n","p0m392","1kf8qv3","i8klfi","10t58hf","1dsds5e","6vfey0","yh2yeh","z1ogbg","1xjzcx9","ycibfs","1a2dkl1","nkltn8","1aseo8x","jrs51n","stcqu2","k4p5q7","1szh44e","xcfuvl","z1lpma","aumqj1","1lnbo9q","1vpcrc","16tf201","49ozvo","1qtau5","1y3r2m6","14g3x6j","6d3vky","1ya4u4v","1i6sd7h","1cdk1mm","p8qsm1","1oov4ay","1yx92r9","gd7mq8","1yr60q9","8uj2h8","1xb18wm","wp2bov","u4w996","cuuwmb","w85mzn","ae1u5i","1ybeubr","15zyem2","ibjfbd","1m5jjmo","1h9yo7p","avki7w","ec6lvr","hdr18k","1o4qmhv","pkg580","9nyupq","19i9xi1","1nwekoq","ripyhx","1ncynpm","12ar5kd","13crm4m","1qq0v61","1eoib9g","1kzh4ct","n9rlyg","srksdd","3eqti0","qt2zib","3n3f8","jjingv","qv1rsy","1wpn8p9","e5wqla","erk9w9","19x1bcn","rxhtqk","14g9bhf","qyh3go","2s5ubo","qbwidn","1xnshig","1xni3an","9z2jwj","uw0nhi","1ynxgc7","mjj8qi","sl3x1e","o7dn5t","7e8o7i","xz31x9","1a4q5tt","1livmq6","1rbtx59","1jfi3hm","1wg8a8","7axqir","12zitv0","sshlin","f2oxv3","kazkgk","1tb7agz","swixxk","hhfceg","1aj6cyz","1yu8778","1n3xbpj","1tcya11","4merbo","t4ptl","193b7pk","1yey9fe","p5a60p","6wc0ny","ak0o0t","1fqgt48","v993i1","rilqik","qo1qp9","1fjkhw7","o48fkw","1yulmyz","or09pg","18pn5l3","19kggek","v4eptn","pl8ytc","13i91w3","41eoi0","1gb3ihz","1cyvlcc","1ll3hnx","1xmi6da","wfe13t","pgvwyi","1ulqwb9","6tn8pq","4zjv61","414r8i","dpokws","mzc8bp","pm1e74","1aicuft","5d8sr6","1wm92z7","1mofvym","977kdr","1dt0045","1a7fw7m","icjvhl","w8ohza","8b0xfk","exleoh","lx0jmc","16cn0dh","gnlct3","12snt4s","1yad0z","6nkkpk","lgrt7w","k0nkfd","6nw3qg","zqsfp","1rdjuas","d3bs51","1ee5014","qbsb0p","1ngkivs","mjc7y7","ie40lo","wx06gj","7amyid","nmh1xe","1ygk69","15jcda","n1fe9w","fnhgmx","1n4hqy8","2uftw5","sguk17","pkf4ia","axq6n3","795vme","m28w5x","528q26","bosngh","etnx7e","xtzyf7","1urypp0","138kkbr","9bgxeg","r153r3","1vai202","1smqi6j","z9awr2","108a11f","1mcxn7m","5i3jxz","tp7ckm","335f6t","rcz5m8","4i6gll","e6tz4k","ccughx","9fvqny","11e8li9","1ftcb2y","1p5u1e2","oatyfp","103uszi","1p7noyh","8kanwj","1gutjv4","7oox2n","18hatvg","1st0ngc","14pj6sv","6of0iw","180ig57","ighptg","1hunex1","bqcoio","1jmm1bl","c0usiy","s58uhx","1qrhbcu","wzr13t","1sezpoy","xr5w0n","f3m2ta","wp8t5f","19lckb0","hx0p91","14d0dds","1jk0bqx","106bmd5","1wahfkg","cvw8tx","10wwfbw","jyb46b","1lv04bm","u2sw2f","hgshqu","7sifd8","1hss7jj","1m0mgts","1ub14gz","y8a513","qx8byo","1dczsiz","o1qq44","c6z4ep","7m6b9y","ng0i2t","z1qn4q","1129sgi","1xwzss7","1qkjj06","1yd9wp7","ra42z3","16k0juw","5m8fjn","7sn7rw","aen49q","d9grxn","1fkqbfe","sbid2v","1y6ihxe","1f699lz","1p1x0qm","w2bzn","1mfnv2c","19jsru3","mpqnh4","1t2xwj3","w05m8k","1b4o5np","vfftq0","1qb576x","pcc9hh","1wax5ws","1wi0dw9","sz1mhc","kvfzgl","1cchk6w","r9j7gh","188b6hg","1uu3z6o","tp1wvt","1yhfpg4","wg87hp","iq7s4y","1wfwk17","1iey9by","1ymm61j","1nin2lb","fbucby","owby5n","1y2x616","ey4vvd","1hwdg66","17juin9","1mo3boa","1lzpyet","1yhfija","dxvov5","1wpps2","1ux51fc","1ej1423","uz57c4","ghznaf","zpyrv0","w7iy4t","6amy00","1vfyqwx","1aofcnc","1bdrwx9","f1g3mc","158luk9","fi9yie","1lsa6q3","zwhnhe","4rehqv","5dfyga","cxnked","8u0iwe","65u3yh","1dbsck6","16nnaab","191x5gy","13gkhhb","2zsgww","10yxqup","74la8c","1get4nh","1woox9w","15cpcd7","1fmaoy0","pf6mu7","15112t5","19ikqba","10r302d","wqy502","xlmioe","11a896j","1mfzhu2","1t2zcsn","1f06szk","16ey2s5","1ffw4vg","17v5kap","17mufj8","h5gtz1","vuruvc","1gzo0dd","uvaq1z","netbto","8kr3qj","1hpc5yo","1ael59o","1hqfl8d","t2s1wo","1xhuy1","joghr6","1dzrncv","1qvo4pi","1gmtmpv","rxzgt0","3ufzll","a6oj8w","y3sek5","17d9q33","3lwopy","auncqj","1fzqmpe","izkm2u","1phbwl","f2cjoy","14zck1","6ew2z6","1cilgh","2hvpim","ig53xp","lnaf6m","1m5sqs5","1xagnsa","ukqm5t","7yjc2p","h6kzs6","1a2wmf1","17i8qaq","vcgapp","16volta","xm114h","uphxya","1i0j1vd","1u2tk1y","kz5lqd","1brlf4y","1xd2ft9","1kyuy9y","1kqtikp","19k902","xsgvh3","1cdkkse","nmtgdf","1vmjg4a","15d1v9w","1951spp","eqz10g","15ouf3t","1fm72ly","sejtcr","1b3iny2","isb4zz","1sbkg7i","1q0lfu9","1qjtriq","12qifth","49uclf","j7y8su","1rkh5bb","1b135bm","nqbr3z","gkqn7i","26480b","z4wyd6","1f03ghn","zcvbdm","tos7bz","1sukl7i","59up4","jtolfz","1beyagc","1s5qe4z","pml8op","vnjhxy","hbsydh","136g8pu","wr1c4x","x10q18","1huwam5","1k8m0x4","1h0gp9n","yt52f8","1g1kx2f","dkn67k","1mf5cwj","1ocb804","ucecen","1k6jx2o","sb518r","f9noos","nh58pz","8gdjh4","q9e2a8","1fk8lzl","b888ec","f02xhx","1bvf0xb","op3jas","14lywvf","11uzd7k","1umu9mc","1kv1uwb","fv2448","1wysx8v","1toxdld","ckvuda","u7gpjx","gbgep6","d3kwon","7dn746","bbfxg3","n75byq","13pf4fo","vvow3l","ya64zs","1cyew85","5hfzvz","12oruq","12i59cb","17z0mge","153516t","1h1gg5c","orct15","1wj3qok","4odmy4","12yifor","1kjf1zk","1hul6n","giy0v4","1824689","eicslg","1jfb8i5","48e6er","8l1d40","swonzr","1yxut9w","1r3d313","1mn8qho","25zv9f","1o2fu7c","12pzse0","mj7t4z","1nxls98","1ivtihj","ysf9fe","ki95fn","66q2ja","17jn0y7","uik3ao","rjhv6l","1aafcn0","1ewwkwp","106lptc","1aghgah","1kmnf24","1hgunw5","1iv5nu2","wbapj3","98fiba","d0z8p7","1vf07lk","1omlk8p","10axi1g","1smwa5x","tvjh5c","6wi9e1","urv24","1ifk37p","5ls98k","l6vbp3","1qku5js","1qdoi6z","iwf2fl","1t0j0ng","1jj4zw5","q92mb4","18spgup","1d60bhu","177q9x9","faq64e","9uknf2","166kmov","chkcqy","8wwzhn","1oirjfh","qrsopu","w8ydax","1vw95ha","1q29w9y","ir496l","1d5i1sa","1ac015d","nc8p37","1k0ytc6","1e05bbb","1todqoa","cia32u","wqur5","q5ixiq","1g0exb1","1gcx3tw","134sltr","1ojy1d4","m63grn","kryu6m","1qfv93p","ep0u7u","18c5f1t","zg5nf9","4ss5ww","1cybukx","1qqwpks","15k1cgo","ipq6fb","1tjlhho","1p76p97","a2uqc7","1dmejlq","1pfxq3f","1e9tzn6","lrxq6j","x6w0ia","2e8pn3","mwylhi","1xmor0r","jdmpg2","1qt9c9b","195hjwm","lhd9lv","15cexqy","1bb2rtj","qtxmpa","1hho4j0","1o3suht","7edgow","5h0hdh","8t6lmd","1u76bym","1vebuu1","erio76","119oa4l","1pkbei2","p62w8x","1pvc752","y92xnw","19ei0pd","dkixfc","1azmarh","17vnrn1","1jfdxsi","bb01up","113ylrq","pti7kl","1coy3zs","1hw8ve1","b8sxek","1rx9h1z","3zcbf6","j6gdwz","la3n8e","zaobhd","1tehyc","16aszpp","1i6zwds","1cfetfe","n5k48n","150ix32","1i9ul5n","yua4u0","16d9pcx","1hwhm1g","17cleul","110c4s9","1hde44a","1pd536d","dtd0va","qny3q3","13pynlw","1af16yv","1f4iqtc","tpwtn6","1ibq6gn","1pjd3se","1il056r","10iwbre","1js7pyf","1q5o0li","qkesrn","1fz9crh","pm6kl6","1alb4zd","1ppmyqe","sjmxbr","1b2gz8w","nazsoj","1cwdcng","1t38xrf","lr84q4","117a73r","wxav14","6qcdng","ji5t5f","1f6bnls","1dr4p13","1chbyoz","1ewka7k","i1khcn","vm26ic","q9sjq2","yx2nwh","fczy5i","htgmp9","102zq15","1vntihc","1571ok5","9l59gc","vg8lq8","1uyuyen","16l1l3g","pk7j4r","pflq1u","ahfub","1ykypc6","1gxx6k7","ta7mgt","18eaec2","1az3081","1gxnlba","1o4dlb0","135nwu9","u9j9s","hknrnp","1rbzvhq","bch5al","g374a2","1fw6fx5","1koaq23","nyzho","olhs8n","1yhrkh4","1aez44","1pj22lf","19xaj6w","zzajwn","1d44wwz","16ecz2s","13kx8wf","1hg4ads","1urkfpl","61b4ci","1u4ir0l","61zkse","1k9vzm1","zhq3lq","1nog40t","18u52q","10tt5v","12v1r3s","8qp7z","c1ujw4","1c8mhu9","1urr67a","1um0um5","1p5qac2","1t5dr4u","1m3u1s9","17ijvdm","3h4411","o41go5","pnqoc4","1qsy3ih","eg0q54","1ynlkwy","11ytgnx","svjmxi","z0atbl","1krvkax","p0lih0","u91fwt","1xf7r54","1t08j73","1k17pvg","gx9b9n","1yst47c","990b3u","1i1ds85","1jvz50e","p5ns4p","1twhj7c","1sb2ykr","vbkess","1omsrdb","oudxrg","u3ir0p","1rxlv3c","1gekodx","8z2h4k","154i8ir","1u3ozow","xgq3lb","1v7sm9l","7ejg0y","a1i4r9","120v15q","c2yab4","16ohtx7","k172lo","1c3s5iv","1gyw7nv","rzh1dq","sbt1vb","dzcy2y","l5ybri","1v4znpd","1u8zfv6","1ebq7ad","yditxv","3xqy5a","1yxwczz","1vlq1ei","kfcxje","okuyql","5wjhna","l8ydgp","1bgl4vl","1fgo638","18t1ibh","14z8pow","12u8tr","aa5sv2","18oshln","12n7jvu","3v7xub","1enwtjy","15wumiv","1yln66q","1o899nn","1v087y2","1fp31jj","ds78dy","zp3v5z","1y5dvgs","1fu4e1f","1y5l17c","2kyrbz","uvp1bq","17ntthn","1gi4vv6","wr7pbn","844i2g","7t0mdj","15r35o","hidi77","17r2lo8","oup2kf","1i1xdys","13gvjwr","1ajolww","4j2ldz","1n7x7g","t2cwcj","vp7bwm","4do4tb","er0o4i","1zkksl","ajyr7o","qyxvoh","1i9b6rk","1qjwrt8","13nnk1l","1g3f48o","1yjh6z9","t7aptn","6mx07w","1813yuf","12yxv9k","uxt5zp","yn83p4","tbo0op","1mdqn1o","g8mnvc","1yjnagt","14dv14c","14vjekx","d7iskj","13yrew6","187c753","5oe2hm","au92yr","q4bjwm","1fm8lpr","cl05e","1vkhggk","w1zhrv","14vdzu0","1oz7rm7","9d72ra","4ibrun","2pzdne","qdrcpf","1jiwn1x","ml21le","1cw5x29","msqvoe","14hr2by","8np68h","vgjrve","1eelptp","ux7y5y","zkbe6h","hnd382","1hlffd1","a55x94","13jm6il","nhof8s","13ce6g1","3v8vn8","1phe049","1yhrwtc","ixxfw5","1sqwnj0","1h39k39","1oij4ko","ef82zl","19kvegw","acvypx","1tv514k","12sdvqh","uhdmeg","jg0y1h","y8euss","4ft7ax","tt09pg","1n8n7xp","qgwxg8","1bfa4xd","n9jetv","10tgx1o","149venb","1lpmusg","1ejp39z","u6agw2","172r8r","rj7fnq","19oe7mz","1spusfi","182hte7","1wv14ya","128peg3","egw6ae","1j0dbo7","1mip8nu","7norbg","eu634f","u59v0w","1tcnf3n","2n5nb9","1333dei","eabv5d","o9gj4m","14qmivz","1pntn94","pzyl0j","bh0sbg","19ka2pw","h3y61v","o8lgmg","1u57wvb","17aydcu","lthfnj","kae82a","ds3byb","1ircc4f","1frwdp0","pgwncj","16qfem0","xok9u1","1ifq7du","ders25","psh1dy","1e3ql8x","qev7vo","1k9a50t","obr8wg","1a6542z","1rzf9yy","1muapjz","1tz1k7y","1aayk8j","13va3li","1qmik2v","13ponve","1bkf1ex","iea2s2","sf4v9p","gbq7km","8dh1dc","uuc1h1","tqkj0s","1oy90mp","2bkcu8","1mbyud1","msj60c","11nj3ht","18nxh4m","1bl0of9","hxgtde","3hbpcx","uss6ns","1clqiq3","brhp6k","1aki9an","8jgubw","5nrm0f","1alitjk","y8rn6b","1q97f6e","1vg2u63","1k4672a","t7ii87","x2ybvx","19k393i","38mfip","1pdi5eq","51fdko","76g4an","1yzs80k","1ai5x23","kftpgs","1wy6g35","1wg00p4","1p9iwwd","98xl02","yw1cgn","11yh2za","1a9ljkb","1k7egde","9in6vv","1r5klpq","1qnqguf","1ildu7o","1pnivx3","1f09k2g","1ymjtgb","1yqm7o8","14o7d0d","6278fo","1bm2qih","tgibve","37u2uv","1xu97ba","1k9pj5f","e22i9q","wylhkp","1nmzfii","16v1net","oiavro","1up5o3h","147yrmo","gnrbs9","wfd9l9","9stedw","1b8jstt","1l1ff60","16wpugf","hd101s","1e43d7v","xev2t8","1gku4g1","1b8apbi","1ksthdx","17zvmbm","1a4wjfy","16zrult","18zy02a","osgf6t","cams29","1tt144q","pod111","xdu9ke","1nx2a24","1ub3hjj","10e3s54","ejkm7v","186cqsh","1t0jahq","xjkq7h","76pg6i","1ekk08e","h919in","1wbylvu","6rjz6z","1t9xbft","1a3qedi","1bgx2cd","esmane","1wgzb4m","15aht7","1xswywq","ipz87z","oiketg","qkpapz","7vwdi0","11pa5rv","9u5cof","29p9zo","1o188v7","1loka1k","1kpgb6a","15s8nyp","1esq8z2","6sze99","18quk7n","ct6z5u","do9adj","x730h2","c5b6rx","fcq6as","i4bo9t","1bdq6tk","1roj3te","r4p5i3","4g2ws6","16cdkm7","15kzfoo","iylcf3","1ezk0y4","g4tp7n","wdf0uc","1tzxmsl","1fx3qrk","aqyfqp","1pwrb1s","4swgqv","qhjdb8","1rhn2ez","1jbbhkk","1b9sz6x","q1h9q0","1qu9uot","wxqjna","1iypj95","jqfi4a","kajm0d","1nyyemy","1ug9p4v","vszvpq","3748ir","1x5lzr8","htso4r","116t7rs","11a225b","1rwhkmc","12aol97","z7w65c","b0edjb","86278","13g6g55","iop45s","3znfp1","1qz222m","1b6w1f3","1h5jhb6","u63l77","17faf6n","13osl7q","12m4wmj","1sh5qia","o5bmzb","1updlxs","48ler","1ab8fmk","1ydcr61","19czo2k","14o0wfx","ms69eo","1tjbu1n","1ydtcq4","m9060v","1qq2xxs","de6how","1cv1cpj","1riu0ho","81ao5f","1ovfglg","5gwafz","h72yhs","1m642sr","7qsggt","867jn8","pyf2u1","15i0b1c","1lzw7ex","olu1ik","1psit8d","1qt2nps","4mf85b","5kc396","5dwxur","jg8by","186jqhw","qncitt","2ux5ko","1mwzkzp","19kj8kq","q3xo77","1aey4x2","qxm5lr","1l96kxh","50xl2e","gbeo69","rg9fqq","1lyeztw","ehc12t","1lx2tu0","ee63s9","1mt7lbb","17omajm","1nmq4cr","11nqyba","1ladf0u","1bhylx7","pgy0ma","c09evj","1jlysei","5cf29r","16u40m6","sfqhr7","1gpz5sv","1ep0ivq","58bq6r","2jlvi2","inr9os","19uo7ir","sri8rc","hb92bj","oa1p5h","lqmj1g","kgqnpl","xeqm88","mw3akn","1l9ywd0","14xt5az","2wcda0","1jlyz26","1x6xhp3","24lwb6","t9hymj","1baia6t","1ltv2va","be85gx","1ywhale","via35b","lw3fgg","qbwwiz","war3ng","1ive7ex","15zi7qy","1tgv7zp","lp4kbq","nyy6t3","1x8v948","11gm4sr","qp884c","qtupjr","1xehtqs","cpmyi3","wsedco","t4w8it","wvztp0","1wdcmm9","1jw2h00","168rhjk","1pw126p","b52xdg","1bwkzn9","bauuta","1v0h1vv","l0sx42","44ma1r","1g5acf0","1xyzkj5","135squw","18jgo7h","1nrywml","1w1e4w6","165isrl","qkx18q","1bsgq0c","7b1637","1q51khc","1szdyp3","vuprwt","16638jq","1g5x761","15icp8i","191k3sp","vnt5xm","uv7ylp","1icxv1q","1uncofs","5rt4ut","1ko8e70","1u7sftl","1xjtz2r","uo9vf6","1iyg0tr","1g0vtr2","mzo6oh","16e7ty6","14b5759","1t9of4a","1aki8jb","1o670me","15364ir","1dh9nte","a7v7bg","1l1cmbh","1ptcf8o","1705ykp","yn6rqq","19r7k9a","1g3e2tp","ts7o3d","j5bmv3","19hrv0b","v5afo1","1uumflh","19472yc","1jmamkw","1ibjf8w","6dsnw","rscofg","hccdxs","129ieka","30f6bq","hayaxd","830lr1","1ph26zb","bdo1e3","1oqtngd","1pu6mgh","sdzhz0","dra4t4","dg1xue","1jkbq3e","3uqx1c","vryvz8","omtlku","1y6pad6","u396ce","vhaacq","1fhe71i","dchoa","3a1el7","17bgriv","hwrp0q","aq7t26","1y1si8h","1ui1yr1","1681gqy","1nqkx92","17pdsoj","14ddlyn","1yh5k7k","1mejm58","c8s8jf","zaeguf","186vgcq","1tuwoda","1i372ji","l0mr6q","16m4qbd","16nvmxp","9k840k","9hha48","1plhugt","j6j58x","9c48il","yuj7ox","a3eg0n","2rx0hf","sx1ncl","ig5k41","y3eibj","ldc65v","1ra4ae9","17lz76l","127m5if","6m4swb","apsz5z","dmxdy3","1243lc7","gghdy3","kb6ek6","cp1t42","10u7ok0","ljzex0","1e66cec","aka6wo","14h88dw","kolds8","14i15n5","7emp45","1voeqv3","ce0eob","zv399s","8htfrw","1k313ti","5y3fky","jdvgeo","1r0jp3o","1qj5k7i","1e3xzju","425kxk","1wy0swk","w11hzk","1wy5c6s","1ejph6k","1sub9u8","g12kzt","10q1v0t","umkuwl","1lq6gap","slwvg","r3voi0","1ab4m8l","gh02xl","nbt2qk","uqyfgo","118k7uw","gu7acc","1thxijt","tpdr31","1u6wobe","ne152m","1gnbxm8","yd0ru4","1x75tp5","1frc4dp","1q9p59w","1p6uqb4","p16gah","ie5gph","1x6ts8w","tqrv3o","18ius71","w9sxa9","19jaf0f","tsa8qb","qwnpyo","13vpj30","l5a6d5","30x1al","2624hu","1ttru0m","z2ziu0","156yg0s","1kwkyz1","8izqzl","e3vwkb","1y2qx1r","1t81opw","1dxvn08","ippcd5","o2u1rp","r4708y","6mx1we","197ibka","5co986","1uxc9wm","10w4cmq","ksdytk","10cfevg","4rl7n8","yclrc0","e34gyr","1p6c793","14rl6r7","yhvhgn","wwnzq7","4qrnub","vksdal","43n675","jfqafu","hv8wzy","ew238k","1mcz6rs","kiqq38","4rqjt4","1aqegpi","mkl4sq","v8ihio","ltksz0","1ehg09n","mbjodr","18gq957","k1eh9r","1pli8c9","fo6jl9","16e00wu","1rbxaki","5f28z3","18cgj4b","3psyay","1k9y58u","7ot1u9","1t9mjol","1hbz8zr","1vre3vf","7zwb5i","19q1b22","c39fza","zhfj22","1i9nm0d","1sp0la9","56h703","1yjd6zz","yye4f6","mvs6cu","a85cg3","if5ryn","1utj55e","jwlse","r8zfme","1bxzix6","10rs9zd","11elmdx","yectnb","mnb6b","1hf1n5x","qpanfl","bmzez7","1jf55zr","vfdmmq","qmatee","1n2hkk0","1onuibg","7s03nl","mh06d","u0cbyn","12joh2z","15mjbsc","khnxnk","gkfyl6","snxgz2","167y8vf","1kik1j3","swvccn","1qu5ghv","ktkvas","ym7uow","pctemc","u2zbdc","f34vqp","1tow3z1","f4hfxv","u4lszj","1qjjz28","z367kc","62ooa9","dfb9l1","lvs1sn","abhbob","wzwtjn","icracf","1bua84j","e8yuof","r40q5m","1wf6uba","1ixi7zi","t5atiq","ghqqy1","1z03kw5","s7wc9j","12u88pf","1izgy87","135cty3","t1jh93","1usvxzf","nn5sfl","oxfws5","gbbpxl","1nphd0d","1qow5qq","1nis4im","19ciiy9","q4js25","1xsx4v","8h2bqj","83rnc5","1w05dlt","l8j0sy","tw9vni","15knqrr","1rixw7n","1bi7s2a","zofdcm","1q4md7","sq96cv","1cgqlx0","ojfrx4","nkklup","1vikak5","1lgrx9s","14i0tr8","1yaj16b","1ey68z3","1ek91vj","nra6cz","ytp14l","1ucsb7l","1bo2b70","1gb29yo","rl9v3m","1w45t6m"]);
+const CLIPSET = new Set(["1a30lw5","cl1gaq","1kht4r5","13jcroe","lxw1g4","uemiih","12afvjc","i03erh","61fpbw","qhu489","y7nhwo","16khnmt","17x5xlr","1ioshs6","17fjas3","wnhl8a","11ngxm3","1w1i8nw","16gp6on","bxi9iw","1g36htz","16yayuk","1y79qmz","1mr7hv4","rt4me5","1mzfmoc","1mr4q8h","mq8mq8","154gjfe","jk23qh","ijjgbq","1ysle0l","j3tt9c","15ohdlt","trgnxo","ouiood","ib5vmw","ucbrwt","1bgml24","11pfj41","rrk9jm","imhw37","ahnljy","1b8jrrj","ecbw02","zjjx5z","xvt0mm","12nofur","5vvkvw","1vz2kzj","1atxzts","83h6v7","gdrx2m","192p0r","2bjyn6","e7rmy7","az5j9h","bh06iw","lxp7zd","wrcbq4","16yor4i","t44z89","h0hf26","1e4pxph","1v2a08h","1yk8cr0","kbuqst","5ra0ag","1l3n7p4","1j34l43","1sjoamk","1yytwkn","1gw05mb","6qssei","p3kcjj","145rec6","135xugr","z7v4nu","5lmxun","odu37i","72zbbn","1kjuco2","1cwzk0n","p0m392","1kf8qv3","i8klfi","10t58hf","1dsds5e","6vfey0","yh2yeh","z1ogbg","1xjzcx9","ycibfs","1a2dkl1","nkltn8","1aseo8x","jrs51n","stcqu2","k4p5q7","1szh44e","xcfuvl","z1lpma","aumqj1","1lnbo9q","1vpcrc","16tf201","49ozvo","1qtau5","1y3r2m6","14g3x6j","6d3vky","1ya4u4v","1i6sd7h","1cdk1mm","p8qsm1","1oov4ay","1ojofra","zo3maz","15f0zru","6xoaun","1hxz4gg","1iht2b5","1i75pf8","1xrnxkl","w85mzn","ae1u5i","1ybeubr","15zyem2","ibjfbd","1m5jjmo","1h9yo7p","avki7w","ec6lvr","hdr18k","1o4qmhv","pkg580","9nyupq","19i9xi1","1nwekoq","ripyhx","1ncynpm","12ar5kd","13crm4m","1qq0v61","1eoib9g","1kzh4ct","n9rlyg","srksdd","3eqti0","qt2zib","3n3f8","jjingv","qv1rsy","1wpn8p9","e5wqla","erk9w9","19x1bcn","rxhtqk","14g9bhf","qyh3go","2s5ubo","qbwidn","1xnshig","1xni3an","9z2jwj","uw0nhi","1ynxgc7","mjj8qi","sl3x1e","o7dn5t","7e8o7i","xz31x9","1a4q5tt","1livmq6","1rbtx59","1jfi3hm","1wg8a8","7axqir","12zitv0","sshlin","qfsbrh","1gourg4","1pjqi8x","dx8n7c","hhfceg","1aj6cyz","1yu8778","1n3xbpj","cnl0v3","16nc1nu","qacoln","1ahyoza","1yey9fe","p5a60p","6wc0ny","ak0o0t","1fqgt48","v993i1","rilqik","qo1qp9","1fjkhw7","o48fkw","1yulmyz","or09pg","18pn5l3","19kggek","v4eptn","pl8ytc","13i91w3","41eoi0","1gb3ihz","1cyvlcc","1ll3hnx","1xmi6da","wfe13t","pgvwyi","1ulqwb9","6tn8pq","4zjv61","414r8i","dpokws","mzc8bp","pm1e74","1aicuft","5d8sr6","1wm92z7","1mofvym","977kdr","1dt0045","1a7fw7m","icjvhl","w8ohza","15x9qql","1fa9ca","zle2cp","1oqq9x2","gnlct3","12snt4s","1yad0z","6nkkpk","lgrt7w","k0nkfd","6nw3qg","zqsfp","1rdjuas","d3bs51","1ee5014","qbsb0p","1ngkivs","mjc7y7","ie40lo","wx06gj","dqh7n6","hvn59d","81cvkm","1cx7fqd","n1fe9w","fnhgmx","1n4hqy8","2uftw5","sguk17","pkf4ia","axq6n3","795vme","m28w5x","528q26","bosngh","etnx7e","xtzyf7","1urypp0","138kkbr","9bgxeg","r153r3","1vai202","1smqi6j","z9awr2","108a11f","1mcxn7m","5i3jxz","tp7ckm","335f6t","rcz5m8","4i6gll","e6tz4k","ccughx","9fvqny","11e8li9","1ftcb2y","1p5u1e2","oatyfp","103uszi","1p7noyh","8kanwj","1gutjv4","7oox2n","18hatvg","1st0ngc","14pj6sv","6of0iw","180ig57","ighptg","1hunex1","bqcoio","1jmm1bl","c0usiy","s58uhx","1qrhbcu","wzr13t","1sezpoy","xr5w0n","f3m2ta","wp8t5f","1qx2q4d","1ob0cl8","1ngw0nl","e4xyxs","1ulr0j1","qkbf4k","18aqx29","1fvsa4o","jyb46b","1lv04bm","u2sw2f","hgshqu","7sifd8","1hss7jj","1m0mgts","1ub14gz","y8a513","qx8byo","1dczsiz","o1qq44","c6z4ep","7m6b9y","ng0i2t","z1qn4q","1129sgi","1xwzss7","1qkjj06","1yd9wp7","ra42z3","16k0juw","5m8fjn","7sn7rw","aen49q","d9grxn","1fkqbfe","sbid2v","1y6ihxe","1f699lz","1p1x0qm","w2bzn","1mfnv2c","19jsru3","mpqnh4","1t2xwj3","w05m8k","1b4o5np","vfftq0","1qb576x","pcc9hh","1wax5ws","1wi0dw9","sz1mhc","kvfzgl","1cchk6w","r9j7gh","188b6hg","1uu3z6o","tp1wvt","1yhfpg4","wg87hp","iq7s4y","1wfwk17","1iey9by","1ymm61j","ctbkwq","1vttba9","1uhk6dy","hmpf1p","ey4vvd","1hwdg66","17juin9","1mo3boa","1lzpyet","1yhfija","dxvov5","1wpps2","1ux51fc","1ej1423","uz57c4","ghznaf","zpyrv0","w7iy4t","6amy00","1vfyqwx","1aofcnc","1bdrwx9","f1g3mc","158luk9","fi9yie","1lsa6q3","zwhnhe","4rehqv","5dfyga","cxnked","8u0iwe","65u3yh","1dbsck6","16nnaab","191x5gy","13gkhhb","2zsgww","10yxqup","74la8c","1get4nh","1woox9w","15cpcd7","1fmaoy0","pf6mu7","15112t5","19ikqba","10r302d","wqy502","xlmioe","11a896j","1mfzhu2","1t2zcsn","1f06szk","16ey2s5","1ffw4vg","17v5kap","17mufj8","h5gtz1","vuruvc","1gzo0dd","uvaq1z","netbto","8kr3qj","1hpc5yo","1ael59o","1hqfl8d","t2s1wo","1xhuy1","joghr6","1dzrncv","1qvo4pi","1gmtmpv","rxzgt0","3ufzll","a6oj8w","y3sek5","17d9q33","3lwopy","auncqj","1fzqmpe","izkm2u","1phbwl","f2cjoy","14zck1","6ew2z6","1cilgh","2hvpim","ig53xp","lnaf6m","1m5sqs5","1xagnsa","ukqm5t","7yjc2p","h6kzs6","1a2wmf1","17i8qaq","vcgapp","16volta","xm114h","uphxya","1i0j1vd","1u2tk1y","kz5lqd","1brlf4y","1xd2ft9","1kyuy9y","1kqtikp","19k902","xsgvh3","1cdkkse","nmtgdf","1vmjg4a","15d1v9w","1951spp","eqz10g","15ouf3t","1fm72ly","sejtcr","1b3iny2","isb4zz","1sbkg7i","1q0lfu9","1qjtriq","12qifth","49uclf","j7y8su","1rkh5bb","1b135bm","1j449w7","1q7d710","t08dl7","1qvgt9k","1g4tflu","ji7p01","12gb0mu","nhxndx","4fv1ty","1im41od","1so4nh6","1ut8o9t","pml8op","vnjhxy","hbsydh","136g8pu","wr1c4x","x10q18","1huwam5","1k8m0x4","1h0gp9n","yt52f8","1g1kx2f","dkn67k","1mf5cwj","1ocb804","ucecen","1k6jx2o","sb518r","f9noos","nh58pz","8gdjh4","q9e2a8","1fk8lzl","b888ec","f02xhx","1bvf0xb","op3jas","14lywvf","11uzd7k","1umu9mc","1kv1uwb","fv2448","1wysx8v","1toxdld","ckvuda","u7gpjx","gbgep6","d3kwon","7dn746","bbfxg3","n75byq","13pf4fo","vvow3l","ya64zs","1cyew85","5hfzvz","12oruq","12i59cb","17z0mge","153516t","1h1gg5c","orct15","1wj3qok","4odmy4","12yifor","1kjf1zk","1hul6n","giy0v4","1824689","eicslg","1jfb8i5","48e6er","8l1d40","swonzr","1yxut9w","1r3d313","1mn8qho","25zv9f","1o2fu7c","12pzse0","mj7t4z","1nxls98","1ivtihj","ysf9fe","ki95fn","66q2ja","17jn0y7","uik3ao","rjhv6l","1aafcn0","1ewwkwp","106lptc","1aghgah","1kmnf24","1hgunw5","1iv5nu2","wbapj3","98fiba","d0z8p7","1vf07lk","1omlk8p","10axi1g","1smwa5x","tvjh5c","6wi9e1","urv24","1ifk37p","5ls98k","l6vbp3","1qku5js","1qdoi6z","iwf2fl","1t0j0ng","1jj4zw5","q92mb4","18spgup","1d60bhu","177q9x9","faq64e","9uknf2","166kmov","chkcqy","8wwzhn","1oirjfh","qrsopu","w8ydax","1vw95ha","1q29w9y","ir496l","1d5i1sa","1ac015d","nc8p37","1k0ytc6","1e05bbb","1todqoa","1kgmlkj","6qaw76","8hloqn","rbl64u","1gcx3tw","134sltr","1ojy1d4","m63grn","kryu6m","1qfv93p","ep0u7u","18c5f1t","zg5nf9","4ss5ww","1cybukx","1qqwpks","15k1cgo","ipq6fb","1tjlhho","1p76p97","a2uqc7","1dmejlq","1pfxq3f","1e9tzn6","lrxq6j","x6w0ia","2e8pn3","mwylhi","1xmor0r","jdmpg2","1qt9c9b","195hjwm","lhd9lv","15cexqy","1bb2rtj","qtxmpa","1hho4j0","1o3suht","7edgow","5h0hdh","8t6lmd","1u76bym","1vebuu1","erio76","119oa4l","1pkbei2","p62w8x","1pvc752","y92xnw","19ei0pd","dkixfc","1azmarh","17vnrn1","1jfdxsi","bb01up","113ylrq","pti7kl","1coy3zs","1hw8ve1","b8sxek","1c7c5u4","vbridp","bchu2g","1cuuxmh","zaobhd","1tehyc","16aszpp","1i6zwds","cw8gm0","eqqcw9","1lb87fo","1amcglh","yua4u0","16d9pcx","1hwhm1g","17cleul","110c4s9","1hde44a","1pd536d","dtd0va","qny3q3","13pynlw","1af16yv","1f4iqtc","tpwtn6","1ibq6gn","1pjd3se","1il056r","10iwbre","1js7pyf","1q5o0li","qkesrn","1fz9crh","pm6kl6","1alb4zd","1ppmyqe","sjmxbr","1b2gz8w","nazsoj","1cwdcng","1t38xrf","lr84q4","117a73r","wxav14","6qcdng","ji5t5f","1f6bnls","1dr4p13","1chbyoz","1ewka7k","i1khcn","vm26ic","q9sjq2","yx2nwh","fczy5i","htgmp9","102zq15","1vntihc","1571ok5","9l59gc","vg8lq8","1uyuyen","16l1l3g","pk7j4r","pflq1u","ahfub","1ykypc6","1gxx6k7","ta7mgt","18eaec2","1az3081","1gxnlba","1o4dlb0","135nwu9","u9j9s","hknrnp","1rbzvhq","bch5al","g374a2","1fw6fx5","1koaq23","nyzho","olhs8n","1yhrkh4","1aez44","1pj22lf","19xaj6w","zzajwn","1d44wwz","16ecz2s","13kx8wf","1hg4ads","1urkfpl","61b4ci","1u4ir0l","61zkse","1k9vzm1","zhq3lq","1nog40t","18u52q","10tt5v","12v1r3s","8qp7z","c1ujw4","1c8mhu9","1urr67a","1um0um5","1p5qac2","1t5dr4u","1m3u1s9","17ijvdm","3h4411","o41go5","pnqoc4","1qsy3ih","eg0q54","1ynlkwy","11ytgnx","svjmxi","z0atbl","1krvkax","p0lih0","u91fwt","1xf7r54","1t08j73","1k17pvg","gx9b9n","1yst47c","990b3u","1i1ds85","1jvz50e","p5ns4p","1twhj7c","1sb2ykr","vbkess","1omsrdb","oudxrg","u3ir0p","1rxlv3c","1gekodx","8z2h4k","154i8ir","1u3ozow","xgq3lb","1v7sm9l","7ejg0y","a1i4r9","120v15q","c2yab4","16ohtx7","k172lo","1c3s5iv","1gyw7nv","rzh1dq","sbt1vb","dzcy2y","l5ybri","1v4znpd","1u8zfv6","1ebq7ad","yditxv","3xqy5a","1yxwczz","1vlq1ei","kfcxje","okuyql","5wjhna","l8ydgp","1bgl4vl","1fgo638","18t1ibh","14z8pow","12u8tr","aa5sv2","18oshln","12n7jvu","3v7xub","1enwtjy","15wumiv","1yln66q","1o899nn","1v087y2","1fp31jj","ds78dy","zp3v5z","1y5dvgs","1fu4e1f","1y5l17c","2kyrbz","uvp1bq","17ntthn","1gi4vv6","wr7pbn","844i2g","7t0mdj","15r35o","hidi77","17r2lo8","oup2kf","1i1xdys","13gvjwr","1ajolww","4j2ldz","1n7x7g","t2cwcj","vp7bwm","4do4tb","er0o4i","1zkksl","ajyr7o","qyxvoh","1i9b6rk","1qjwrt8","13nnk1l","1g3f48o","1yjh6z9","t7aptn","6mx07w","1813yuf","12yxv9k","uxt5zp","yn83p4","tbo0op","1mdqn1o","g8mnvc","1yjnagt","14dv14c","14vjekx","d7iskj","13yrew6","187c753","5oe2hm","au92yr","q4bjwm","1fm8lpr","cl05e","1vkhggk","w1zhrv","14vdzu0","1oz7rm7","9d72ra","4ibrun","2pzdne","qdrcpf","1jiwn1x","ml21le","1cw5x29","msqvoe","14hr2by","8np68h","vgjrve","1eelptp","ux7y5y","zkbe6h","hnd382","1hlffd1","a55x94","13jm6il","nhof8s","13ce6g1","3v8vn8","1phe049","1yhrwtc","ixxfw5","1sqwnj0","1h39k39","1oij4ko","ef82zl","19kvegw","acvypx","1tv514k","12sdvqh","uhdmeg","jg0y1h","y8euss","4ft7ax","tt09pg","1n8n7xp","qgwxg8","1bfa4xd","n9jetv","10tgx1o","149venb","1lpmusg","1ejp39z","u6agw2","172r8r","rj7fnq","19oe7mz","1spusfi","182hte7","1wv14ya","128peg3","egw6ae","1j0dbo7","1mip8nu","7norbg","eu634f","u59v0w","1tcnf3n","2n5nb9","1333dei","eabv5d","o9gj4m","14qmivz","1pntn94","pzyl0j","bh0sbg","19ka2pw","h3y61v","o8lgmg","1u57wvb","r509or","aoa4j6","1mocpm7","1wx479y","1ircc4f","1frwdp0","pgwncj","16qfem0","xok9u1","1ifq7du","ders25","psh1dy","1e3ql8x","qev7vo","1k9a50t","obr8wg","1a6542z","1rzf9yy","1muapjz","1tz1k7y","1aayk8j","13va3li","1qmik2v","13ponve","1bkf1ex","iea2s2","sf4v9p","gbq7km","13d8mc","1jfpugd","1tjdslc","163y16x","2bkcu8","1mbyud1","msj60c","11nj3ht","18nxh4m","1bl0of9","hxgtde","3hbpcx","uss6ns","1clqiq3","brhp6k","1aki9an","8jgubw","5nrm0f","1alitjk","y8rn6b","1q97f6e","1vg2u63","1k4672a","t7ii87","x2ybvx","19k393i","38mfip","1pdi5eq","51fdko","76g4an","1yzs80k","1ai5x23","kftpgs","1wy6g35","1wg00p4","1p9iwwd","98xl02","yw1cgn","11yh2za","1a9ljkb","1k7egde","9in6vv","1r5klpq","1qnqguf","1ildu7o","1pnivx3","1f09k2g","1ymjtgb","1yqm7o8","14o7d0d","6278fo","1bm2qih","tgibve","37u2uv","1xu97ba","1k9pj5f","e22i9q","wylhkp","1nmzfii","16v1net","oiavro","1up5o3h","147yrmo","gnrbs9","wfd9l9","9stedw","1b8jstt","1l1ff60","16wpugf","hd101s","1e43d7v","xev2t8","1gku4g1","1b8apbi","1ksthdx","17zvmbm","1a4wjfy","16zrult","18zy02a","osgf6t","cams29","1tt144q","pod111","xdu9ke","1nx2a24","1ub3hjj","10e3s54","ejkm7v","186cqsh","1t0jahq","xjkq7h","76pg6i","1ekk08e","h919in","1wbylvu","6rjz6z","1t9xbft","1a3qedi","1bgx2cd","esmane","1wgzb4m","15aht7","1xswywq","ipz87z","oiketg","qkpapz","7vwdi0","11pa5rv","9u5cof","29p9zo","1o188v7","1loka1k","1kpgb6a","15s8nyp","1esq8z2","6sze99","18quk7n","ct6z5u","do9adj","x730h2","c5b6rx","fcq6as","i4bo9t","1bdq6tk","1roj3te","r4p5i3","4g2ws6","16cdkm7","15kzfoo","iylcf3","1ezk0y4","g4tp7n","wdf0uc","1tzxmsl","1fx3qrk","aqyfqp","1pwrb1s","4swgqv","qhjdb8","1rhn2ez","1jbbhkk","1b9sz6x","q1h9q0","1qu9uot","wxqjna","1iypj95","jqfi4a","kajm0d","1nyyemy","1ug9p4v","vszvpq","3748ir","1x5lzr8","htso4r","116t7rs","11a225b","1rwhkmc","12aol97","z7w65c","b0edjb","86278","13g6g55","iop45s","3znfp1","1qz222m","1b6w1f3","1h5jhb6","u63l77","17faf6n","13osl7q","12m4wmj","1sh5qia","o5bmzb","1updlxs","48ler","1ab8fmk","1ydcr61","19czo2k","14o0wfx","ms69eo","1tjbu1n","1ydtcq4","m9060v","1qq2xxs","de6how","1cv1cpj","1riu0ho","81ao5f","1ovfglg","5gwafz","h72yhs","1m642sr","7qsggt","867jn8","pyf2u1","15i0b1c","1lzw7ex","olu1ik","1psit8d","1qt2nps","4mf85b","5kc396","5dwxur","jg8by","186jqhw","qncitt","2ux5ko","1mwzkzp","19kj8kq","q3xo77","1aey4x2","qxm5lr","1l96kxh","50xl2e","gbeo69","rg9fqq","1lyeztw","ehc12t","1lx2tu0","ee63s9","1mt7lbb","17omajm","1nmq4cr","11nqyba","1ladf0u","1bhylx7","pgy0ma","c09evj","1jlysei","5cf29r","16u40m6","sfqhr7","1gpz5sv","1ep0ivq","58bq6r","2jlvi2","inr9os","19uo7ir","sri8rc","hb92bj","oa1p5h","lqmj1g","kgqnpl","xeqm88","mw3akn","1l9ywd0","14xt5az","2wcda0","1jlyz26","1x6xhp3","24lwb6","t9hymj","1baia6t","1ltv2va","be85gx","1ywhale","via35b","lw3fgg","qbwwiz","war3ng","1ive7ex","15zi7qy","1tgv7zp","lp4kbq","nyy6t3","1x8v948","11gm4sr","qp884c","qtupjr","1xehtqs","cpmyi3","wsedco","t4w8it","wvztp0","1wdcmm9","1jw2h00","1e2v14v","1qvqpya","1hyr0rn","1otp4ue","bauuta","1v0h1vv","l0sx42","44ma1r","1sf02cu","n4y8a3","17uy9ju","su29rr","wxv1ky","1e51vb9","15y4u46","18rq595","15vp31r","17jwhjc","jqs0eb","nl3xgs","1sfmned","n54gsm","g2dpu9","dssyaq","1faemvc","1quvyln","1h488k4","1wk22pj","keb6ko","17kd7k1","qtuq9w","1sz7f1","3xbm1q","1t4d809","1g9c3t6","13uxjh1","3qhlhx","dktezm","1jkrkqp","1nsf39q","1r3yuyk","18u02lh","s88rso","1c1n8y9","a7v7bg","1l1cmbh","1ptcf8o","1705ykp","yn6rqq","19r7k9a","1g3e2tp","ts7o3d","j5bmv3","19hrv0b","v5afo1","1uumflh","19472yc","1jmamkw","1ibjf8w","6dsnw","rscofg","hccdxs","129ieka","30f6bq","hayaxd","830lr1","1ph26zb","bdo1e3","1oqtngd","1pu6mgh","sdzhz0","dra4t4","dg1xue","1jkbq3e","3uqx1c","vryvz8","omtlku","1y6pad6","u396ce","vhaacq","1fhe71i","dchoa","3a1el7","17bgriv","hwrp0q","aq7t26","1y1si8h","1ui1yr1","1681gqy","1nqkx92","17pdsoj","14ddlyn","1yh5k7k","1mejm58","c8s8jf","zaeguf","186vgcq","1tuwoda","1i372ji","l0mr6q","16m4qbd","16nvmxp","9k840k","9hha48","1plhugt","j6j58x","9c48il","yuj7ox","a3eg0n","2rx0hf","sx1ncl","ig5k41","y3eibj","ldc65v","1ra4ae9","17lz76l","127m5if","6m4swb","apsz5z","dmxdy3","1243lc7","gghdy3","kb6ek6","cp1t42","10u7ok0","ljzex0","1e66cec","aka6wo","14h88dw","kolds8","14i15n5","7emp45","1voeqv3","ce0eob","zv399s","8htfrw","1k313ti","5y3fky","jdvgeo","1r0jp3o","1qj5k7i","1e3xzju","425kxk","1wy0swk","w11hzk","1wy5c6s","1ejph6k","1sub9u8","g12kzt","10q1v0t","umkuwl","1lq6gap","slwvg","r3voi0","1ab4m8l","gh02xl","nbt2qk","uqyfgo","118k7uw","gu7acc","1thxijt","tpdr31","1u6wobe","ne152m","1gnbxm8","yd0ru4","1x75tp5","1frc4dp","1q9p59w","1p6uqb4","p16gah","ie5gph","1x6ts8w","tqrv3o","18ius71","w9sxa9","19jaf0f","tsa8qb","qwnpyo","13vpj30","l5a6d5","30x1al","2624hu","1ttru0m","z2ziu0","156yg0s","1kwkyz1","8izqzl","e3vwkb","1y2qx1r","1t81opw","1dxvn08","ippcd5","o2u1rp","r4708y","6mx1we","197ibka","5co986","1uxc9wm","10w4cmq","ksdytk","10cfevg","4rl7n8","yclrc0","e34gyr","1p6c793","14rl6r7","yhvhgn","wwnzq7","4qrnub","vksdal","43n675","jfqafu","hv8wzy","ew238k","1mcz6rs","kiqq38","4rqjt4","1aqegpi","mkl4sq","v8ihio","ltksz0","1ehg09n","mbjodr","18gq957","k1eh9r","1pli8c9","fo6jl9","16e00wu","1rbxaki","5f28z3","18cgj4b","3psyay","1k9y58u","7ot1u9","1t9mjol","1hbz8zr","1vre3vf","7zwb5i","19q1b22","c39fza","zhfj22","1i9nm0d","1sp0la9","56h703","1yjd6zz","yye4f6","mvs6cu","a85cg3","if5ryn","1utj55e","jwlse","r8zfme","1bxzix6","10rs9zd","11elmdx","yectnb","mnb6b","1hf1n5x","qpanfl","bmzez7","1jf55zr","vfdmmq","qmatee","1n2hkk0","1onuibg","7s03nl","mh06d","u0cbyn","12joh2z","15mjbsc","khnxnk","gkfyl6","snxgz2","167y8vf","1kik1j3","swvccn","1qu5ghv","ktkvas","ym7uow","pctemc","u2zbdc","f34vqp","1tow3z1","f4hfxv","u4lszj","1qjjz28","z367kc","62ooa9","dfb9l1","lvs1sn","abhbob","wzwtjn","icracf","1bua84j","e8yuof","r40q5m","1wf6uba","1ixi7zi","t5atiq","ghqqy1","1z03kw5","s7wc9j","12u88pf","1izgy87","135cty3","t1jh93","1usvxzf","nn5sfl","oxfws5","gbbpxl","1nphd0d","1qow5qq","1nis4im","19ciiy9","q4js25","1xsx4v","8h2bqj","83rnc5","1w05dlt","l8j0sy","tw9vni","15knqrr","1rixw7n","1bi7s2a","zofdcm","1q4md7","sq96cv","1cgqlx0","ojfrx4","nkklup","1vikak5","1lgrx9s","14i0tr8","1yaj16b","1ey68z3","1ek91vj","nra6cz","ytp14l","1ucsb7l","1bo2b70","1gb29yo","rl9v3m","1w45t6m"]);
 const VOICE_VOCAB = {"$":0,";":1,":":2,",":3,".":4,"!":5,"?":6,"—":9,"…":10,"\"":11,"(":12,")":13,"“":14,"”":15," ":16,"̃":17,"ʣ":18,"ʥ":19,"ʦ":20,"ʨ":21,"ᵝ":22,"ꭧ":23,"A":24,"I":25,"O":31,"Q":33,"S":35,"T":36,"W":39,"Y":41,"ᵊ":42,"a":43,"b":44,"c":45,"d":46,"e":47,"f":48,"h":50,"i":51,"j":52,"k":53,"l":54,"m":55,"n":56,"o":57,"p":58,"q":59,"r":60,"s":61,"t":62,"u":63,"v":64,"w":65,"x":66,"y":67,"z":68,"ɑ":69,"ɐ":70,"ɒ":71,"æ":72,"β":75,"ɔ":76,"ɕ":77,"ç":78,"ɖ":80,"ð":81,"ʤ":82,"ə":83,"ɚ":85,"ɛ":86,"ɜ":87,"ɟ":90,"ɡ":92,"ɥ":99,"ɨ":101,"ɪ":102,"ʝ":103,"ɯ":110,"ɰ":111,"ŋ":112,"ɳ":113,"ɲ":114,"ɴ":115,"ø":116,"ɸ":118,"θ":119,"œ":120,"ɹ":123,"ɾ":125,"ɻ":126,"ʁ":128,"ɽ":129,"ʂ":130,"ʃ":131,"ʈ":132,"ʧ":133,"ʊ":135,"ʋ":136,"ʌ":138,"ɣ":139,"ɤ":140,"χ":142,"ʎ":143,"ʒ":147,"ʔ":148,"ˈ":156,"ˌ":157,"ː":158,"ʰ":162,"ʲ":164,"↓":169,"→":171,"↗":172,"↘":173,"ᵻ":177};
 /* ---------- Свой голос образца: открытая Kokoro-82M (Apache 2.0) прямо в браузере ---------- */
 const VOICE_BASE = 'https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/main/';
@@ -1336,6 +1390,225 @@ const Mel = {
     return '<div class="melbox"><svg viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '" role="img" aria-label="Мелодия по словам: серая линия образец, синяя линия ты">' + g + '</svg></div>';
   }
 };
+/* ---------- Разговор с репетитором ----------
+   Голосом по-английски с моделью Anthropic. Ключ пользователя хранится только в этом браузере.
+   Лимит: 30 минут в день, счётчик обнуляется в полночь по местному времени, разговор при этом не обрывается. */
+const TALK_LIMIT_MS = 30 * 60 * 1000;
+const TALK_MODELS = [['claude-haiku-5-5', 'Haiku 5.5: быстрый и дешёвый'], ['claude-sonnet-5-5', 'Sonnet 5.5: умнее, дороже']];
+const TALK_TOPICS = [
+  ['free', 'Свободная тема', 'anything the learner wants; start with a light personal question'],
+  ['intro', 'Знакомство', 'getting to know each other: work, city, hobbies'],
+  ['work', 'Работа и созвоны', 'a client call or a work meeting; the learner runs a video and marketing business'],
+  ['travel', 'Путешествия', 'travel plans, hiking, airports, hotels'],
+  ['cafe', 'Кафе и магазины', 'ordering food and coffee, shopping, small everyday situations'],
+  ['smalltalk', 'Small talk', 'casual American small talk: weekend, weather, sports, movies']
+];
+let T = null;          // текущий разговор
+let talkTick = null;
+
+function talkDay() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+function talkUsed() { return S.talk && S.talk.d === talkDay() ? S.talk.ms : 0; }
+function talkLeft() { return Math.max(0, TALK_LIMIT_MS - talkUsed()); }
+function talkAdd(ms) { const d = talkDay(); if (!S.talk || S.talk.d !== d) S.talk = { d, ms:0 }; S.talk.ms += ms; save(); }
+function mmss(ms) { const s = Math.ceil(ms / 1000); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
+
+function talkSave() { try { if (T) sessionStorage.setItem('ag.talk', JSON.stringify(Object.assign({}, T, { sr:null, busy:false, state:T.state === 'done' ? 'done' : 'idle' }))); else sessionStorage.removeItem('ag.talk'); } catch (e) {} }
+function talkRestore() { try { const t = JSON.parse(sessionStorage.getItem('ag.talk') || 'null'); if (t && t.msgs) { T = t; T.sr = null; T.last = Date.now(); if (T.state !== 'done') talkStartTick(); } } catch (e) {} }
+
+/* Запрос к Claude прямо из браузера */
+async function claudeAsk(system, messages, maxTokens) {
+  let r;
+  try {
+    r = await fetch('https://api.anthropic.com/v1/messages', {
+      method:'POST',
+      headers:{ 'content-type':'application/json', 'x-api-key':S.ak, 'anthropic-version':'2023-06-01', 'anthropic-dangerous-direct-browser-access':'true' },
+      body:JSON.stringify({ model:S.am || TALK_MODELS[0][0], max_tokens:maxTokens, system:[{ type:'text', text:system, cache_control:{ type:'ephemeral' } }], messages })
+    });
+  } catch (e) { throw { code:'api-net' }; }
+  if (!r.ok) { let d = ''; try { const j = await r.json(); d = (j.error && j.error.message) || ''; } catch (e) {} throw { code:'api', status:r.status, detail:d }; }
+  const j = await r.json();
+  return (j.content || []).filter(c => c.type === 'text').map(c => c.text).join('').trim();
+}
+function apiErrText(e) {
+  if (!e || e.code === 'api-net') return 'Нет связи с Anthropic. Проверь интернет.';
+  if (e.code !== 'api') return errText(e);
+  const d = String(e.detail || '');
+  if (e.status === 401) return 'Ключ не принят. Проверь, что скопировал его целиком, в настройках.';
+  if (/credit balance|billing/i.test(d)) return 'На аккаунте в консоли нет кредитов. Привяжи кредиты подписки Max или пополни баланс.';
+  if (e.status === 429) return 'Слишком много запросов подряд. Подожди минуту.';
+  if (e.status === 404 || /model/i.test(d)) return 'Модель недоступна для этого ключа: ' + d.slice(0, 120);
+  if (e.status === 529 || e.status >= 500) return 'Сервер Anthropic перегружен. Попробуй ещё раз через минуту.';
+  return 'Ошибка ' + e.status + (d ? ': ' + d.slice(0, 140) : '');
+}
+
+function talkSystem(topic) {
+  const t = TALK_TOPICS.find(x => x[0] === topic) || TALK_TOPICS[0];
+  return 'You are Sam, a friendly American English conversation tutor talking by voice with a Russian-speaking adult. '
+    + 'They already speak English and want to practice speaking naturally, with an American accent. '
+    + 'Speak only English. Keep every reply short: 1 to 3 sentences of natural spoken American English, contractions are welcome. '
+    + 'Always end with a question or a prompt that keeps them talking. Match their level; if they struggle, simplify. '
+    + 'Topic: ' + t[2] + '. '
+    + 'Their words come from automatic speech recognition, so ignore punctuation and capitalization; an odd or wrong word may be a recognition error caused by pronunciation. '
+    + 'After your reply, only if their last message had a clear grammar or word-choice mistake, or a word that looks like a pronunciation slip, add one new line starting with "FIX:" and a very short note in Russian: what they said and how to say it better. '
+    + 'Never write Russian outside the FIX line. No emojis, no lists, no stage directions.';
+}
+function talkReportPrompt() {
+  return 'Ниже расшифровка устного разговора ученика с репетитором английского. Реплики ученика получены распознаванием речи, '
+    + 'поэтому странное слово может означать, что ученик его неправильно произнёс. Напиши разбор для ученика по-русски. '
+    + 'Только обычный текст без markdown, без звёздочек и решёток. Разделы, каждый начинается со строки с двоеточием на конце:\n'
+    + 'Ошибки:\n- сказал: ... → лучше: ... (коротко почему). До 8 пунктов, самые важные.\n'
+    + 'Произношение:\n- слова, которые распознавание, похоже, услышало неверно, и какой звук проверить. До 5 пунктов или «замечаний нет».\n'
+    + 'Полезные фразы:\n- 3–5 естественных фраз по теме разговора с коротким переводом.\n'
+    + 'Итог:\n2 предложения: что получается хорошо и над чем работать.';
+}
+function talkSplit(txt) {
+  const i = txt.search(/\n\s*FIX:/i);
+  if (i < 0) return { text:txt.trim(), fix:'' };
+  return { text:txt.slice(0, i).trim(), fix:txt.slice(i).replace(/^\s*FIX:\s*/i, '').trim() };
+}
+function talkApiMessages() {
+  const m = [{ role:'user', content:'(The learner has just started the call. Greet them and start the conversation.)' }];
+  T.msgs.forEach(x => {
+    const role = x.who === 'me' ? 'user' : 'assistant', content = x.text;
+    if (m.length && m[m.length - 1].role === role) m[m.length - 1].content += '\n' + content; else m.push({ role, content });
+  });
+  return m;
+}
+
+/* Счётчик минут: идёт, пока разговор открыт и вкладка видна */
+function talkStartTick() {
+  clearInterval(talkTick); T.last = Date.now();
+  talkTick = setInterval(() => {
+    if (!T || T.state === 'done') { clearInterval(talkTick); return; }
+    const now = Date.now(), dt = now - (T.last || now); T.last = now;
+    if (document.visibilityState === 'visible' && dt > 0 && dt < 5000) talkAdd(dt);
+    const el = document.getElementById('talk-left'); if (el) el.textContent = mmss(talkLeft());
+    if (talkLeft() <= 0 && T.state === 'idle') talkFinish(true);
+  }, 1000);
+}
+
+async function talkSpeak(text) {
+  stopSay(); const tok = sayTok;
+  if ((S.nv && Voice.supported) || Clips.has(text, false)) {
+    try { const url = await Voice.get(text, false); if (tok !== sayTok) return; await Out.play(url); return; } catch (e) {}
+  }
+  browserSay(text, false);
+}
+async function talkReply() {
+  T.state = 'think'; T.err = ''; renderTalk();
+  try {
+    const raw = await claudeAsk(talkSystem(T.topic), talkApiMessages(), 300);
+    if (!T) return;
+    const { text, fix } = talkSplit(raw);
+    if (fix) { const last = [...T.msgs].reverse().find(x => x.who === 'me'); if (last) last.fix = fix; }
+    T.msgs.push({ who:'ai', text });
+    T.state = 'idle'; talkSave(); renderTalk(); talkSpeak(text);
+  } catch (e) { if (!T) return; T.state = 'idle'; T.err = apiErrText(e); renderTalk(); }
+}
+async function talkMic() {
+  if (!T || T.state === 'think' || T.state === 'done') return;
+  if (T.state !== 'rec') {
+    if (talkLeft() <= 0) { T.err = 'Лимит на сегодня закончился. Новые 30 минут будут после полуночи.'; renderTalk(); return; }
+    if (!SRClass) { T.err = 'В этом браузере нет распознавания речи. Открой страницу в Safari или Chrome.'; renderTalk(); return; }
+    stopSay(); T.err = ''; T.srFix = false;
+    try { T.sr = srStart(); T.state = 'rec'; renderTalk(); T.auto = setTimeout(talkMic, 60000); }
+    catch (e) { T.err = errText(e); T.srFix = IOS; renderTalk(); }
+    return;
+  }
+  clearTimeout(T.auto); T.state = 'think'; renderTalk();
+  let res; try { res = await T.sr.stop(); } catch (e) { res = { finals:[], err:'aborted' }; } T.sr = null;
+  const said = (res.finals || []).map(a => a[0]).join(' ').replace(/\s+/g, ' ').trim();
+  if (!said) { T.state = 'idle'; T.err = res.err ? errText({ code:'sr-' + res.err }) : 'Не расслышал. Нажми микрофон и скажи ещё раз.'; T.srFix = IOS && /aborted/.test(String(res.err)); renderTalk(); return; }
+  T.msgs.push({ who:'me', text:said }); talkSave();
+  talkReply();
+}
+async function talkFinish(byLimit) {
+  if (!T) return;
+  if (T.sr) { try { T.sr.abort(); } catch (e) {} T.sr = null; }
+  clearTimeout(T.auto); stopSay();
+  T.state = 'done'; T.byLimit = !!byLimit; clearInterval(talkTick);
+  const mine = T.msgs.filter(x => x.who === 'me').length;
+  if (mine < 2) { T.report = ''; talkSave(); renderTalk(); return; }
+  T.reporting = true; renderTalk();
+  const script = T.msgs.map(x => (x.who === 'me' ? 'Ученик: ' : 'Репетитор: ') + x.text).join('\n');
+  try { T.report = await claudeAsk(talkReportPrompt(), [{ role:'user', content:script }], 1200); }
+  catch (e) { T.reportErr = apiErrText(e); }
+  T.reporting = false; talkSave(); renderTalk();
+}
+function renderTalk() { if (!P && (location.hash || '').slice(1) === 'talk') render(); }
+
+function reportHtml(txt) {
+  let h = '', list = false;
+  String(txt).split('\n').map(x => x.trim()).filter(Boolean).forEach(line => {
+    const l = line.replace(/[*#]/g, '');
+    if (/^[-•]\s*/.test(l)) { if (!list) { h += '<ul class="rep">'; list = true; } h += '<li>' + esc(l.replace(/^[-•]\s*/, '')) + '</li>'; return; }
+    if (list) { h += '</ul>'; list = false; }
+    h += /:$/.test(l) && l.length < 40 ? '<h3>' + esc(l.slice(0, -1)) + '</h3>' : '<p>' + esc(l) + '</p>';
+  });
+  return h + (list ? '</ul>' : '');
+}
+
+function viewTalk() {
+  if (!S.ak) return '<h1>Разговор с репетитором</h1><p class="muted">Говоришь по-английски, репетитор отвечает голосом и ведёт беседу. В конце разбор ошибок по-русски.</p>'
+    + '<div class="note warn"><b>Нужен ключ Anthropic.</b> Вставь его в настройках, в разделе «Разговор с репетитором».</div><a class="btn primary wide" href="#settings" style="margin-top:12px;text-decoration:none">Открыть настройки</a>';
+  if (!T) {
+    const left = talkLeft();
+    return '<h1>Разговор с репетитором</h1><p class="muted">Говоришь только по-английски, репетитор отвечает голосом. Ошибки он поправит коротко по ходу, полный разбор будет в конце.</p>'
+      + '<div class="stats"><div class="stat"><b>' + mmss(left) + '</b><span>осталось сегодня</span></div><div class="stat"><b>30:00</b><span>в день, сброс в полночь</span></div></div>'
+      + '<label class="f" for="talk-topic">Тема</label><select class="in" id="talk-topic">' + TALK_TOPICS.map(t => '<option value="' + t[0] + '"' + (t[0] === (S.tt || 'free') ? ' selected' : '') + '>' + esc(t[1]) + '</option>').join('') + '</select>'
+      + (!S.nv ? '<p class="hint">Голос репетитора: ' + (Voice.supported ? 'сейчас читает голос устройства. Нейроголос (92 МБ, настройки) звучит естественнее.' : 'голос устройства.') + '</p>' : '')
+      + '<button class="btn primary wide" data-act="talk-start" style="margin-top:14px"' + (left <= 0 ? ' disabled' : '') + '>' + (left <= 0 ? 'Лимит на сегодня закончился' : 'Начать разговор') + '</button>';
+  }
+  let h = '<div class="ptop"><button class="x" data-act="talk-close" aria-label="Выйти из разговора">×</button><div class="bar"><i style="width:' + Math.round(100 * talkUsed() / TALK_LIMIT_MS) + '%"></i></div><div class="count" id="talk-left">' + mmss(talkLeft()) + '</div></div>';
+  h += '<div class="chat">' + T.msgs.map(x => '<div class="bub ' + x.who + '"' + (x.who === 'ai' ? ' lang="en"' : ' lang="en"') + '>' + esc(x.text)
+    + (x.who === 'ai' ? ' <button class="btn small rp" data-act="talk-say" data-i="' + T.msgs.indexOf(x) + '" aria-label="Повторить">↻</button>' : '')
+    + (x.fix ? '<div class="fix" lang="ru">' + esc(x.fix) + '</div>' : '') + '</div>').join('')
+    + (T.state === 'think' ? '<div class="bub ai think" aria-live="polite">…</div>' : '') + '</div>';
+  if (T.state === 'done') {
+    h += '<div class="card" style="margin-top:14px"><b>' + (T.byLimit ? 'Лимит на сегодня закончился.' : 'Разговор закончен.') + '</b>';
+    if (T.reporting) h += '<p class="muted">Готовлю разбор…</p>';
+    else if (T.report) h += reportHtml(T.report);
+    else if (T.reportErr) h += '<p style="color:var(--bad)">' + esc(T.reportErr) + '</p><button class="btn small" data-act="talk-report">Попробовать ещё раз</button>';
+    else h += '<p class="muted">Слишком короткий разговор для разбора.</p>';
+    h += '<div class="row" style="margin-top:12px"><button class="btn primary" data-act="talk-new">Новый разговор</button></div></div>';
+    return h;
+  }
+  const rec = T.state === 'rec', busy = T.state === 'think';
+  h += '<div class="micwrap"><button class="mic' + (rec ? ' rec' : busy ? ' busy' : '') + '" data-act="talk-mic" aria-label="' + (rec ? 'Остановить и отправить' : 'Говорить') + '"' + (busy ? ' disabled' : '') + '>' + (rec ? STOP_SVG : MIC_SVG) + '</button>'
+    + '<div class="status" role="status"' + (T.err ? ' style="color:var(--bad)"' : '') + '>' + esc(T.err || (rec ? 'Говори. Нажми ещё раз, чтобы отправить' : busy ? 'Репетитор думает' : 'Нажми и отвечай')) + '</div>'
+    + (T.srFix ? '<button class="btn small" data-act="talk-reload" style="margin-top:10px">Перезапустить распознавание</button>' : '') + '</div>';
+  h += '<div class="pfoot"><button class="btn" data-act="talk-end">Закончить и разобрать</button></div>';
+  return h;
+}
+
+const TALK_ACT = {
+  'talk-start'() {
+    if (talkLeft() <= 0) return;
+    const sel = $('#talk-topic'); S.tt = sel ? sel.value : 'free'; save();
+    T = { topic:S.tt, msgs:[], state:'idle', err:'' }; talkStartTick(); talkSave(); talkReply();
+  },
+  'talk-mic'() { talkMic(); },
+  'talk-say'(d) { const x = T && T.msgs[+d.i]; if (x) talkSpeak(x.text); },
+  'talk-end'() { talkFinish(false); },
+  'talk-report'() { if (T) { T.reportErr = ''; T.state = 'idle'; talkFinish(false); } },
+  'talk-new'() { T = null; talkSave(); render(); },
+  'talk-close'() { ask('Выйти из разговора? Разбор не будет готов.', 'Выйти', () => { if (T && T.sr) { try { T.sr.abort(); } catch (e) {} } stopSay(); clearInterval(talkTick); T = null; talkSave(); render(); }); },
+  'talk-reload'() { talkSave(); location.reload(); },
+  async 'ak-save'() {
+    const v = ($('#ak') || {}).value; S.ak = String(v || '').trim(); S.am = ($('#am') || {}).value || TALK_MODELS[0][0]; save();
+    const m = $('#ak-msg'); if (!S.ak) { if (m) m.textContent = 'Ключ убран.'; return; }
+    if (m) { m.textContent = 'Проверяю…'; m.style.color = ''; }
+    try { await claudeAsk('Reply with one word.', [{ role:'user', content:'Say OK.' }], 5); if (m) { m.textContent = 'Ключ работает. Можно разговаривать.'; m.style.color = 'var(--good)'; } }
+    catch (e) { if (m) { m.textContent = apiErrText(e); m.style.color = 'var(--bad)'; } }
+  },
+  'ak-clear'() { ask('Убрать ключ Anthropic с этого устройства?', 'Убрать', () => { S.ak = ''; save(); render(); }); }
+};
+function talkSettings() {
+  return '<h2>Разговор с репетитором</h2><p class="muted small">Ключ Anthropic: console.anthropic.com → API Keys. Кредиты подписки Max привязываются к консоли на claude.ai: Settings → Billing. Ключ хранится только на этом устройстве, запросы идут напрямую в Anthropic.</p>'
+    + '<label class="f" for="ak">Ключ</label><input class="in" id="ak" type="password" autocomplete="off" spellcheck="false" value="' + esc(S.ak || '') + '" placeholder="sk-ant-...">'
+    + '<label class="f" for="am">Модель</label><select class="in" id="am">' + TALK_MODELS.map(m => '<option value="' + m[0] + '"' + (m[0] === (S.am || TALK_MODELS[0][0]) ? ' selected' : '') + '>' + esc(m[1]) + '</option>').join('') + '</select>'
+    + '<div class="row" style="margin-top:14px"><button class="btn primary" data-act="ak-save">Сохранить и проверить</button>' + (S.ak ? '<button class="btn" data-act="ak-clear">Убрать ключ</button>' : '') + '</div><div id="ak-msg" class="hint" role="status"></div>';
+}
 
 </script>
 <script>
@@ -1357,7 +1630,7 @@ const markup = t => esc(t).replace(/\[([^\]]+)\]/g, '<mark class="hs">$1</mark>'
 const hasMark = t => /[\[{~_↗↘|]/.test(t || '');
 const normPh = p => String(p || '').replace(/[ˈˌː.\s]/g, '').replace(/ɹ/g, 'r').replace(/ɡ/g, 'g');
 
-function fresh() { return { v:1, key:'', region:'eastus', voice:'en-US-AndrewNeural', ph:{}, lessons:{}, days:{}, scans:[], reps:0, custom:'', tests:{}, own:false, nv:'', dv:'', cv:'' }; }
+function fresh() { return { v:1, key:'', region:'eastus', voice:'en-US-AndrewNeural', ph:{}, lessons:{}, days:{}, scans:[], reps:0, custom:'', tests:{}, own:false, nv:'', dv:'', cv:'', ak:'', am:'', tt:'free', talk:null }; }
 function load() {
   try { const o = JSON.parse(localStorage.getItem(LS_KEY) || 'null'); return Object.assign(fresh(), o && typeof o === 'object' ? o : {}); }
   catch (e) { return fresh(); }
@@ -1558,14 +1831,39 @@ async function azureTTS(text, slow, voice) {
 
 /* ---------- Воспроизведение ---------- */
 const out = new Audio(); out.preload = 'auto';
+/* На айфоне звук через <audio> ломает распознавание речи Safari: после него каждая запись обрывается с «aborted»
+   (ошибка WebKit 321436). Поэтому там играем через Web Audio и усыпляем его перед записью. */
+const IOS = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
+const Out = {
+  ctx:null, src:null, bufs:new Map(), playing:false, url:'', t0:0,
+  ac() { if (!this.ctx) { const C = window.AudioContext || window.webkitAudioContext; this.ctx = C ? new C() : null; } return this.ctx; },
+  async play(url) {
+    if (!IOS || !this.ac()) { out.src = url; return out.play(); }
+    if (this.ctx.state !== 'running') { try { await this.ctx.resume(); } catch (e) {} }
+    let b = this.bufs.get(url);
+    if (!b) {
+      const ab = await (await fetch(url)).arrayBuffer();
+      b = await new Promise((res, rej) => { const p = this.ctx.decodeAudioData(ab, res, rej); if (p && p.then) p.then(res, rej); });
+      this.bufs.set(url, b); if (this.bufs.size > 40) this.bufs.delete(this.bufs.keys().next().value);
+    }
+    this.stop();
+    const s = this.ctx.createBufferSource(); s.buffer = b; s.connect(this.ctx.destination);
+    s.onended = () => { if (this.src === s) { this.src = null; this.playing = false; } };
+    s.start(); this.src = s; this.playing = true; this.url = url; this.t0 = this.ctx.currentTime;
+  },
+  stop() { if (this.src) { try { this.src.stop(); } catch (e) {} this.src = null; } this.playing = false; try { out.pause(); } catch (e) {} },
+  quiet() { this.stop(); if (this.ctx && this.ctx.state === 'running') this.ctx.suspend().catch(() => {}); },
+  state() { return IOS && this.ctx ? { paused:!this.playing, t:this.playing ? Math.round((this.ctx.currentTime - this.t0) * 100) / 100 : 0, blob:/^blob:/.test(this.url) } : { paused:out.paused, t:Math.round(out.currentTime * 100) / 100, blob:/^blob:/.test(out.src) }; }
+};
 const ttsCache = new Map();
 let unlocked = false;
 function unlockAudio() {
   if (unlocked) return; unlocked = true;
+  if (IOS) { const c = Out.ac(); if (c && c.state !== 'running') c.resume().catch(() => {}); return; }
   try { out.src = URL.createObjectURL(wavBlob(new Float32Array(800), 16000)); const p = out.play(); if (p && p.catch) p.catch(() => {}); } catch (e) {}
 }
 let sayTok = 0, sayWait = '';
-function stopSay() { sayTok++; if (sayWait) { sayWait = ''; markSay(); } try { out.pause(); } catch (e) {} try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch (e) {} }
+function stopSay() { sayTok++; if (sayWait) { sayWait = ''; markSay(); } Out.stop(); try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch (e) {} }
 /* Английские голоса устройства, лучшие первыми. Игрушечные голоса macOS и чужие языки не берём. */
 const TOY_VOICE = /Albert|Bad News|Bahh|Bells|Boing|Bubbles|Cellos|Deranged|Good News|Hysterical|Jester|Organ|Pipe|Superstar|Trinoids|Whisper|Wobble|Zarvox|Junior|Ralph|Fred|Kathy|Princess/i;
 function enVoices() {
@@ -1594,7 +1892,7 @@ async function say(text, slow) {
       let url = ttsCache.get(k);
       if (!url) { url = URL.createObjectURL(await azureTTS(text, slow)); ttsCache.set(k, url); }
       if (tok !== sayTok) return true;
-      out.src = url; await out.play(); return true;
+      await Out.play(url); return true;
     } catch (e) { if (tok !== sayTok) return true; /* падаем на свой голос или голос устройства */ }
   }
   if ((S.nv && Voice.supported) || Clips.has(text, slow)) {
@@ -1603,7 +1901,7 @@ async function say(text, slow) {
       const url = await Voice.get(text, slow);
       if (tok !== sayTok) return true;
       sayWait = ''; markSay();
-      out.src = url; await out.play(); return true;
+      await Out.play(url); return true;
     } catch (e) { if (tok !== sayTok) return true; sayWait = ''; markSay(); /* нейроголос не поднялся: читаем голосом устройства */ }
   }
   return browserSay(text, slow);
@@ -1619,7 +1917,7 @@ function warmCur() {
   if (Clips.has(t, false)) { Clips.get(t, false).catch(() => {}); Clips.get(t, true).catch(() => {}); }
   else if (S.nv) Voice.warm(t);
 }
-function playUrl(url) { stopSay(); out.src = url; const p = out.play(); if (p && p.catch) p.catch(() => {}); }
+function playUrl(url) { stopSay(); Promise.resolve(Out.play(url)).catch(() => {}); }
 
 /* ---------- Базовый режим: распознавание браузера, проверка по словам ---------- */
 const CANON = {}; HOMO.forEach(g => g.forEach(x => { CANON[x] = g[0]; }));
@@ -1670,6 +1968,7 @@ let srLive = null;
    пока человек не нажал стоп. */
 function srStart() {
   if (srLive) { try { srLive.abort(); } catch (e) {} srLive = null; }
+  Out.quiet();
   const all = []; let snap = [], err = null, stopping = false, restarts = 0, done, fin = false;
   const ended = new Promise(res => { done = v => { if (!fin) { fin = true; res(v); } }; });
   function spawn() {
@@ -1726,14 +2025,36 @@ function phTip(p, alt) {
   if (p.length > 1 && p.endsWith('r')) return PH_TIP.r;
   return 'Звук просел. Послушай образец медленно и повтори за ним.';
 }
+/* Словарь «звуки → слово» (25 тысяч частых слов, тем же espeak): показать, на какое слово стало похоже */
+const Words = {
+  map:null, loading:false,
+  norm(p) { return { 'ɔ':'ɑ', 'o':'ɑ', 'e':'ɛ', 'a':'ɑ' }[p] || p; },
+  load() {
+    if (this.map || this.loading) return; this.loading = true;
+    fetch('words-v1.json').then(r => r.ok ? r.json() : null).then(j => { if (j) { this.map = j; if (P && P.R) render(); } }).catch(() => {}).finally(() => { this.loading = false; });
+  },
+  like(w, i, alt) {
+    if (!this.map) { this.load(); return ''; }
+    const key = w.ph.map((p, k) => this.norm(k === i ? alt : p.p)).join(' '), hit = this.map[key];
+    return hit && hit !== String(w.w).toLowerCase().replace(/[^a-z']/g, '') ? hit : '';
+  }
+};
 function tipsFor(item, R) {
   const tips = [];
   if (R.engine !== 'browser') {
     const low = [];
-    R.words.forEach(w => { if (w.err === 'Omission' || w.err === 'Insertion') return; w.ph.forEach(p => { if (p.score < 60 && !p.soft) low.push({ p:p.p, alt:p.alt, score:p.score, w:w.w }); }); });
+    R.words.forEach(w => { if (w.err === 'Omission' || w.err === 'Insertion') return; w.ph.forEach((p, i) => { if (p.score < 60 && !p.soft) low.push({ p:p.p, alt:p.alt, score:p.score, w:w.w, wd:w, i }); }); });
     low.sort((a, b) => a.score - b.score);
     const seen = new Set();
-    for (const x of low) { const k = x.p + '>' + x.alt; if (seen.has(k) || seen.has(x.p + '>')) continue; seen.add(k); const tx = phTip(x.p, x.alt), isR = x.alt === 'р' || tx === PH_TIP.r; if (isR && tips.some(t => t.r && t.word === x.w)) continue; tips.push({ sym:x.p, text:tx, word:x.w, r:isR }); if (tips.length === 3) break; }
+    for (const x of low) {
+      const k = x.p + '>' + x.alt; if (seen.has(k) || seen.has(x.p + '>')) continue; seen.add(k);
+      const tx = phTip(x.p, x.alt), isR = x.alt === 'р' || tx === PH_TIP.r; if (isR && tips.some(t => t.r && t.word === x.w)) continue;
+      const like = x.alt ? Words.like(x.wd, x.i, x.alt) : '';
+      const head = like ? '«' + x.w + '» прозвучало как «' + like + '».' : x.alt ? 'В «' + x.w + '» вместо ' + x.p + ' вышло ' + x.alt + '.' : 'В «' + x.w + '» просел звук ' + x.p + '.';
+      const nat = NATIVE[x.p] || (x.p.length > 1 && x.p.endsWith('r') ? NATIVE.r : '');
+      tips.push({ sym:x.p, head, text:nat && tx === PH_TIP[x.p] ? '' : tx, native:nat, r:isR, word:x.w });
+      if (tips.length === 3) break;
+    }
     const miss = R.words.filter(w => w.err === 'Omission').map(w => w.w);
     if (miss.length) tips.push({ sym:'∅', text:'Пропущено: ' + miss.join(', ') + '. Прочитай фразу целиком.' });
     if (R.flu != null && R.flu < 70 && R.words.length > 3) tips.push({ sym:'‿', text:'Много пауз между словами. Сцепляй слова и говори одной волной.' });
@@ -1797,7 +2118,7 @@ function errText(e) {
   if (c === 'sr-network') return 'Распознавание браузера не дозвонилось до сервера. Проверь интернет.';
   if (c === 'sr-no-speech') return 'Тебя не слышно. Говори сразу после нажатия.';
   if (c === 'sr-audio-capture') return 'Браузер не смог открыть микрофон. Закрой другие приложения с микрофоном и повтори.';
-  if (c === 'sr-aborted' || c === 'sr-start') return 'Распознавание оборвалось, ничего не успело услышать (' + c.replace('sr-', '') + (d ? ', ' + d : '') + '). Нажми микрофон ещё раз.';
+  if (c === 'sr-aborted' || c === 'sr-start') return IOS ? 'Айфон оборвал распознавание (' + c.replace('sr-', '') + (d ? ', ' + d : '') + '). В свежих iOS так бывает после звука на странице. Нажми «Перезапустить распознавание»: страница перезагрузится и вернётся к этой фразе.' : 'Распознавание оборвалось, ничего не успело услышать (' + c.replace('sr-', '') + (d ? ', ' + d : '') + '). Нажми микрофон ещё раз.';
   return 'Что-то пошло не так' + (c ? ' (' + String(c).slice(0, 30) + ')' : e && e.name ? ' (' + String(e.name).slice(0, 30) + ')' : '') + '. Попробуй ещё раз.';
 }
 
@@ -1858,7 +2179,7 @@ function logView(e) {
 async function micToggle() {
   if (!P || P.done || P.state === 'busy' || P.state === 'starting') return;
   if (P.state === 'idle') {
-    stopSay(); P.R = null; P.msg = ''; P.err = false;
+    stopSay(); P.R = null; P.msg = ''; P.err = false; P.srFix = false;
     const m = mode();
     if (m === 'none') { P.err = true; P.msg = 'В этом браузере нет ни микрофона, ни распознавания. Открой страницу по https в Chrome или Safari.'; return render(); }
     P.engine = m; P.state = 'starting';
@@ -1868,7 +2189,7 @@ async function micToggle() {
       if (!P) { Rec.stop(); Rec.close(); return; }
       P.state = 'rec'; render(); meter();
       autoStop = setTimeout(micToggle, 30000);
-    } catch (e) { if (!P) return; P.err = true; P.msg = errText(e); P.state = 'idle'; render(); }
+    } catch (e) { if (!P) return; P.err = true; P.msg = errText(e); P.srFix = IOS && m === 'browser' && !!e && e.code === 'sr-start'; P.state = 'idle'; render(); }
     return;
   }
   clearTimeout(autoStop);
@@ -1890,7 +2211,7 @@ async function micToggle() {
     if (!P) return;
     P.R = R; P.sel = worstWord(R); P.msg = ''; commit(item, R);
     try { P.logId = logAdd(item, R, take && take.dur > 0.3 ? take : null); } catch (e) {}
-  } catch (e) { if (!P) return; P.err = true; P.msg = errText(e); }
+  } catch (e) { if (!P) return; P.err = true; P.msg = errText(e); P.srFix = IOS && P.engine === 'browser' && !!e && (e.code === 'sr-aborted' || e.code === 'sr-start'); }
   P.state = 'idle'; render();
 }
 function nextItem(step) {
@@ -1972,7 +2293,8 @@ function viewResult(item) {
   if (own) h += melBlock();
   const tips = tipsFor(item, R);
   if (own && P.logId) h += '<div class="row" style="margin-top:10px"><button class="btn small" data-act="log-dl" data-id="' + P.logId + '">Скачать запись и разбор</button></div>';
-  if (tips.length) h += '<ul class="tips">' + tips.map(t => '<li><span class="ipa">' + esc(t.sym) + '</span><span>' + esc(t.text) + (t.word ? ' <span class="muted">Слово: ' + esc(t.word) + '.</span>' : '') + '</span></li>').join('') + '</ul>';
+  if (tips.length) h += '<ul class="tips">' + tips.map(t => '<li><span class="ipa">' + esc(t.sym) + '</span><span>' + (t.head ? '<b>' + esc(t.head) + '</b> ' : '') + esc(t.text)
+    + (t.native ? (t.text ? '<br>' : '') + '<span class="muted">Как у носителей: ' + esc(t.native) + '</span>' : '') + (t.word && !t.head ? ' <span class="muted">Слово: ' + esc(t.word) + '.</span>' : '') + '</span></li>').join('') + '</ul>';
   return h + '</div>';
 }
 const MIC_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
@@ -1989,33 +2311,42 @@ function earSay(word) {
   const ok = earVoices(word), v = ok[Math.floor(Math.random() * ok.length)] || NVOICES[0][0];
   if ((S.nv && Voice.supported) || Clips.has(word + '.', false, v)) {
     sayWait = 'norm'; markSay();
-    Voice.ask(word + '.', false, v, true).then(url => { if (tok !== sayTok) return; sayWait = ''; markSay(); out.src = url; out.play().catch(() => {}); })
+    Voice.ask(word + '.', false, v, true).then(url => { if (tok !== sayTok) return; sayWait = ''; markSay(); Promise.resolve(Out.play(url)).catch(() => {}); })
       .catch(() => { if (tok !== sayTok) return; sayWait = ''; markSay(); browserSay(word, false); });
     return;
   }
   if (!browserSay(word, false) && P) { P.msg = 'На этом устройстве нет английского голоса. Включи нейроголос в настройках.'; P.err = true; render(); }
 }
+/* Каждый раунд берёт случайную пару урока, чтобы не слушать шесть раз одно и то же */
+function earPool(it, l) {
+  const ok = p => !(S.nv || CLIPSET.size) || (earVoices(p.a).length && earVoices(p.b).length);
+  const pool = (l && l.pairs ? l.pairs.map(p => ({ a:plain(p[0]), b:plain(p[1]) })) : []).filter(ok);
+  if (ok(it) && !pool.some(p => p.a === it.a && p.b === it.b)) pool.unshift({ a:it.a, b:it.b });
+  return pool.length ? pool : [{ a:it.a, b:it.b }];
+}
+function earNew() { return { n:0, ok:0, cur:null, picked:null, pa:null, last:-1 }; }
+function earPair(it) { return (P.ear && P.ear.pa) || earPool(it, it.lesson && L(it.lesson))[0]; }
 function viewEar(it, l) {
-  if ((S.nv || CLIPSET.size) && (!earVoices(it.a).length || !earVoices(it.b).length))
+  if ((S.nv || CLIPSET.size) && (!earVoices(it.a).length || !earVoices(it.b).length) && earPool(it, l).length < 2)
     return '<div class="card"><div class="kind">Пара' + (l ? '. Урок: ' + esc(l.name) : '') + '</div><p class="target" lang="en">' + esc(it.a) + '<span class="sep">/</span>' + esc(it.b) + '</p>'
       + '<div class="listen"><button class="btn" data-act="say">Слушать</button><button class="btn" data-act="say-slow">Медленно</button></div>'
       + '<p class="muted small" style="margin:12px 0 0">Эту пару нейроголос произносит недостаточно чётко, поэтому слух на ней не тренируем. Послушай и повтори вслух.</p></div>';
-  const E = P.ear || (P.ear = { n:0, ok:0, cur:null, picked:null });
+  const E = P.ear || (P.ear = earNew()), pa = earPair(it);
   const done = E.n >= EAR_ROUNDS && E.picked == null;
   let h = '<div class="card"><div class="kind">Слух: какое слово прозвучало?' + (l ? ' Урок: ' + esc(l.name) : '') + '</div>';
   if (done) {
     h += '<p class="verdict" style="margin:8px 0 4px">' + E.ok + ' из ' + EAR_ROUNDS + '</p><p class="muted small" style="margin:0">' + (E.ok === EAR_ROUNDS ? 'Разницу слышишь уверенно. Теперь её надо так же чётко произносить во фразах.' : E.ok >= EAR_ROUNDS - 1 ? 'Почти всегда слышишь разницу.' : 'Разница пока сливается. Послушай оба слова медленно и пройди ещё раз.') + '</p>';
     h += '<div class="row" style="margin-top:12px"><button class="btn" data-act="ear-again">Ещё раз</button></div>';
   } else {
-    h += '<p class="muted small" style="margin:4px 0 12px">' + (E.n === 0 && !E.cur ? 'Нажми «Сыграть слово». Прозвучит одно из двух, разными голосами. Выбери, какое.' : 'Слово ' + Math.min(E.n + (E.picked == null ? 1 : 0), EAR_ROUNDS) + ' из ' + EAR_ROUNDS + '. Верно: ' + E.ok + '.') + '</p>';
-    h += '<div class="ear">' + ['a', 'b'].map(k => { const w = it[k], st = E.picked == null ? '' : k === E.cur ? ' right' : k === E.picked ? ' wrong' : '';
+    h += '<p class="muted small" style="margin:4px 0 12px">' + (E.n === 0 && !E.cur ? 'Нажми «Сыграть слово». Прозвучит слово из одной из пар урока, разными голосами. Выбери, какое.' : 'Слово ' + Math.min(E.n + (E.picked == null ? 1 : 0), EAR_ROUNDS) + ' из ' + EAR_ROUNDS + '. Верно: ' + E.ok + '.') + '</p>';
+    h += '<div class="ear">' + ['a', 'b'].map(k => { const w = pa[k], st = E.picked == null ? '' : k === E.cur ? ' right' : k === E.picked ? ' wrong' : '';
       return '<button class="btn earw' + st + '" data-act="ear-pick" data-w="' + k + '" lang="en"' + (!E.cur || E.picked != null ? ' disabled' : '') + '>' + esc(w) + '</button>'; }).join('') + '</div>';
-    if (E.picked != null) h += '<div class="note' + (E.picked === E.cur ? '' : ' err') + '" role="status" style="margin-top:12px">' + (E.picked === E.cur ? 'Верно, это ' : 'Нет, прозвучало ') + '<b lang="en">' + esc(it[E.cur]) + '</b>.</div>';
+    if (E.picked != null) h += '<div class="note' + (E.picked === E.cur ? '' : ' err') + '" role="status" style="margin-top:12px">' + (E.picked === E.cur ? 'Верно, это ' : 'Нет, прозвучало ') + '<b lang="en">' + esc(pa[E.cur]) + '</b>.</div>';
     h += '<div class="row" style="margin-top:12px">' + (E.picked != null || !E.cur
       ? '<button class="btn primary' + (sayWait === 'norm' ? ' wait' : '') + '" data-act="ear-next">' + (E.cur ? 'Следующее слово' : 'Сыграть слово') + '</button>'
       : '<button class="btn' + (sayWait === 'norm' ? ' wait' : '') + '" data-act="ear-play">Сыграть ещё раз</button>') + '</div>';
   }
-  h += '<div class="listen" style="margin-top:14px"><span class="muted small">Сравнить:</span><button class="btn small" data-act="ear-hear" data-w="a" lang="en">' + esc(it.a) + '</button><button class="btn small" data-act="ear-hear" data-w="b" lang="en">' + esc(it.b) + '</button></div>';
+  h += '<div class="listen" style="margin-top:14px"><span class="muted small">Сравнить:</span><button class="btn small" data-act="ear-hear" data-w="a" lang="en">' + esc(pa.a) + '</button><button class="btn small" data-act="ear-hear" data-w="b" lang="en">' + esc(pa.b) + '</button></div>';
   if (l) h += '<details class="how"><summary>' + (l.pro ? 'Как это делать' : 'Как делать этот звук') + '</summary><ol class="steps">' + l.how.map(x => '<li>' + esc(x) + '</li>').join('') + '</ol></details>';
   return h + '</div>';
 }
@@ -2030,7 +2361,7 @@ function viewPlayer() {
   if (P.done) return viewDone();
   const it = cur(), l = it.lesson && L(it.lesson);
   if (mode() === 'own' && (it.kind === 'pair' || it.kind === 'words')) {
-    const last = P.i === P.queue.length - 1, E = P.ear, ready = it.kind === 'words' || (S.nv && (!earVoices(it.a).length || !earVoices(it.b).length)) || (E && E.n >= EAR_ROUNDS && E.picked == null);
+    const last = P.i === P.queue.length - 1, E = P.ear, ready = it.kind === 'words' || ((S.nv || CLIPSET.size) && (!earVoices(it.a).length || !earVoices(it.b).length) && earPool(it, l).length < 2) || (E && E.n >= EAR_ROUNDS && E.picked == null);
     return '<div class="ptop"><button class="x" data-act="close" aria-label="Закрыть тренировку">×</button><div class="bar"><i style="width:' + Math.round(100 * P.i / P.queue.length) + '%"></i></div><div class="count">' + (P.i + 1) + ' / ' + P.queue.length + '</div></div>'
       + (it.kind === 'pair' ? viewEar(it, l) : viewEcho(it, l))
       + '<div class="pfoot">' + (ready ? '' : '<button class="btn ghost" data-act="next">Пропустить</button>') + (ready ? '<button class="btn primary" data-act="next">' + (last ? 'Закончить' : 'Дальше') + '</button>' : '') + '</div>';
@@ -2048,7 +2379,8 @@ function viewPlayer() {
     + (l && learn ? '<details class="how"><summary>' + (l.pro ? 'Как это делать' : 'Как делать этот звук') + '</summary><ol class="steps">' + l.how.map(s => '<li>' + esc(s) + '</li>').join('') + '</ol></details>' : '')
     + '</div>';
   h += '<div class="micwrap"><button class="mic' + (rec ? ' rec' : busy ? ' busy' : '') + '" data-act="mic" aria-label="' + (rec ? 'Остановить запись' : 'Записать') + '"' + (busy ? ' disabled' : '') + '>' + (rec ? STOP_SVG : MIC_SVG) + '</button>'
-    + '<div class="status' + (P.err ? ' err' : '') + '" role="status"' + (P.err ? ' style="color:var(--bad)"' : '') + '>' + status + '</div></div>';
+    + '<div class="status' + (P.err ? ' err' : '') + '" role="status"' + (P.err ? ' style="color:var(--bad)"' : '') + '>' + status + '</div>'
+    + (P.srFix ? '<button class="btn small" data-act="sr-reload" style="margin-top:10px">Перезапустить распознавание</button>' : '') + '</div>';
   h += viewResult(it);
   const last = P.i === P.queue.length - 1;
   h += '<div class="pfoot">' + (P.R ? '<button class="btn" data-act="mic">Ещё раз</button>' : '<button class="btn ghost" data-act="next">Пропустить</button>')
@@ -2095,6 +2427,7 @@ function viewToday() {
   h += '<div class="stats"><div class="stat"><b>' + st + '</b><span>' + plural(st, 'день', 'дня', 'дней') + ' подряд</span></div><div class="stat"><b>' + S.reps + '</b><span>' + plural(S.reps, 'запись', 'записи', 'записей') + ' всего</span></div><div class="stat"><b>' + (avg == null ? '—' : avg) + '</b><span>средняя оценка</span></div></div>';
   h += modeNote();
   h += '<h2>Быстрый старт</h2><div class="list">'
+    + '<a class="item" href="#talk" style="text-decoration:none;color:inherit"><span class="sym" aria-hidden="true">“”</span><span><span class="t">Разговор с репетитором</span><br><span class="d">30 минут в день голосом, разбор ошибок в конце</span></span><span>' + (T ? '<span class="pill">идёт</span>' : '') + '</span></a>'
     + '<a class="item" href="#lesson-shadow" style="text-decoration:none;color:inherit"><span class="sym" aria-hidden="true">»</span><span><span class="t">Шедоуинг</span><br><span class="d">Связная речь за диктором: темп, паузы, мелодика</span></span><span></span></a>'
     + '<button class="item" data-act="lesson-go" data-id="work"><span class="sym" aria-hidden="true">✆</span><span><span class="t">Фразы для созвонов и встреч</span><br><span class="d">Does that work for you?</span></span><span></span></button>'
     + '<a class="item" href="#text" style="text-decoration:none;color:inherit"><span class="sym" aria-hidden="true">¶</span><span><span class="t">Свой текст</span><br><span class="d">Питч, скрипт звонка, что угодно</span></span><span></span></a></div>';
@@ -2201,6 +2534,7 @@ function viewSettings() {
     + '<label class="f" for="region">Регион</label><input class="in" id="region" list="regions" autocomplete="off" spellcheck="false" value="' + esc(S.region) + '"><datalist id="regions">' + REGIONS.map(r => '<option value="' + r + '">').join('') + '</datalist>'
     + '<div class="hint">Пишется слитно и строчными, как в портале: eastus, westeurope.</div>'
     + '<div class="row" style="margin-top:14px"><button class="btn primary" data-act="key-save">Сохранить и проверить</button>' + (S.key ? '<button class="btn" data-act="key-clear">Убрать ключ</button>' : '') + '</div><div id="key-msg" class="hint" role="status"></div>';
+  h += talkSettings();
   h += '<h2>Голос образца</h2>';
   if (m === 'azure') h += '<select class="in" id="voice">' + VOICES.map(v => '<option value="' + v[0] + '"' + (v[0] === S.voice ? ' selected' : '') + '>' + esc(v[1]) + '</option>').join('') + '</select><div class="row" style="margin-top:10px"><button class="btn" data-act="voice-test">Послушать</button></div>';
   else h += '<p class="muted small">Нейроголос читает образец с американским произношением на любом устройстве. Работает прямо в браузере, один раз скачивается 92 МБ. Новая фраза готовится несколько секунд, повторное прослушивание включается сразу.</p><div id="nv-box">' + nvBox() + '</div>';
@@ -2218,6 +2552,7 @@ function render() {
   else if (h === 'text') html = viewText();
   else if (h === 'progress') html = viewProgress();
   else if (h === 'settings') html = viewSettings();
+  else if (h === 'talk') { tab = 'today'; html = viewTalk(); }
   else { tab = 'today'; html = viewToday(); }
   app.innerHTML = html;
   document.querySelectorAll('nav.tabs a').forEach(a => { if (a.dataset.tab === tab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
@@ -2227,12 +2562,17 @@ function ask(text, yes, cb) { $('#modal-text').textContent = text; $('#modal-yes
 function lessonQueue(l, part) { const it = itemsOf(l); return part ? it[part] : [...it.words, ...it.pairs, ...it.phrases, ...it.long]; }
 
 const ACT = {
+  ...TALK_ACT,
   session() { startPlayer('Тренировка', buildSession()); },
   scan() { startPlayer('Диагностика', SCAN.map(s => ({ kind:'scan', text:s.t, focus:s.focus })), { scan:true }); },
   'lesson-go'(d) { const l = L(d.id); if (l) startPlayer(l.name, lessonQueue(l)); },
   'lesson-all'(d) { const l = L(d.id); if (l) startPlayer(l.name, lessonQueue(l)); },
   'lesson-test'(d) { const l = L(d.id); if (l) startPlayer('Тест: ' + l.name, rot(itemsOf(l).long, 5, (S.tests[l.id] ? 5 : 0) + seen(l)), { test:l.id }); },
-  'lesson-part'(d) { const l = L(d.id); if (l) startPlayer(l.name, lessonQueue(l, d.part)); },
+  'lesson-part'(d) { const l = L(d.id); if (l) { startPlayer(l.name, lessonQueue(l, d.part)); if (P) P.src = { id:d.id, part:d.part }; } },
+  'sr-reload'() {
+    try { sessionStorage.setItem('ag.resume', JSON.stringify({ hash:location.hash, src:P && P.src, i:P ? P.i : 0 })); } catch (e) {}
+    location.reload();
+  },
   'text-go'() {
     const t = $('#custom').value; S.custom = t; save();
     const q = splitText(t).map(s => ({ kind:'custom', text:s }));
@@ -2262,11 +2602,16 @@ const ACT = {
   'own-off'() { S.own = false; save(); render(); },
   'own-del'() { ask('Удалить скачанную модель с этого устройства? Режим выключится.', 'Удалить', async () => { S.own = false; save(); await Own.remove(); render(); }); },
   'key-clear'() { ask('Убрать ключ Azure? Приложение вернётся в базовый режим.', 'Убрать', () => { S.key = ''; save(); render(); }); },
-  'ear-next'() { const E = P.ear || (P.ear = { n:0, ok:0, cur:null, picked:null }); if (E.n >= EAR_ROUNDS) return; E.cur = Math.random() < 0.5 ? 'a' : 'b'; E.picked = null; render(); earSay(cur()[E.cur]); },
-  'ear-play'() { const E = P.ear; if (E && E.cur) earSay(cur()[E.cur]); },
+  'ear-next'() {
+    const E = P.ear || (P.ear = earNew()); if (E.n >= EAR_ROUNDS) return;
+    const it = cur(), pool = earPool(it, it.lesson && L(it.lesson));
+    let k = Math.floor(Math.random() * pool.length); if (pool.length > 1 && k === E.last) k = (k + 1) % pool.length;
+    E.last = k; E.pa = pool[k]; E.cur = Math.random() < 0.5 ? 'a' : 'b'; E.picked = null; render(); earSay(E.pa[E.cur]);
+  },
+  'ear-play'() { const E = P.ear; if (E && E.cur) earSay(earPair(cur())[E.cur]); },
   'ear-pick'(d) { const E = P.ear; if (!E || !E.cur || E.picked != null) return; E.picked = d.w; E.n++; if (d.w === E.cur) E.ok++; render(); if (E.n >= EAR_ROUNDS) setTimeout(() => { if (P && P.ear === E) { E.picked = null; render(); } }, 1400); },
-  'ear-hear'(d) { earSay(cur()[d.w]); },
-  'ear-again'() { P.ear = { n:0, ok:0, cur:null, picked:null }; render(); },
+  'ear-hear'(d) { earSay(earPair(cur())[d.w]); },
+  'ear-again'() { P.ear = earNew(); render(); },
   async mel() {
     if (!P || !P.R || !P.pcm) return;
     const item = cur(), R = P.R; P.mel = { state:'loading' }; render();
@@ -2278,7 +2623,7 @@ const ACT = {
     } catch (e) { if (!P || P.R !== R) return; P.mel = { state:'error', msg:e && e.code === 'mel-quiet' ? 'В записи слишком мало голоса, чтобы построить мелодию. Скажи фразу громче.' : errText(e) }; }
     render();
   },
-  async 'log-play'(d, el) { const a = await logAudio(el.dataset.id); if (!a) { el.textContent = 'Записи нет'; el.disabled = true; return; } stopSay(); out.src = URL.createObjectURL(a); out.play().catch(() => {}); },
+  async 'log-play'(d, el) { const a = await logAudio(el.dataset.id); if (!a) { el.textContent = 'Записи нет'; el.disabled = true; return; } stopSay(); Promise.resolve(Out.play(URL.createObjectURL(a))).catch(() => {}); },
   async 'log-dl'(d, el) { el.disabled = true; try { await logExport([el.dataset.id]); } finally { el.disabled = false; } },
   async 'log-dl-all'(d, el) { el.disabled = true; try { await logExport(LOG.map(e => e.id)); } finally { el.disabled = false; } },
   'log-clear'() { ask('Удалить все попытки из журнала вместе с записями?', 'Удалить', async () => { LOG = []; logSave(); try { await caches.delete(LOG_CACHE); } catch (e) {} render(); }); },
@@ -2289,7 +2634,7 @@ const ACT = {
   },
   'nv-off'() { S.nv = ''; save(); stopSay(); render(); },
   'nv-del'() { ask('Удалить скачанный нейроголос с этого устройства? Образец снова будет читать голос устройства.', 'Удалить', async () => { S.nv = ''; save(); stopSay(); await Voice.remove(); render(); }); },
-  reset() { ask('Сбросить весь прогресс? Настройки и скачанные модели останутся.', 'Сбросить', () => { const k = { key:S.key, region:S.region, voice:S.voice, own:S.own, nv:S.nv, dv:S.dv, cv:S.cv }; S = Object.assign(fresh(), k); save(); render(); }); },
+  reset() { ask('Сбросить весь прогресс? Настройки и скачанные модели останутся.', 'Сбросить', () => { const k = { key:S.key, region:S.region, voice:S.voice, own:S.own, nv:S.nv, dv:S.dv, cv:S.cv, ak:S.ak, am:S.am, tt:S.tt, talk:S.talk }; S = Object.assign(fresh(), k); save(); render(); }); },
   'modal-no'() { $('#modal').hidden = true; modalCb = null; },
   'modal-yes'() { $('#modal').hidden = true; const cb = modalCb; modalCb = null; if (cb) cb(); }
 };
@@ -2322,8 +2667,14 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
   // просим браузер не чистить скачанные модели и образцы, когда места мало
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persisted().then(p => { if (!p) navigator.storage.persist().catch(() => {}); }); } catch (e) {}
 }
-window.AG = { get S() { return S; }, get P() { return P; }, Own, GOP, plain, markup, itemsOf, parseAzure, browserAssess, align, toks, splitText, ranked, buildSession, resample, wavBlob, mode, Rec, azureAssess, errText, Mel, Voice, say, enVoices, outState: () => ({ paused:out.paused, t:Math.round(out.currentTime * 100) / 100, blob:/^blob:/.test(out.src) }) };
+window.AG = { get S() { return S; }, get P() { return P; }, Own, GOP, plain, markup, itemsOf, parseAzure, browserAssess, align, toks, splitText, ranked, buildSession, resample, wavBlob, mode, Rec, azureAssess, errText, Mel, Voice, say, enVoices, outState: () => Out.state(), IOS, Out, get T() { return T; }, talkLeft, tipsFor, Words };
+talkRestore();
 render();
+/* Вернуться к той же фразе после перезапуска распознавания */
+try {
+  const r = JSON.parse(sessionStorage.getItem('ag.resume') || 'null'); sessionStorage.removeItem('ag.resume');
+  if (r && r.src) { ACT['lesson-part'](r.src); if (P && r.i > 0 && r.i < P.queue.length) { P.i = r.i; render(); warmCur(); } }
+} catch (e) {}
 
 </script>
 </body>
