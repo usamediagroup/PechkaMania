@@ -1706,19 +1706,21 @@ function talkSystem(topic) {
     + 'Speak only English. Keep every reply short: 1 to 2 sentences of casual spoken American English with contractions, like real speech. '
     + 'Usually end with a question that keeps them talking, but vary it, and follow up on details they mention. If they struggle, simplify. '
     + 'Topic if the chat needs one: ' + t[2] + '. '
-    + 'Their words come from automatic speech recognition, so ignore punctuation and capitalization. When a word looks wrong, work out what they most likely meant from context and answer that, the way a friend would; only if you truly cannot guess, ask casually. A message may be a fragment cut off mid-sentence: then just say something short like "go on" and let them finish. '
+    + 'Their words come from automatic speech recognition, so ignore punctuation and capitalization. When a word looks wrong but the meaning is obvious from context (for example "ma'am" for "man", "how plate" for "whole plate"), just go with the meaning. When you are not sure what they meant, do not invent a story: ask a quick casual question like "wait, you grabbed what?" A message of one or two words may be a fragment cut off mid-sentence: then just say something short like "go on" and let them finish. '
     + 'Write for the ear: plain sentences, at most one interjection at the start, no stacked exclamations like "Hey, hi! Oh man", never cut a word off. '
     + 'After your reply, only if their last message had a clear grammar or word-choice mistake, or a word that looks like a pronunciation slip, add one new line starting with "FIX:" and a very short note in Russian: what they said and how to say it better. If a word was probably misrecognized because of pronunciation, say in the FIX line which word you think they meant and how it came out. The spoken reply always comes first, never only a FIX line. '
     + 'Never write Russian outside the FIX line. No emojis, no lists, no stage directions, no asterisks.';
 }
 function talkReportPrompt() {
-  return 'Ниже расшифровка устного разговора ученика с репетитором английского. Реплики ученика получены распознаванием речи, '
-    + 'поэтому странное слово может означать, что ученик его неправильно произнёс. Напиши разбор для ученика по-русски. '
-    + 'Только обычный текст без markdown, без звёздочек и решёток. Разделы, каждый начинается со строки с двоеточием на конце:\n'
-    + 'Ошибки:\n- сказал: ... → лучше: ... (коротко почему). До 8 пунктов, самые важные.\n'
-    + 'Произношение:\n- слова, которые распознавание, похоже, услышало неверно, и какой звук проверить. До 5 пунктов или «замечаний нет».\n'
-    + 'Полезные фразы:\n- 3–5 естественных фраз по теме разговора с коротким переводом.\n'
-    + 'Итог:\n2 предложения: что получается хорошо и над чем работать.';
+  return 'Ниже расшифровка устного разговора ученика с репетитором английского. Реплики ученика получены распознаванием речи браузера, оно часто ошибается на акценте. '
+    + 'Напиши короткий разбор для ученика по-русски, по-дружески, без нравоучений. Только обычный текст без markdown, без звёздочек и решёток. '
+    + 'Правила: запинки, повторы слов, «hmm», «you know», «man» и сленг — это нормальная живая речь, не ошибки, не упоминай их. Грубые слова не осуждай, максимум одной фразой отметь, если звучит слишком грубо для незнакомых. '
+    + 'Если слово явно искажено распознаванием («ma\'am» вместо «man»), это не ошибка грамматики: либо пропусти, либо отнеси в «Произношение», если похоже, что виной произношение. Не выдумывай, что ученик имел в виду, когда это неясно. '
+    + 'Разделы, каждый начинается со строки с двоеточием на конце:\n'
+    + 'Ошибки:\n- сказал: ... → лучше: ... (очень коротко почему). Только настоящие ошибки грамматики и выбора слов, до 6 пунктов, самые важные. Если их нет, напиши «серьёзных ошибок нет».\n'
+    + 'Произношение:\n- слово, которое распознавание, похоже, услышало неверно, во что превратилось и какой звук проверить. До 4 пунктов или «замечаний нет».\n'
+    + 'Полезные фразы:\n- 3–4 естественные фразы по теме разговора с коротким переводом.\n'
+    + 'Итог:\n2 коротких предложения: что получается хорошо и над чем работать.';
 }
 function talkSplit(txt) {
   const i = txt.search(/\n\s*FIX:/i);
@@ -1726,7 +1728,7 @@ function talkSplit(txt) {
   return { text:txt.slice(0, i).trim(), fix:txt.slice(i).replace(/^\s*FIX:\s*/i, '').trim() };
 }
 function talkApiMessages() {
-  const m = [{ role:'user', content:'(The call just connected. Say hi like a friend picking up the phone, a few words only, then right away ask: ' + (T.opener || TALK_OPENERS[0]) + '? Use your own casual wording.)' }];
+  const m = [{ role:'user', content:'(The call just connected. Say hi like a friend calling them, a few words only, and say it is Sam, then right away ask: ' + (T.opener || TALK_OPENERS[0]) + '? Use your own casual wording.)' }];
   T.msgs.forEach(x => {
     const role = x.who === 'me' ? 'user' : 'assistant', content = x.text;
     if (m.length && m[m.length - 1].role === role) m[m.length - 1].content += '\n' + content; else m.push({ role, content });
