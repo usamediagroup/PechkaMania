@@ -2301,7 +2301,7 @@ const Pron = {
   reset() { this.q = []; this.busy = false; this.agg = { ph:{}, n:0, sum:0, words:0 }; },
   /* подтверждённая реплика: режем на куски до ~18 с по концам фраз и паузам */
   add(words) {
-    if (!S.own || !Own.supported || !this.agg || !words || words.length < 2 || words[0].start == null) return;
+    if (!S.own || !Own.supported || !this.agg || !words || words.length < 3 || words[0].start == null) return;
     let cur = [];
     const flush = () => {
       if (cur.length >= 2) { const pcm = Ears.cut(Math.max(0, cur[0].start - 0.35), cur[cur.length - 1].end + 0.35); if (pcm && pcm.length > 8000) this.q.push({ pcm, words:cur }); }
@@ -2331,6 +2331,7 @@ const Pron = {
       const parts = w.w.split(' '), grp = fw.slice(oi, oi + parts.length); oi += parts.length;
       if (grp.length < parts.length || pronKey(grp[0].word) !== pronKey(parts[0])) break;      // разметка разошлась с текстом: дальше не доверяем
       if (w.err === 'Omission' || !w.ph.length) continue;
+      if (parts.length > 1) continue;                                                             // склеенные служебные слова (for a, out of): границы звуков там ненадёжны
       if (Math.min(...grp.map(g => g.confidence == null ? 1 : g.confidence)) < 0.6) continue;     // распознавание само не уверено в слове
       if (grp.some(g => PRON_SKIP.has(pronKey(g.word)))) continue;
       // имена и названия: с большой буквы не в начале фразы
@@ -2359,7 +2360,8 @@ const Pron = {
   }
 };
 const pronLesson = p => LESSONS.find(l => !l.pack && l.ph.includes(p));
-const pronWeak = s => s.ph.filter(x => x.avg < 80).slice(0, 4);
+/* слабый звук: низкая средняя и это не одно случайно смазанное слово */
+const pronWeak = s => s.ph.filter(x => x.avg < 80 && (x.avg < 65 || x.words.filter(w => w.avg < 70).length >= 2)).slice(0, 4);
 
 /* после звонка: дождаться оценки оставшихся реплик, сохранить итог */
 async function talkPron() {
