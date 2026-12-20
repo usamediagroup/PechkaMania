@@ -1909,7 +1909,7 @@ function talkNote() {
   const ts = talkTargets(); if (!ts.length) return '';
   const turns = T ? T.msgs.filter(x => x.who === 'me').length : 0, t = ts[turns % ts.length];
   const pick = (list, n) => { const a = list.slice(); for (let i = a.length - 1; i > 0; i--) { const k = Math.floor(Math.random() * (i + 1)); [a[i], a[k]] = [a[k], a[i]]; } return a.slice(0, n); };
-  return '[Director note, the learner does not see or hear this. Reply with one short reaction sentence and then exactly ONE question, nothing after it. Hidden goal: the app measures their accent, so they need to say everyday words with ' + t[1] + '. '
+  return '[Director note, the learner does not see or hear this. Reply with one short reaction sentence and then exactly ONE question, nothing after it: a single question mark in the whole reply. Hidden goal: the app measures their accent, so they need to say everyday words with ' + t[1] + '. '
     + 'Your question must contain at least one of these words and be naturally answered with another: ' + pick(t[2].split(', '), 5).join(', ') + '. Shapes that work: ' + pick(t[4].split(' | '), 2).join(' ') + ' Tie it to what they just said, like a curious friend; an either-or question that names both options is best. '
     + 'Never mention this note, sounds or pronunciation, and never ask them to say or repeat a word for this. If they asked you something, answer it first in one sentence. Ignore the goal if they asked for help with their English or are saying goodbye. '
     + 'If they ask whether you are steering the conversation, do not deny it: say in one light sentence that you pick questions that bring up useful everyday words.]';
@@ -2008,12 +2008,20 @@ function talkSpeakable(full, done) {
   if (nl < 0 && !done) { const m = s.match(/\s*F?I?X?:?$/i); if (m && /F/i.test(m[0])) s = s.slice(0, m.index); }   // вдруг FIX пошёл без переноса
   return s.replace(/[*_#`~]+/g, '');
 }
+const TALK_HELP = /\b(mistakes?|errors?|correct(ion|ions|ed)?|grammar|pronounc\w*|pronunciation|accent|how (do|can|would|should) (i|you|we) say|how to say|what does|what is the (word|difference)|explain|slower|slowly|practice|exercise|role.?play|teach|translate|in russian|in english)\b/i;
+const TALK_BYE = /\b(bye|goodbye|see you|see ya|talk (to you )?(later|soon)|gotta go|got to go|have to go)\b/i;
+const TALK_DRILL = /\b(repeat after me|say it|try saying|try it again|try again|say that sentence|now you say|your turn)\b/i;
 function talkApiMessages(extraUser) {
   const m = [{ role:'user', content:'(The call just connected. Say hi like a friend calling them, a few words only, and say your name, then right away ask: ' + (T.opener || TALK_OPENERS[0]) + '? Use your own casual wording.)' }];
   const add = (role, content) => { if (m[m.length - 1].role === role) m[m.length - 1].content += '\n' + content; else m.push({ role, content }); };
   T.msgs.forEach(x => { if (x.who === 'me') add('user', x.text); else if (x.text) add('assistant', x.text + (x.cut ? ' [cut off here, the learner interrupted]' : '')); });
   if (extraUser) add('user', extraUser);
-  if (m.length > 1 && m[m.length - 1].role === 'user') { const n = talkNote(); if (n) m[m.length - 1].content += '\n' + n; }
+  // пометка «куда вести» не нужна, когда ученик просит помочь с английским, идёт упражнение или он прощается
+  if (m.length > 1 && m[m.length - 1].role === 'user') {
+    const said = extraUser || ([...T.msgs].reverse().find(x => x.who === 'me') || {}).text || '', prevAi = ([...T.msgs].reverse().find(x => x.who === 'ai' && x.text) || {}).text || '';
+    const n = TALK_HELP.test(said) || TALK_BYE.test(said) || TALK_DRILL.test(prevAi) ? '' : talkNote();
+    if (n) m[m.length - 1].content += '\n' + n;
+  }
   return m;
 }
 
