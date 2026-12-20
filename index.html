@@ -1923,7 +1923,7 @@ function talkReportPrompt() {
     + 'Напиши короткий разбор для ученика по-русски, по-дружески, без нравоучений. Только обычный текст без markdown, без звёздочек и решёток. '
     + 'Правила: запинки, повторы слов («I I», «you you»), «uh», «um», «you know», «like», «man» и сленг — это нормальная живая речь, не ошибки: пунктов про них быть не должно. Грубые слова не осуждай. '
     + 'Главное правило: это устная речь, а расшифровка путает похожие по звучанию слова и окончания. Слова с пометкой (?) распознаны неуверенно, на них ошибку строить нельзя. Перед каждым пунктом спроси себя: мог ли ученик сказать правильную фразу, которая звучит почти так же? Примеры недослышек: «I\'m grinded» ← I\'m grinding; «he\'s definitely better» ← it\'s definitely better; «I gotta making money» ← I gotta make \'em money; «its way» ← it\'s way; «I made stuff» ← I make stuff. Если да, это не ошибка, пропускай. Странное или несуществующее слово почти всегда недослышка. Сленг и разговорные формы (gotta, gonna, make \'em, ain\'t) — не ошибки. '
-    + 'Бери только то, что на слух не спутать: лишнее или пропущенное слово (артикль, предлог, вспомогательный глагол), порядок слов, явно другое слово или форма (go вместо went, much вместо many). Лучше две точные ошибки, чем шесть сомнительных. '
+    + 'Бери только то, что на слух не спутать: лишнее или пропущенное слово (артикль, предлог, вспомогательный глагол), порядок слов, явно другое слово или форма (go вместо went, much вместо many). Лучше две точные ошибки, чем шесть сомнительных. Цитата — слова ученика подряд, из одного места, без повторов («some some», «a a») и слов-паразитов: сами повторы и запинки не исправляй. '
     + 'Цитируй ученика точно и коротко, только кусок с ошибкой, без запинок. Не выдумывай, что ученик имел в виду: если фраза непонятна или похожа на сбой распознавания, в «Ошибки» её не бери. '
     + 'Разделы, каждый начинается со строки с двоеточием на конце:\n'
     + 'Ошибки:\n- <кусок с ошибкой точно как сказал ученик, до 8 слов> => <как правильно> | <причина по-русски в 2–5 словах: «нужен артикль», «не тот предлог», «время глагола»>. Строго этот формат, одна ошибка в строке, без кавычек и рассуждений. Только настоящие ошибки грамматики и выбора слов, до 6 строк, самые важные; сомневаешься — не включай. Про произношение не пиши: его меряет отдельная модель. Правильные фразы сюда не включай и не оценивай, насколько ответ подошёл к вопросу. Если ошибок нет, напиши одну строку: - нет\n'
@@ -1965,14 +1965,15 @@ function fixReduce(was, now) {
   const A = tk(was), B = tk(now), ka = A.map(key), kb = B.map(key), n = A.length, m = B.length, D = Array.from({ length:n + 1 }, () => new Array(m + 1).fill(0));
   for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) D[i][j] = ka[i] === kb[j] ? D[i + 1][j + 1] + 1 : Math.max(D[i + 1][j], D[i][j + 1]);
   let i = 0, j = 0; const del = [], ins = [];
-  const flush = () => { const used = new Set(); del.forEach(a => { const b = ins.find(x => !used.has(x) && ka[a] && kb[x] && fixSimilar(ka[a], kb[x])); if (b != null) { used.add(b); A[a] = B[b].replace(/[.,;!?]+$/, ''); } }); del.length = 0; ins.length = 0; };
+  // похожее слово → берём слово из «стало»; слово-паразит или повтор соседнего слова («some some», «a a») → просто убираем из «было»
+  const flush = () => { const used = new Set(); del.forEach(a => { const b = ins.find(x => !used.has(x) && ka[a] && kb[x] && fixSimilar(ka[a], kb[x])); if (b != null) { used.add(b); A[a] = B[b].replace(/[.,;!?]+$/, ''); } else if (FIX_FILL.has(ka[a]) || ka[a] === ka[a + 1] || ka[a] === ka[a - 1] || !ka[a]) A[a] = ''; }); del.length = 0; ins.length = 0; };
   while (i < n || j < m) {
     if (i < n && j < m && ka[i] === kb[j]) { flush(); i++; j++; }
     else if (j < m && (i === n || D[i][j + 1] >= D[i + 1][j])) ins.push(j++);
     else del.push(i++);
   }
   flush();
-  const out = A.join(' ');
+  const out = A.filter(Boolean).join(' ');
   return tk(out).map(key).filter(Boolean).join(' ') === kb.filter(Boolean).join(' ') ? null : out;
 }
 function talkFixParse(raw, user, lc) {
@@ -2005,7 +2006,7 @@ function talkErrParse(l) {
   const was = q(m[0]), now = q(rest);
   if (!was || !now || /[а-яё]/i.test(was) || /[а-яё]/i.test(now) || fixToks(was).join(' ') === fixToks(now).join(' ')) return null;
   const was2 = fixReduce(was, now); if (!was2) return null;
-  return { was:was2, now, why:why.trim().replace(/\.$/, '') };
+  return { was:was2, now, why:why.trim().replace(/\.$/, ''), src:was };
 }
 /* разбор по разделам: ошибки, фразы, итог */
 function talkReportParse(txt) {
@@ -2027,7 +2028,10 @@ function talkErrs(rep) {
   const shaky = e => { const A = fixToks(e.was), B = fixToks(e.now), gone = A.filter(w => !B.includes(w)); if (!gone.length) return false;
     const src = mine.find(x => { const U = fixToks(x.text); let j = 0; for (const w of U) if (j < A.length && w === A[j]) j++; return j === A.length; });
     return !!(src && src.lc && src.lc.some(w => gone.includes(w))); };
-  const out = ((rep && rep.errs) || []).filter(e => !shaky(e)), seen = out.map(e => fixToks(e.was).join(' '));
+  const tidy = t => fixToks(t).filter((w, i, a) => !/^(uh|um|er|erm|like|well)$/.test(w) && w !== a[i - 1]);
+  const quoted = e => { const A = tidy(e.src || e.was); if (!mine.length || A.length < 2) return true;
+    return mine.some(x => { const U = tidy(x.text); for (let i = 0; i < U.length; i++) { if (U[i] !== A[0]) continue; let j = 1; for (let k = i + 1; k < U.length && k <= i + A.length + 2 && j < A.length; k++) if (U[k] === A[j]) j++; if (j === A.length) return true; } return false; }); };
+  const out = ((rep && rep.errs) || []).filter(e => !shaky(e) && quoted(e)), seen = out.map(e => fixToks(e.was).join(' '));
   ((T && T.msgs) || []).forEach(x => {
     const f = x.who === 'me' && talkFixParse(x.fix, null); if (!f) return;
     const k = fixToks(f.was).join(' '); if (!k || seen.some(z => z.includes(k) || k.includes(z))) return;
