@@ -2729,8 +2729,8 @@ function pronSession() {
 
 /* ---------- Цели и ачивки ---------- */
 const soundLessons = () => LESSONS.filter(l => !l.pack && !l.pro && l.ph && l.ph.length);
-/* звук закрыт, когда оценка 85+ держится хотя бы на 15 замерах: три удачные фразы ещё не результат */
-const closedSounds = () => soundLessons().filter(l => { const v = lessonScore(l), n = l.ph.reduce((a, p) => a + ((S.ph[p] || {}).n || 0), 0); return v != null && v >= 85 && n >= 15; }).length;
+/* звук закрыт, когда оценка 85+ держится хотя бы на 40 замерах: три удачные фразы ещё не результат */
+const closedSounds = () => soundLessons().filter(l => { const v = lessonScore(l), n = l.ph.reduce((a, p) => a + ((S.ph[p] || {}).n || 0), 0); return v != null && v >= 85 && n >= 40; }).length;
 const bestIdx = () => (S.calls || []).reduce((m, c) => Math.max(m, c.idx), 0);
 const ACH = [
   { id:'first', n:'Первый подход', d:'Записать первую фразу', g:() => [S.reps, 1] },
