@@ -1896,14 +1896,14 @@ function talkSystem(topic) {
     + 'Coach mode: whenever they ask for help with their English, do it gladly and right away. That includes pointing out or analyzing their mistakes, explaining a word or a grammar point, telling them how to say something, practicing a situation such as a client call, an interview or ordering food, speaking slower or simpler, or giving them an exercise. Never say that you are not a tutor or that you cannot teach. '
     + 'How to coach by voice: when they ask about their mistakes, pick the two or three most important ones from this call (grammar or word choice, never hesitations, repeats or filler words). For each, say briefly what they said and the natural way to say it. Then ask them to repeat one corrected sentence. When they repeat it and the words are right, confirm in a few words and move on; do not offer yet another version of a sentence that is already correct. If it is still wrong, say which part and let them try once more. For a role-play, set the scene in one sentence and play your part. In coach mode a reply can be up to four short sentences. After some coaching, slide back into normal chat unless they want more. '
     + 'You only receive the text of their speech from speech recognition, not the sound. You can judge words and grammar, but not the accent itself. If they ask about their accent or a specific sound, say so honestly in one sentence and point out words that came through wrong in recognition, since that usually means the pronunciation slipped; add that the sound trainer in the app scores each sound. '
-    + 'Do not give corrections, coaching notes or pronunciation remarks out loud unless they ask for them: their mistakes go silently into the FIX line. Never comment on how they say names, places or non-English words. Their words reach you through speech recognition that often mishears names, places and accented words: when a word looks odd ("Surveyor" where Serbia fits), silently take the meaning that fits the context and never tell them what you think they said or meant. No "quick note" or "heads-up" about their English in normal chat. '
+    + 'This is a voice call: every word you write is spoken aloud. In normal chat never talk about their English at all: no corrections, no "you said X", no "the word you wanted is", no praise of their phrasing ("that is a natural way to say it"), no offers to repeat a sentence, no "quick note" or "heads-up". Their mistakes are collected silently by the app and shown to them after the call, so you have nothing to add. '
+    + 'Coach mode starts only when their last message asks for it in words (can you correct me, what mistakes did I make, how do I say this, explain this word). Making a mistake, sharing something personal or sounding unsure is not a request. '
+    + 'Never comment on how they say names, places or non-English words. Their words reach you through speech recognition that often mishears names, places and accented words: when a word looks odd ("Surveyor" where Serbia fits), silently take the meaning that fits the context and never tell them what you think they said or meant. '
     + 'Speak only English, simple enough for their level, in a single paragraph. Topic if the chat needs one: ' + t[2] + '. '
     + 'When a recognized word looks wrong but the meaning is obvious from context, just go with the meaning. When you are not sure what they meant, do not invent a story: ask a quick casual question like "wait, you grabbed what?" '
     + 'If a reply of yours is marked as cut off, they interrupted you: do not repeat it, just respond to what they said. When they say goodbye, say a short goodbye and nothing else. '
     + 'Write for the ear: plain sentences, at most one interjection at the start, never cut a word off. No emojis, no lists, no stage directions, no asterisks. '
-    + 'After your spoken reply, add one new line starting with "FIX:" only if their LAST message had a clear grammar or word-choice mistake. Strict format, English only: FIX: <the wrong words exactly as they said them, at most 8 words> => <the corrected words>. One mistake only, the most important one. No explanation, no quotes, no Russian. Only about the last message, never about earlier ones. Do not guess what they meant: if a phrase is unclear or may be a recognition error, write no FIX line. No FIX for hesitations, repeated words, filler words, unfinished sentences, slang, style, names, brands or places, or for casual spoken forms that natives use (me and my friend, gonna, kinda), and none if you already corrected them out loud in this reply. '
-    + 'Most messages have no real mistake: then write nothing after your reply, and never write a FIX line whose two sides say the same thing. Never write Russian. The spoken reply always comes first. '
-    + 'Ask exactly one question per reply, never two. Their message may end with a director note in square brackets: it is not said by them, follow it silently and never quote it in a FIX line.';
+    + 'Never write Russian. Ask exactly one question per reply, never two. Their message may end with a director note in square brackets: it is not said by them, follow it silently.';
 }
 /* Куда вести разговор. На каждый звук, трудный для русскоязычных: слова-приманки и темы, которые их вытягивают.
    Порядок = насколько звук отличает русский акцент (архив акцентов). */
@@ -1913,13 +1913,13 @@ const STEER = [
   ['w', 'w as in work', 'work, week, weekend, where, when, why, world, wait, walk, winter, always, away, twenty, quick, question', 'work, the weekend, walking, waiting, winter, where and when something happened', 'What do you usually do on the weekend? | Where do you work from? | Do you walk there or drive? | When was that, last week? | Why did you want that?'],
   ['æ', 'a as in cat', 'bad, back, bag, family, happy, plan, class, last, fast, half, after, answer, app, cash, traffic, practice', 'plans, family, what happened last week or last night, apps, traffic, practice', 'What is the plan after that? | Was it a bad day or a happy one? | What happened last time? | Is your family back home?'],
   ['ŋ', 'ng as in morning', 'doing, going, working, thinking, cooking, watching, reading, morning, evening, long, young, song, during', 'what they are doing these days, what they have been watching, reading or cooking, mornings and evenings', 'What are you working on these days? | What have you been watching or reading lately? | What were you doing this morning?'],
-  ['ɝ', 'ir as in first', 'work, word, world, first, girl, early, learn, turn, person, thirty, Thursday, birthday, shirt, hurt', 'work, learning, the first time they did something, getting up early', 'What was the first thing you learned there? | Do you start work early? | Who is the first person you would tell?'],
+  ['ɝ', 'ir as in first', 'work, word, world, first, early, learn, turn, person, thirty, Thursday, birthday, shirt, search, service', 'work, learning, the first time they did something, getting up early', 'What was the first thing you learned there? | Do you start work early? | Who is the first person you would tell?'],
   ['z', 'voiced endings as in days', 'is, was, his, days, friends, years, things, because, please, busy, does, goes, always, these, those', 'how many days, years, friends or things; why something is the way it is (because)', 'How many days does that take? | How many friends were there? | Why is that, because of work? | What does he do?'],
   ['ɪ', 'i as in sit', 'six, big, city, live, little, minute, kitchen, dinner, business, busy, quick, ticket, trip, since, different', 'the city they live in, dinner, business, trips, how many minutes something takes', 'Which city do you live in? | What is for dinner? | How many minutes does it take? | Is it a big business or a little one?'],
   ['r', 'American r', 'right, really, road, red, room, read, write, run, rain, restaurant, problem, street, try, car, year, more', 'restaurants, roads and driving, cars, reading, running, rain', 'What is your favorite restaurant right now? | Do you drive a car there? | Did it rain? | What do you read?'],
-  ['h', 'h as in home', 'home, house, have, help, happy, hard, hot, hear, hope, how, who, behind, hotel, hundred, husband', 'home, help, hotels, what is hard for them, what they hope for', 'How is it at home? | Who helped you with that? | What is the hardest part? | What do you hope happens?'],
+  ['h', 'h as in home', 'home, house, have, help, happy, hard, hot, hear, hope, how, who, behind, hotel, hundred, holiday', 'home, help, hotels, what is hard for them, what they hope for', 'How is it at home? | Who helped you with that? | What is the hardest part? | What do you hope happens?'],
   ['ʌ', 'u as in cup', 'much, money, month, Monday, Sunday, some, come, love, lunch, fun, up, run, country, summer, number, enough', 'money, lunch, summer, Sunday and Monday plans, how much something costs', 'How much money does that cost? | What did you have for lunch? | Sunday or Monday? | Was it fun?'],
-  ['ɑ', 'o as in hot', 'hot, not, got, job, stop, shop, lot, problem, doctor, body, hobby, watch, want, college, box, clock', 'their job, shopping, hobbies, problems they solved, what they want', 'What is your job like? | Is it hot there? | What do you want from the shop? | Got a hobby?'],
+  ['ɑ', 'o as in hot', 'hot, not, got, job, stop, shop, lot, problem, doctor, hobby, watch, want, college, box, clock, office', 'their job, shopping, hobbies, problems they solved, what they want', 'What is your job like? | Is it hot there? | What do you want from the shop? | Got a hobby?'],
   ['oʊ', 'o as in go', 'go, home, phone, know, no, only, open, close, cold, old, road, show, most, hope, alone, ago', 'their phone, going home, something old, how long ago something happened', 'Do you go home after that? | How long ago was it? | Is it cold there? | Do you know anyone there?'],
   ['v', 'v as in very', 'very, video, every, evening, travel, movie, favorite, never, visit, live, have, love, five, seven, eleven', 'movies and videos, travel, favorites, evenings, numbers five, seven, eleven', 'What is your favorite movie? | Do you travel a lot? | Every evening? | Have you ever visited that place?'],
   ['i', 'ee as in see', 'see, need, week, sleep, eat, meet, cheap, easy, people, street, team, feel, leave, evening, between', 'sleep, food, people they meet, their team, how they feel', 'Did you sleep okay? | What did you eat? | Who is on your team? | How do you feel about it?']
@@ -2101,8 +2101,25 @@ function talkSpeakable(full, done, short) {
   const k = s.search(/\bFIX:/); if (k >= 0) s = s.slice(0, k);
   if (nl < 0 && !done) { const m = s.match(/\s*F?I?X?:?$/i); if (m && /F/i.test(m[0])) s = s.slice(0, m.index); }   // вдруг FIX пошёл без переноса
   // в обычной болтовне реплика кончается на первом настоящем вопросе: второй вопрос и приписки после него не звучат
+  if (short) s = talkGuard(s, done);
   if (short) { const re = /[^.!?]*\?/g; let m; while ((m = re.exec(s))) { if (m[0].trim().split(/\s+/).length >= 4) { s = s.slice(0, m.index + m[0].length); break; } } }
   return s.replace(/[*_#`~]+/g, '');
+}
+/* Страховка: в обычной болтовне фразы-разборы («Your last message had a slip…», «Quick heads-up…», «Want to try saying it again?») вырезаются до озвучки.
+   Незаконченный хвост отдаём в голос только с пятого слова, когда уже видно, что это не разбор. */
+const LEAK_START = /^(your last (message|sentence)|quick (note|heads-up|heads up|fix|tip|correction)|one (small|quick|little) (thing|note|fix|tip)|(a )?(small|little|tiny|quick) (grammar |word[- ]choice )?(slip|fix|note|tip|correction)|just a (quick|small) (note|fix|tip)|by the way, (you said|")|also, "|you said ")/i;
+const LEAK_ASK = /^(want to try saying|wanna try saying|do you want to try saying|which (one )?of those (two )?sentences|can you (try )?(saying|say|repeat)|try saying)/i;
+function talkGuard(s, done) {
+  const parts = s.match(/[^.!?]+[.!?]+["')\]]*\s*|[^.!?]+$/g) || []; let out = '', skip = false;
+  for (let i = 0; i < parts.length; i++) {
+    const p = parts[i], t = p.trim(), complete = /[.!?]["')\]]*\s*$/.test(p);
+    if (i === parts.length - 1 && !complete && !done) { if (!skip && t.split(/\s+/).length >= 5 && !LEAK_START.test(t) && !LEAK_ASK.test(t)) out += p; break; }
+    if (LEAK_START.test(t)) { skip = true; continue; }
+    if (skip) { if (/\?/.test(t)) { skip = false; if (!LEAK_ASK.test(t)) out += p; } continue; }
+    if (LEAK_ASK.test(t)) continue;
+    out += p;
+  }
+  return out;
 }
 /* обычная болтовня: ученик не просит помочь с английским, не идёт упражнение, он не прощается */
 function talkChatty(extraUser) {
@@ -2110,8 +2127,25 @@ function talkChatty(extraUser) {
   return !(TALK_HELP.test(said) || TALK_BYE.test(said) || TALK_DRILL.test(prevAi));
 }
 const TALK_HELP = /\b(mistakes?|errors?|correct(ion|ions|ed)?|grammar|pronounc\w*|pronunciation|accent|how (do|can|would|should) (i|you|we) say|how to say|what does|what is the (word|difference)|explain|slower|slowly|practice|exercise|role.?play|teach|translate|in russian|in english)\b/i;
-const TALK_BYE = /\b(bye|goodbye|see you|see ya|talk (to you )?(later|soon)|gotta go|got to go|have to go)\b/i;
+/* прощание: «bye», «talk soon», «gotta go» в конце мысли. «I have to go to work» и «I see you like it» сюда не попадают */
+const TALK_BYE = { test:t => { t = String(t || ''); return /\b(bye|goodbye)\b/i.test(t) || /\btalk (to you )?(later|soon)\b/i.test(t) || /\bsee (you|ya)( (later|soon|tomorrow|then|around|next time))?[\s.!,]*$/i.test(t)
+  || /\b(gotta|got to|have to|need to) (go|run)\b(?!\s+(to|and|for|on|in|at|with|back|home|there|out|get|buy|do|see|work|shop|through|over)\b)/i.test(t); } };
 const TALK_DRILL = /\b(repeat after me|say it|try saying|try it again|try again|say that sentence|now you say|your turn)\b/i;
+/* Правка под репликой: отдельный короткий запрос, чтобы репетитор сам об ошибках не думал и не говорил о них вслух */
+const TALK_FIX_SYS = 'You check one spoken message from a Russian-speaking learner of English. It was transcribed by speech recognition, which often mishears similar-sounding words and endings. Reply with exactly one line and nothing else. '
+  + 'If the message has a clear grammar or word-choice mistake that cannot be a mishearing — a missing or extra word (article, preposition, auxiliary verb), wrong word order, or a clearly different wrong word or verb form (go for went, much for many) — reply in this format: <the wrong words exactly as said, at most 8 words> => <the corrected words>. Otherwise reply: none. '
+  + 'One mistake only, the most important. Reply none for hesitations, restarts, repeated words, fillers, slang, swearing, casual spoken forms (gonna, kinda, gotta, me and my friend), unfinished sentences, names, places, brands and style. If an odd word could be a mishearing of a similar-sounding correct word (grinded for grinding, leave for live, he\'s for it\'s), reply none. Never improve a sentence that is already correct. No explanations, no quotes.';
+async function talkFixCheck(msg, id) {
+  try {
+    if (!msg || msg.fix || fixToks(msg.text).length < 5) return;
+    const prev = ([...T.msgs].reverse().find(x => x.who === 'ai' && x.text) || {}).text || '';
+    const raw = talkClean(String(await claude(TALK_FIX_SYS, [{ role:'user', content:(prev ? 'Asked: ' + prev + '\n' : '') + 'Learner said: ' + msg.text }], 60, null, null, TALK_MODELS[0][0])).split('\n')[0]);
+    if (!T || T.id !== id) return;
+    const f = /^none\b/i.test(raw) ? null : talkFixParse(raw, msg.text, msg.lc);
+    CallLog.add('fix', { text:msg.text.slice(0, 160), raw, shown:f || null, lc:msg.lc || [] });
+    if (f) { msg.fix = f; talkSave(); renderTalk(); }
+  } catch (e) { CallLog.add('fix', { error:String((e && (e.code || e.message)) || e) }); }
+}
 function talkApiMessages(extraUser) {
   const m = [{ role:'user', content:'(The call just connected. Say hi like a friend calling them, a few words only, and say your name, then right away ask: ' + (T.opener || TALK_OPENERS[0]) + '? Use your own casual wording.)' }];
   const add = (role, content) => { if (m[m.length - 1].role === role) m[m.length - 1].content += '\n' + content; else m.push({ role, content }); };
@@ -2404,9 +2438,9 @@ function talkCommit(user) {
   if (!T || T.state === 'done') return;
   Mouth.duck(false); T.err = ''; T.live = ''; T.hearing = false;
   CallLog.add('commit', { text:user });
-  { const lc = (T.lastWords || []).filter(w => w.confidence != null && w.confidence < 0.8).map(w => fixToks(w.word)[0]).filter(Boolean); T.msgs.push(lc.length ? { who:'me', text:user, lc } : { who:'me', text:user }); talkSave(); }
+  { const lc = (T.lastWords || []).filter(w => w.confidence != null && w.confidence < 0.8).map(w => fixToks(w.word)[0]).filter(Boolean); T.msgs.push(lc.length ? { who:'me', text:user, lc } : { who:'me', text:user }); talkSave(); talkFixCheck(T.msgs[T.msgs.length - 1], T.id); }
   Pron.add(T.lastWords); T.lastWords = null;
-  { const tk = talkToks(user); T.bye = tk.length <= 7 && /\b(bye|goodbye|see you|see ya|talk (to you )?(later|soon)|gotta go|got to go|have to go)\b/i.test(user); }
+  { const tk = talkToks(user); T.bye = tk.length <= 16 && TALK_BYE.test(user) && !/\?\s*$/.test(user.trim()); }
   let R = T.draft; T.draft = null;
   if (R && !R.dead && R.user === user) { T.reply = R; T.state = 'think'; renderTalk(); R.commit(); }
   else { if (R) R.cancel(); T.state = 'think'; renderTalk(); T.reply = talkReplyStart(null, false); }
@@ -2988,7 +3022,7 @@ const GAME_ACT = {
    Всё, что нужно, чтобы разобрать звонок без скриншотов: что услышало распознавание (со степенью уверенности по словам),
    что ответила модель целиком и что из этого прозвучало, какая была скрытая пометка, какие правки показаны и какие отброшены,
    задержки по шагам, замер звуков по кускам и сами куски речи ученика. Хранится только в памяти вкладки до её закрытия. */
-const BUILD = '2026-12-20 18:48 UTC';
+const BUILD = '2026-12-20 18:53 UTC';
 const CallLog = {
   ev:[], clips:[], t0:0, bytes:0, CAP:16000 * 2 * 60 * 8, full:false,     // звук: до 8 минут речи ученика
   start() { this.ev = []; this.clips = []; this.t0 = performance.now(); this.bytes = 0; this.full = false; },
