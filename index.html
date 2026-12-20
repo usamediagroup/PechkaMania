@@ -1898,11 +1898,14 @@ function talkRestore() { try { const t = JSON.parse(sessionStorage.getItem('ag.t
 
 /* ---------- Мозги: запрос к Claude прямо из браузера, ответ потоком ----------
    Размышления модели выключаем: в разговоре они дают только задержку и съедают лимит ответа. */
+const hasAk = () => !!S.ak || Tester.on(), hasDk = () => !!S.dk || Tester.on();
 async function claude(system, messages, maxTokens, onText, signal, model) {
   const base = { model:model || S.am || TALK_MODELS[0][0], max_tokens:maxTokens, stream:true, system:[{ type:'text', text:system, cache_control:{ type:'ephemeral' } }], messages };
   const send = async extra => {
     let r;
-    try { r = await fetch('https://api.anthropic.com/v1/messages', { method:'POST', signal, headers:{ 'content-type':'application/json', 'x-api-key':S.ak, 'anthropic-version':'2023-06-01', 'anthropic-dangerous-direct-browser-access':'true' }, body:JSON.stringify(Object.assign({}, base, extra)) }); }
+    const body = JSON.stringify(Object.assign({}, base, extra));
+    try { r = S.ak ? await fetch('https://api.anthropic.com/v1/messages', { method:'POST', signal, headers:{ 'content-type':'application/json', 'x-api-key':S.ak, 'anthropic-version':'2023-06-01', 'anthropic-dangerous-direct-browser-access':'true' }, body })
+      : await fetch(SRV + '/v1/messages', { method:'POST', signal, headers:Tester.hdr({ 'content-type':'application/json' }), body }); }
     catch (e) { throw e && e.name === 'AbortError' ? { code:'abort' } : { code:'api-net' }; }
     if (!r.ok) { let d = ''; try { const j = await r.json(); d = (j.error && j.error.message) || ''; } catch (e) {} throw { code:'api', status:r.status, detail:d }; }
     let full = '', buf = ''; const rd = r.body.getReader(), dec = new TextDecoder();
@@ -1933,7 +1936,7 @@ function apiErrText(e) {
   if (!e || e.code === 'api-net') return 'Нет связи с Anthropic. Проверь интернет.';
   if (e.code !== 'api') return errText(e);
   const d = String(e.detail || '');
-  if (e.status === 401) return 'Ключ Anthropic не принят. Проверь его в настройках.';
+  if (e.status === 401) return S.ak ? 'Ключ Anthropic не принят. Проверь его в настройках.' : 'Приглашение больше не действует. Попроси новую ссылку.';
   if (/credit balance|billing/i.test(d)) return 'На аккаунте Anthropic нет кредитов. Привяжи кредиты подписки Max или пополни баланс.';
   if (e.status === 429) return 'Слишком много запросов к Anthropic подряд. Подожди минуту.';
   if (e.status === 404 || /model/i.test(d)) return 'Модель недоступна для этого ключа: ' + d.slice(0, 120);
@@ -2237,9 +2240,12 @@ function dgSample(text, voice) {
   if (DG_SAMPLES.size > 60) DG_SAMPLES.delete(DG_SAMPLES.keys().next().value);
   return p;
 }
-function dgOpen(url) {
+async function dgOpen(url) {
+  let proto;
+  if (S.dk) proto = ['token', S.dk];
+  else { try { proto = ['bearer', await Tester.dgToken()]; } catch (e) { throw { code:'dg-net' }; } }
   return new Promise((res, rej) => {
-    let ok = false, ws; try { ws = new WebSocket(url, ['token', S.dk]); } catch (e) { return rej({ code:'dg-net' }); }
+    let ok = false, ws; try { ws = new WebSocket(url, proto); } catch (e) { return rej({ code:'dg-net' }); }
     ws.binaryType = 'arraybuffer';
     ws.onopen = () => { ok = true; res(ws); };
     ws.onerror = ws.onclose = () => { if (!ok) rej({ code:'dg-net' }); };
@@ -2540,7 +2546,7 @@ function talkEars(id) {
 function talkTailEcho(transcript) { return !!(T.spokeAt && Date.now() - T.spokeAt < 4000 && T.lastSaid && talkEcho(talkToks(transcript), T.lastSaid)); }
 
 async function talkCall() {
-  if (talkLeft() <= 0 || !S.ak || !S.dk) return;
+  if (talkLeft() <= 0 || !hasAk() || !hasDk()) return;
   Out.wake(); Mouth.out();
   const sel = $('#talk-topic'); S.tt = sel ? sel.value : (S.tt || 'free'); const vs = $('#talk-voice'); if (vs) S.dvv = vs.value; save();
   const id = Date.now();
@@ -2571,10 +2577,10 @@ async function talkFinish(byLimit) {
   CallLog.add('finish', { byLimit:!!byLimit, ms:T.ms || 0 });
   T.state = 'done'; T.byLimit = !!byLimit; T.cut = false;
   T.msgs = T.msgs.filter(x => x.text);
-  talkPron();
-  if (T.msgs.filter(x => x.who === 'me').length < 2) { T.report = ''; talkSave(); renderTalk(); return; }
+  const pp = talkPron();
+  if (T.msgs.filter(x => x.who === 'me').length < 2) { T.report = ''; talkSave(); renderTalk(); if (T.msgs.some(x => x.who === 'me')) testerAfterCall([pp]); return; }
   S.days[day()] = (S.days[day()] || 0) + 1; save();
-  talkReport();
+  testerAfterCall([pp, talkReport()]);
 }
 async function talkReport() {
   if (!T) return;
@@ -2630,7 +2636,7 @@ function viewTalkDone() {
 /* ---------- Экраны ---------- */
 const ORB = '<i></i><i></i><i></i><i></i>';
 function viewTalk() {
-  if (!S.ak || !S.dk) return '<h1>Звонок репетитору</h1><p class="muted">Живой разговор по-английски голосом: репетитор спрашивает, ты отвечаешь, можно перебивать. В конце разбор ошибок по-русски.</p>'
+  if (!hasAk() || !hasDk()) return '<h1>Звонок репетитору</h1><p class="muted">Живой разговор по-английски голосом: репетитор спрашивает, ты отвечаешь, можно перебивать. В конце разбор ошибок по-русски.</p>'
     + '<div class="card" style="margin-top:14px"><b>Нужны два ключа</b><ul class="rep" style="margin-top:8px"><li>' + (S.ak ? 'Anthropic: есть' : 'Anthropic: мозги репетитора') + '</li><li>' + (S.dk ? 'Deepgram: есть' : 'Deepgram: слух и голос') + '</li></ul><a class="btn primary wide" href="#settings" style="margin-top:14px;text-decoration:none">Открыть настройки</a></div>';
   if (!T) {
     const left = talkLeft();
@@ -2640,7 +2646,7 @@ function viewTalk() {
       + '<label class="f" for="talk-voice">Голос</label><div class="row" style="flex-wrap:nowrap"><select class="in" id="talk-voice" style="flex:1;min-width:0">' + TALK_VOICES.map(v => '<option value="' + v[0] + '"' + (v[0] === talkVoice() ? ' selected' : '') + '>' + esc(v[1]) + '</option>').join('') + '</select><button class="btn" data-act="talk-hear" style="flex:none">Послушать</button></div>'
       + '<div class="hint err" id="talk-msg" role="status">' + esc(talkCall.err || '') + '</div>'
       + '<button class="btn primary wide big" data-act="talk-start" style="margin-top:16px"' + (left <= 0 ? ' disabled' : '') + '>' + (left <= 0 ? 'Лимит на сегодня закончился' : 'Позвонить') + '</button>'
-      + '<p class="hint" style="text-align:center">Лучше в наушниках: так репетитор не слышит сам себя.</p>';
+      + '<p class="hint" style="text-align:center">Лучше в наушниках: так репетитор не слышит сам себя.</p>' + (Tester.on() && !S.ak ? testerNotice() : '');
   }
   if (T.state === 'done') return viewTalkDone();
   const live = T.reply && T.reply.ai && !T.reply.dead ? T.reply.ai : null;
@@ -2909,7 +2915,7 @@ function progressTop() {
 const PRON_ACT = {
   'pron-open'(d) { if (!T) return; T.pronOpen = T.pronOpen === d.p ? '' : d.p; render(); },
   'pron-say'(d) { say(d.w, false); },
-  'pron-train'() { const q = pronSession(); if (q.length) startPlayer('По твоему звонку', q, { dg:!!S.dk }); }
+  'pron-train'() { const q = pronSession(); if (q.length) startPlayer('По твоему звонку', q, { dg:hasDk() }); }
 };
 /* ---------- Ошибки простыми словами: без транскрипции ----------
    Что должно было прозвучать и что вышло. Значки МФА остаются только в «Подробнее». */
@@ -2983,7 +2989,7 @@ const QUESTS = [
 ];
 function quest() {
   const d = day();
-  if (!S.q || S.q.d !== d) { const pool = QUESTS.filter(q => q.id !== 'call3' || (S.ak && S.dk)); let h = 0; for (const c of d) h = (h * 31 + c.charCodeAt(0)) >>> 0; S.q = { d, id:pool[h % pool.length].id, v:0, done:false }; }
+  if (!S.q || S.q.d !== d) { const pool = QUESTS.filter(q => q.id !== 'call3' || (hasAk() && hasDk())); let h = 0; for (const c of d) h = (h * 31 + c.charCodeAt(0)) >>> 0; S.q = { d, id:pool[h % pool.length].id, v:0, done:false }; }
   return S.q;
 }
 function questBump(id, v, abs) {
@@ -3078,7 +3084,7 @@ const GAME_ACT = {
    Всё, что нужно, чтобы разобрать звонок без скриншотов: что услышало распознавание (со степенью уверенности по словам),
    что ответила модель целиком и что из этого прозвучало, какая была скрытая пометка, какие правки показаны и какие отброшены,
    задержки по шагам, замер звуков по кускам и сами куски речи ученика. Хранится только в памяти вкладки до её закрытия. */
-const BUILD = '2026-12-20 19:56 UTC';
+const BUILD = '2026-12-20 20:21 UTC';
 const CallLog = {
   ev:[], clips:[], t0:0, bytes:0, CAP:16000 * 2 * 60 * 8, full:false,     // звук: до 8 минут речи ученика
   start() { this.ev = []; this.clips = []; this.t0 = performance.now(); this.bytes = 0; this.full = false; },
@@ -3094,8 +3100,8 @@ const CallLog = {
   },
   mb() { return Math.max(0.1, this.bytes * 1.37 / 1e6); }
 };
-async function callLogExport(withAudio) {
-  if (!T) return;
+async function callLogData(withAudio) {
+  if (!T) return null;
   const rep = T.report ? talkReportParse(T.report) : null, clips = [];
   for (const c of CallLog.clips) {
     const o = { t:c.t, text:c.text, sec:c.sec, result:c.result, error:c.error };
@@ -3107,17 +3113,127 @@ async function callLogExport(withAudio) {
     call:{ ms:T.ms || 0, byLimit:!!T.byLimit, cut:!!T.cut, measuredWords:T.pron ? T.pron.words : 0, audioTruncated:CallLog.full, eventsLost:!CallLog.ev.length },
     msgs:T.msgs, report_raw:T.report || '', report_error:T.reportErr || '', report_parsed:rep, errors_shown:talkErrs(rep), pron:T.pron || null, game:T.game || null,
     weak_before:Object.entries(S.ph || {}).filter(([, x]) => x.n >= 3).map(([p, x]) => [p, Math.round(x.avg), x.n]).sort((a, b) => a[1] - b[1]).slice(0, 12),
-    events:CallLog.ev, clips };
+    events:CallLog.ev, clips, tester:S.inv ? (S.invName || '?') : '' };
+  return out;
+}
+async function callLogExport(withAudio) {
+  const out = await callLogData(withAudio); if (!out) return;
   download(new Blob([JSON.stringify(out)], { type:'application/json' }), 'accentgym-call-' + new Date().toISOString().slice(0, 16).replace(/[T:]/g, '-') + (withAudio ? '-audio' : '') + '.json');
 }
 function callLogButtons() {
   const has = CallLog.ev.length > 0, au = CallLog.bytes > 0;
-  return '<div class="card devlog"><b>Лог звонка для отладки</b><p class="muted small" style="margin:4px 0 10px">' + (has ? 'Всё о звонке одним файлом: что услышано, что ответила модель, задержки, правки, замер звуков. Скинь файл в чат вместо скриншотов.' : 'После перезагрузки страницы в логе остаются только расшифровка и разбор. Подробный лог скачивай сразу после звонка.') + '</p>'
+  return testerUploadLine() + '<div class="card devlog"><b>Лог звонка для отладки</b><p class="muted small" style="margin:4px 0 10px">' + (has ? 'Всё о звонке одним файлом: что услышано, что ответила модель, задержки, правки, замер звуков. Скинь файл в чат вместо скриншотов.' : 'После перезагрузки страницы в логе остаются только расшифровка и разбор. Подробный лог скачивай сразу после звонка.') + '</p>'
     + '<div class="row"><button class="btn small" data-act="calllog-dl">Скачать лог</button>' + (au ? '<button class="btn small" data-act="calllog-dl-audio">Со звуком, около ' + CallLog.mb().toFixed(1).replace('.', ',') + ' МБ</button>' : '') + '</div></div>';
 }
 const CALLLOG_ACT = {
   async 'calllog-dl'(d, el) { el.disabled = true; try { await callLogExport(false); } finally { el.disabled = false; } },
   async 'calllog-dl-audio'(d, el) { el.disabled = true; try { await callLogExport(true); } finally { el.disabled = false; } }
+};
+/* ---------- Тестовый доступ по приглашению. ВРЕМЕННО: до своего сервера с аккаунтами ----------
+   Тестер открывает ссылку #invite=<код>: ключи Anthropic и Deepgram ему не нужны, запросы идут через наш сервер.
+   После каждого звонка и тренировки лог (с записями речи) уходит на сервер, оттуда к нам в закрытый репозиторий. */
+const SRV = 'https://accentgym.usavibes410.workers.dev'.startsWith('__') ? '' : 'https://accentgym.usavibes410.workers.dev';
+const Tester = {
+  tok:'', tokT:0,
+  on() { return !!SRV && !!S.inv; },
+  hdr(x) { return Object.assign({ 'x-invite':S.inv }, x || {}); },
+  async ping(code) {
+    let r; try { r = await fetch(SRV + '/ping', { headers:{ 'x-invite':code } }); } catch (e) { return { err:'net' }; }
+    if (r.status === 401) return { err:'invite' };
+    if (!r.ok) return { err:'net' };
+    try { return await r.json(); } catch (e) { return { err:'net' }; }
+  },
+  /* временный токен Deepgram живёт 30 секунд и нужен только на открытие соединения: держим 20 */
+  async dgToken() {
+    if (this.tok && Date.now() - this.tokT < 20000) return this.tok;
+    const r = await fetch(SRV + '/dg/grant', { method:'POST', headers:this.hdr() });
+    if (!r.ok) throw { code:r.status === 401 ? 'invite' : 'dg-net' };
+    const j = await r.json(); this.tok = j.access_token; this.tokT = Date.now(); return this.tok;
+  },
+  async gz(text) {
+    if (typeof CompressionStream === 'undefined') return { body:new Blob([text], { type:'application/json' }), enc:'' };
+    const s = new Blob([text]).stream().pipeThrough(new CompressionStream('gzip'));
+    return { body:await new Response(s).blob(), enc:'gzip' };
+  },
+  /* make(audio) собирает лог; если со звуком он не влезает в 23 МБ, отправляем без звука */
+  async send(kind, make) {
+    if (!this.on()) return { skip:true };
+    try {
+      let p = await this.gz(JSON.stringify(await make(true)));
+      if (p.body.size > 23e6) p = await this.gz(JSON.stringify(await make(false)));
+      const r = await fetch(SRV + '/log', { method:'POST', headers:this.hdr({ 'content-type':'application/octet-stream', 'x-kind':kind, 'x-enc':p.enc }), body:p.body });
+      return r.ok ? { ok:true, mb:+(p.body.size / 1e6).toFixed(1) } : { err:'http ' + r.status };
+    } catch (e) { return { err:String((e && e.message) || e).slice(0, 80) }; }
+  }
+};
+
+/* звонок: отправляем, когда досчитаны звуки и готов разбор */
+async function testerAfterCall(waits) {
+  if (!Tester.on() || !T) return;
+  const t = T; t.upload = 'sending'; renderTalk();
+  try { await Promise.all(waits); } catch (e) {}
+  if (T !== t) return;
+  const r = await Tester.send('call', audio => callLogData(audio));
+  if (T !== t) return;
+  t.upload = r.ok ? 'ok' : 'err'; t.uploadErr = r.err || ''; renderTalk();
+}
+
+/* тренировка: каждая попытка с записью, результатом и тем, что оценщик не засчитал как ошибку */
+const TrainLog = {
+  s:null, CAP:16000 * 2 * 60 * 10,
+  start(title, n) { this.s = Tester.on() ? { title, n, t0:Date.now(), at:new Date().toISOString(), tries:[], bytes:0, sent:false } : null; },
+  add(item, R, pcm) {
+    const s = this.s; if (!s || !R) return;
+    try {
+      const o = { t:Date.now() - s.t0, text:item.text, kind:item.kind || '', lesson:item.lesson || '', engine:R.engine || '', iso:!!R.iso,
+        overall:R.overall, acc:R.acc, flu:R.flu, heard:R.heard || '', ins:R.ins || [],
+        words:(R.words || []).map(w => ({ w:w.w, score:w.score, err:w.err, hw:w.hw || '', ph:(w.ph || []).map(p => [p.p, p.score, p.alt || '', p.soft ? 1 : 0, p.pass ? 1 : 0]) })) };
+      if (pcm && s.bytes + pcm.length * 2 <= this.CAP) { const i16 = new Int16Array(pcm.length); for (let i = 0; i < pcm.length; i++) { const v = Math.max(-1, Math.min(1, pcm[i])); i16[i] = v < 0 ? v * 0x8000 : v * 0x7FFF; } o.pcm = i16; s.bytes += i16.length * 2; }
+      s.tries.push(o);
+    } catch (e) {}
+  },
+  async flush() {
+    const s = this.s; if (!s || s.sent || !s.tries.length) return; s.sent = true;
+    await Tester.send('train', async audio => {
+      const tries = [];
+      for (const o of s.tries) { const x = Object.assign({}, o); delete x.pcm; if (audio && o.pcm) { const f = new Float32Array(o.pcm.length); for (let i = 0; i < f.length; i++) f[i] = o.pcm[i] / 32768; x.wav_base64 = await b64(wavBlob(f, 16000)); } tries.push(x); }
+      return { app:'Accent Gym', kind:'train-log', build:BUILD, exported:new Date().toISOString(), ua:navigator.userAgent, started:s.at, title:s.title, items:s.n,
+        tester:S.invName || '?', settings:{ engine:mode(), own:!!S.own, ownState:Own.state, voice:Clips.voice(), tutorVoice:!!(P && P.dg) }, tries };
+    });
+  }
+};
+
+/* экран приглашения */
+function viewInvite(code) {
+  if (code && code !== S.inv) { S.inv = code; S.invOk = null; save(); }
+  if (S.invOk == null && S.inv) Tester.ping(S.inv).then(r => { S.invOk = r.err ? (r.err === 'invite' ? false : null) : true; if (r.name) S.invName = r.name; save(); if (/^#invite/.test(location.hash)) render(); });
+  let h = '<h1>Тестовый доступ</h1>';
+  if (!SRV) return h + '<p class="muted">В этой версии тестовый доступ выключен.</p>';
+  if (S.invOk === false) return h + '<div class="card"><b>Приглашение не действует</b><p class="muted small" style="margin:6px 0 0">Попроси новую ссылку у того, кто её прислал.</p></div>';
+  if (S.invOk == null) return h + '<p class="muted">Проверяю приглашение…</p>';
+  h += '<p class="muted" style="margin-top:-4px">Всё готово: ключи вводить не нужно, звонки репетитору и тренировки работают сразу.</p>';
+  h += '<div class="card"><b>Что от тебя нужно</b><ul class="rep" style="margin-top:8px"><li>Позвони репетитору и поболтай 5–10 минут о чём угодно.</li><li>После звонка пройди тренировку по своим ошибкам.</li><li>Если что-то бесит или работает криво, скажи тому, кто дал ссылку.</li></ul></div>';
+  h += '<div class="card"><b>Оценка звуков</b><p class="muted small" style="margin:6px 0 10px">Чтобы видеть, какие звуки проседают, включи модель оценки. Она скачивается один раз (71 МБ, лучше по Wi-Fi) и работает прямо на телефоне.</p><div id="own-box">' + ownBox() + '</div></div>';
+  h += testerNotice();
+  h += '<a class="btn primary wide big" href="#talk" style="margin-top:16px">Позвонить репетитору</a>';
+  return h;
+}
+function testerNotice() {
+  return '<p class="hint" style="margin-top:14px">Это тестовая версия. После каждого звонка и тренировки разработчику автоматически уходят запись твоей речи, расшифровка и оценки, чтобы чинить приложение. Больше ничего не отправляется.</p>';
+}
+function testerCard() {
+  if (!Tester.on()) return '';
+  return '<div class="card"><b>Тестовый доступ включён</b><p class="muted small" style="margin:6px 0 10px">Ключи не нужны: звонки идут через сервер разработчика.</p>' + testerNotice() + '<button class="btn small" data-act="tester-off" style="margin-top:6px">Выйти из теста</button></div>';
+}
+function testerUploadLine() {
+  if (!T || !Tester.on() || !T.upload) return '';
+  return T.upload === 'sending' ? '<p class="hint" style="margin:0 0 10px">Отправляю лог разработчику…</p>'
+    : T.upload === 'ok' ? '<p class="hint ok" style="margin:0 0 10px">Лог звонка отправлен разработчику ✓</p>'
+    : '<p class="err small" style="margin:0 0 10px">Лог не отправился' + (T.uploadErr ? ' (' + esc(T.uploadErr) + ')' : '') + '. <button class="btn small" data-act="tester-resend">Отправить ещё раз</button></p>';
+}
+const TESTER_ACT = {
+  'tester-off'() { ask('Выйти из теста? Звонки перестанут работать без своих ключей.', 'Выйти', () => { S.inv = ''; S.invOk = null; S.invName = ''; save(); render(); }); },
+  'tester-resend'() { if (T) testerAfterCall([]); }
 };
 
 </script>
@@ -3341,7 +3457,7 @@ function markSay() {
   document.querySelectorAll('[data-act="say"],[data-act="say-slow"],[data-act="voice-test"]').forEach(b => { const on = !!sayWait && (b.dataset.act === 'say-slow') === (sayWait === 'slow'); b.classList.toggle('wait', on); if (on) b.setAttribute('aria-busy', 'true'); else b.removeAttribute('aria-busy'); });
 }
 /* Каким голосом читать образец: в занятии по звонку всё читает репетитор; свой текст без готовой записи тоже он, если есть ключ */
-const sayByTutor = text => !!S.dk && ((P && P.dg) || !((S.nv && Voice.supported) || Clips.has(text, false)));
+const sayByTutor = text => hasDk() && ((P && P.dg) || !((S.nv && Voice.supported) || Clips.has(text, false)));
 async function say(text, slow) {
   stopSay(); const tok = sayTok;
   if (sayByTutor(text)) {
@@ -3604,12 +3720,14 @@ function errText(e) {
 let P = null, sr = null, autoStop = 0;
 function startPlayer(title, queue, opt) {
   if (!queue.length) return;
+  TrainLog.start(title, queue.length);
   P = Object.assign({ title, queue, i:0, R:null, sel:-1, state:'idle', msg:'', err:false, done:false, scores:[], agg:{}, scan:false, myUrl:'' }, opt || {});
   document.body.classList.add('playing'); window.scrollTo(0, 0); render();
   if (mode() === 'own' && Own.state !== 'ready') Own.ensure(() => { if (P && P.state === 'idle' && !P.R) render(); }).catch(() => {});
   warmCur();
 }
 function closePlayer() {
+  TrainLog.flush();
   clearTimeout(autoStop); stopSay(); if (sr) { sr.abort(); sr = null; } Rec.stop(); Rec.close();
   if (P && P.myUrl) URL.revokeObjectURL(P.myUrl);
   P = null; document.body.classList.remove('playing'); render();
@@ -3680,10 +3798,10 @@ async function micToggle() {
     if (P.engine === 'own') {
       if (!take || take.dur < 0.4 || take.peak < 0.01) throw { code:'silent' };
       await Own.ensure(); await Calib.ready(item, 2500);
-      R = await Own.assess(take.pcm, item); P.pcm = take.pcm; P.mel = null;
+      R = await Own.assess(take.pcm, item); P.pcm = take.pcm; P.mel = null; TrainLog.add(item, R, take.pcm);
       // Отдельные слова модель оценивает плохо даже у носителей (проверено на записях Speech Commands): оценку не ставим
       if (item.kind === 'pair' || item.kind === 'words') R.iso = true;
-    } else { const res = await sr.stop(); sr = null; R = browserAssess(item, res); }
+    } else { const res = await sr.stop(); sr = null; R = browserAssess(item, res); TrainLog.add(item, R, take && take.pcm); }
     if (!P) return;
     P.R = R; P.sel = worstWord(R); P.msg = ''; commit(item, R);
     try { P.logId = logAdd(item, R, take && take.dur > 0.3 ? take : null); } catch (e) {}
@@ -3701,7 +3819,7 @@ function nextItem(step) {
   render(); window.scrollTo(0, 0); warmCur();
 }
 function finish() {
-  P.done = true; Rec.close();
+  P.done = true; Rec.close(); TrainLog.flush();
   const got = P.scores.filter(x => x != null);
   P.avg = got.length ? Math.round(got.reduce((a, b) => a + b, 0) / got.length) : null;
   if (P.scan && P.avg != null) {
@@ -3804,7 +3922,7 @@ const EAR_BAD = new Set(['mouth|af_heart', 'den|am_michael', 'doze|am_michael', 
 const earVoices = w => NVOICES.map(v => v[0]).filter(v => !EAR_BAD.has(String(w).toLowerCase() + '|' + v));
 function earSay(word) {
   stopSay(); const tok = sayTok;
-  if (P && P.dg && S.dk) { say(word + '.', false); return; }
+  if (P && P.dg && hasDk()) { say(word + '.', false); return; }
   const ok = earVoices(word), v = ok.includes(Clips.voice()) ? Clips.voice() : ok[0] || NVOICES[0][0];   // один и тот же голос, а не случайный
   if ((S.nv && Voice.supported) || Clips.has(word + '.', false, v)) {
     sayWait = 'norm'; markSay();
@@ -4025,7 +4143,7 @@ function viewSettings() {
   let h = '<h1>Настройки</h1>';
   h += '<h2>Оценка произношения</h2><p class="muted small">Модель слышит каждый звук и работает прямо на устройстве: запись голоса никуда не уходит. Скачивается один раз, 71 МБ. Модель <a href="https://huggingface.co/anyspeech/zipa-small-crctc-500k" target="_blank" rel="noopener">ZIPA</a> (Zhu и соавторы, 2025), лицензия <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>.</p>'
     + '<div id="own-box">' + ownBox() + '</div>';
-  h += talkSettings();
+  h += testerCard() + talkSettings();
   h += '<h2>Голос образца</h2><div id="nv-box">' + nvBox() + '</div>';
   h += '<h2>Данные</h2><p class="muted small">Ключи и прогресс хранятся только в этом браузере.</p><button class="btn" data-act="reset">Сбросить прогресс</button>';
   h += '<p class="hint" style="margin-top:22px">Версия от ' + esc(BUILD) + '</p>';
@@ -4043,6 +4161,7 @@ function render() {
   else if (h === 'progress') html = viewProgress();
   else if (h === 'settings') html = viewSettings();
   else if (h === 'talk') { tab = 'talk'; html = viewTalk(); }
+  else if (h === 'invite' || h.startsWith('invite=')) { tab = 'today'; html = viewInvite(h.slice(7)); if (h.length > 7) history.replaceState(null, '', '#invite'); }
   else if (h.startsWith('duel=')) { tab = 'today'; html = viewDuel(duelParse(h.slice(5))); }
   else { tab = 'today'; html = viewToday(); }
   app.innerHTML = html;
@@ -4055,7 +4174,7 @@ function lessonQueue(l, part) { const it = itemsOf(l); return part ? it[part] : 
 
 const ACT = {
   ...TALK_ACT,
-  ...PRON_ACT, ...GAME_ACT, ...CALLLOG_ACT,
+  ...PRON_ACT, ...GAME_ACT, ...CALLLOG_ACT, ...TESTER_ACT,
   session() { startPlayer('Тренировка', buildSession()); },
   scan() { startPlayer('Диагностика', SCAN.map(s => ({ kind:'scan', text:s.t, focus:s.focus })), { scan:true }); },
   'lesson-go'(d) { const l = L(d.id); if (l) startPlayer(l.name, lessonQueue(l)); },
@@ -4152,7 +4271,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
   // просим браузер не чистить скачанные модели и образцы, когда места мало
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persisted().then(p => { if (!p) navigator.storage.persist().catch(() => {}); }); } catch (e) {}
 }
-window.AG = { Calib, CallLog, callLogExport, gameCard, duelLink, duelParse, addXp, get S() { return S; }, get P() { return P; }, Own, GOP, plain, markup, itemsOf, browserAssess, align, toks, splitText, ranked, buildSession, resample, wavBlob, mode, Rec, errText, Mel, Voice, say, enVoices, outState: () => Out.state(), IOS, Out, get T() { return T; }, Ears, Mouth, Pron, checkAch, pronSession, talkCall, claude, talkLeft, tipsFor, Words };
+window.AG = { Tester, TrainLog, Calib, CallLog, callLogExport, gameCard, duelLink, duelParse, addXp, get S() { return S; }, get P() { return P; }, Own, GOP, plain, markup, itemsOf, browserAssess, align, toks, splitText, ranked, buildSession, resample, wavBlob, mode, Rec, errText, Mel, Voice, say, enVoices, outState: () => Out.state(), IOS, Out, get T() { return T; }, Ears, Mouth, Pron, checkAch, pronSession, talkCall, claude, talkLeft, tipsFor, Words };
 if ((S.sv || 0) < 2) { if (S.ph) delete S.ph['ʌ']; S.sv = 2; save(); }   // до версии 2 гласный как в cup занижался по ошибке: старые замеры этого звука не в счёт
 talkRestore(); Pron.reset(); gameInit(); checkAch(true);
 render();
