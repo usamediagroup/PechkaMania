@@ -160,9 +160,10 @@ ul.rep{margin:0;padding-left:20px;display:grid;gap:5px;font-size:15px}
 .ach .bar{height:5px;margin:6px 0 4px}
 .ach.on{border-color:rgba(255,212,59,.55);background:linear-gradient(140deg,rgba(255,212,59,.16),rgba(255,212,59,.03) 70%),var(--card)}
 .ach.on b{color:var(--accent)} .ach.on em{color:var(--accent);margin-top:6px}
-.toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 14px);transform:translateX(-50%);z-index:30;max-width:min(92vw,480px);background:var(--accent);color:var(--accent-ink);font-weight:600;padding:12px 18px;border-radius:16px;box-shadow:0 10px 30px rgba(0,0,0,.45);animation:drop .35s ease-out;transition:opacity .5s}
+.toasts{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 14px);transform:translateX(-50%);z-index:30;display:grid;gap:8px;justify-items:center;width:min(92vw,480px);pointer-events:none}
+.toast{max-width:min(92vw,480px);background:var(--accent);color:var(--accent-ink);font-weight:600;padding:12px 18px;border-radius:16px;box-shadow:0 10px 30px rgba(0,0,0,.45);animation:drop .35s ease-out;transition:opacity .5s}
 .toast.out{opacity:0}
-@keyframes drop{from{transform:translate(-50%,-30px);opacity:0}}
+@keyframes drop{from{transform:translateY(-30px);opacity:0}}
 .up{color:var(--good);font-weight:600} .down{color:var(--bad);font-weight:600}
 button.ph{border:0;color:inherit;font:inherit;cursor:pointer}
 .snd[aria-expanded=true]{border-color:var(--accent)}
@@ -374,6 +375,38 @@ details.more .chat{margin-top:4px}
 .phr{display:grid;gap:8px}
 .phr-i{display:grid;gap:3px;text-align:left;padding:11px 13px;border-radius:13px;background:var(--raise);color:var(--ink);border:0;font:400 19px/1.3 var(--ipa)}
 .phr-i small{font:400 13.5px/1.35 var(--ui);color:var(--muted)}
+
+/* ---------- Игра: уровень, очки, комбо, задание дня, вызов ---------- */
+.lvl{background:var(--card);border:1px solid var(--line);border-radius:26px;padding:18px;margin:0 0 14px}
+.lvl-top{display:flex;justify-content:space-between;align-items:flex-end;gap:12px}
+.lvl-top b{display:block;font:800 38px/1 var(--disp);letter-spacing:.01em;margin-top:4px}
+.lvl-xp{font:800 38px/1 var(--disp);color:var(--accent);text-align:right;white-space:nowrap}
+.lvl-xp span{display:block;font:400 12.5px/1.2 var(--ui);color:var(--muted);margin-top:3px}
+.lvl .bar{margin-top:14px;height:10px}
+.lvl-sub{display:flex;justify-content:space-between;gap:12px;font-size:13px;color:var(--muted);margin-top:8px}
+.quest{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:center;margin-top:16px;padding:12px 14px;border-radius:16px;background:var(--raise)}
+.quest b{display:block;font-size:17px;margin:2px 0}
+.quest-n{font:800 28px/1 var(--disp);color:var(--accent);white-space:nowrap}
+.quest.done{background:var(--good-wash)} .quest.done .quest-n{color:var(--good)}
+.lvl-rec{display:flex;flex-wrap:wrap;gap:6px 0;align-items:center;font-size:13.5px;color:var(--muted);margin-top:14px}
+.lvl-rec b{color:var(--ink);font:800 19px/1 var(--disp);margin-left:3px}
+.lvl-rec i,.gain i{display:inline-block;width:4px;height:4px;border-radius:50%;background:var(--line);margin:0 10px;vertical-align:middle}
+.gain{display:flex;flex-wrap:wrap;align-items:center;gap:4px 0;margin-top:12px;font-size:14.5px;color:var(--muted)}
+.gain b{font:800 24px/1 var(--disp);color:var(--accent);margin-right:5px}
+.gain .combo{color:var(--accent-ink);background:var(--accent);font-weight:700;font-size:13px;padding:4px 9px;border-radius:999px}
+.gain.big{margin:0 0 14px;font-size:16px}
+.gain.big b{font-size:40px}
+.duel{margin-top:16px;display:grid;gap:12px}
+.duel-s b{font:800 72px/.9 var(--disp);color:var(--accent)}
+.duel-s span{display:block;font-size:13px;color:var(--muted);margin-top:4px}
+.duel .target{margin:0}
+.duel-res{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:10px;margin:14px 0 2px;padding:12px 14px;border-radius:16px;background:var(--raise);text-align:center}
+.duel-vs b{display:block;font:800 40px/1 var(--disp)}
+.duel-vs span{font-size:12.5px;color:var(--muted)}
+.duel-mid{font-weight:700}
+.duel-res.win{background:var(--good-wash)} .duel-res.win .duel-mid{color:var(--good)}
+.duel-res.lose .duel-mid{color:var(--mid)}
+.duel-btn{margin-top:14px}
 </style>
 </head>
 <body>
@@ -1806,9 +1839,9 @@ let talkTick = null;
 function talkDay() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
 function talkUsed() { return S.talk && S.talk.d === talkDay() ? S.talk.ms : 0; }
 function talkLeft() { return Math.max(0, TALK_LIMIT_MS - talkUsed()); }
-function talkAdd(ms) { const d = talkDay(); if (!S.talk || S.talk.d !== d) S.talk = { d, ms:0 }; S.talk.ms += ms; S.tms = (S.tms || 0) + ms; save(); }
+function talkAdd(ms) { const d = talkDay(); if (!S.talk || S.talk.d !== d) S.talk = { d, ms:0 }; S.talk.ms += ms; S.tms = (S.tms || 0) + ms; if (T) T.ms = (T.ms || 0) + ms; save(); }
 function mmss(ms) { const s = Math.ceil(ms / 1000); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
-function talkSave() { try { if (T) sessionStorage.setItem('ag.talk', JSON.stringify({ id:T.id, topic:T.topic, voice:T.voice, msgs:T.msgs, state:'done', report:T.report || '', pron:T.pron || null, cut:T.state !== 'done' })); else sessionStorage.removeItem('ag.talk'); } catch (e) {} }
+function talkSave() { try { if (T) sessionStorage.setItem('ag.talk', JSON.stringify({ id:T.id, topic:T.topic, voice:T.voice, msgs:T.msgs, state:'done', report:T.report || '', pron:T.pron || null, game:T.game || null, cut:T.state !== 'done' })); else sessionStorage.removeItem('ag.talk'); } catch (e) {} }
 function talkRestore() { try { const t = JSON.parse(sessionStorage.getItem('ag.talk') || 'null'); if (t && t.msgs && t.msgs.length) T = t; } catch (e) {} }
 
 /* ---------- Мозги: запрос к Claude прямо из браузера, ответ потоком ----------
@@ -2627,7 +2660,7 @@ const pronWeak = s => s.ph.filter(x => x.avg < 80 && (x.avg < 65 || x.words.filt
 /* после звонка: дождаться оценки оставшихся реплик, сохранить итог */
 async function talkPron() {
   if (!T) return;
-  if (!S.own || !Own.supported) { T.pron = null; return; }
+  if (!S.own || !Own.supported) { T.pron = null; if (T.msgs.filter(x => x.who === 'me').length >= 2) { T.game = gameOnCall((T.ms || 0) / 60000, null); save(); talkSave(); } return; }
   T.measuring = true; renderTalk();
   await Pron.drain();
   if (!T) return;
@@ -2641,6 +2674,7 @@ async function talkPron() {
     s.ph.forEach(x => { bump(S.ph, x.p, x.avg); if (x.n >= 8) bump(S.ph, x.p, x.avg); });
     save(); checkAch();
   } else T.pron = null;
+  if (T.msgs.filter(x => x.who === 'me').length >= 2) { T.game = gameOnCall((T.ms || 0) / 60000, s); save(); }
   talkSave(); renderTalk();
 }
 /* Итог звонка одной карточкой: индекс, одна строка вывода и кнопка тренировки сразу под рукой */
@@ -2654,6 +2688,7 @@ function pronHero(rep, errs) {
   } else if (T.measuring) h += '<p class="muted" style="margin:0">Досчитываю звуки из разговора…</p>';
   else if (!S.own && Own.supported) h += '<b>Звуки в этом звонке не замерялись</b><p class="muted small" style="margin:6px 0 10px">Включи модель оценки, и после звонка будет видно, какие звуки проседают в живой речи. Она слушает твои реплики прямо на устройстве.</p><div id="own-box">' + ownBox() + '</div>';
   else h += '<b>Мало речи для замера звуков</b><p class="muted small" style="margin:6px 0 0">Нужно хотя бы пару десятков слов. Поговори подольше.</p>';
+  { const g = T.game; if (g && (g.n || g.rec)) h += '<div class="gain">' + (g.n ? '<b>+' + g.n + '</b> ' + plural(g.n, 'очко', 'очка', 'очков') : '') + (g.rec ? '<i></i><span class="combo">новый рекорд индекса</span>' : g.gap > 0 ? '<i></i><span class="muted">до рекорда ' + g.best + ' не хватило ' + g.gap + '</span>' : '') + '</div>'; }
   if (rep && rep.sum) h += '<p class="sum">' + esc(rep.sum) + '</p>';
   const chips = [];
   if (s) chips.push('<span class="chip ' + (weak.length ? 'mid' : 'good') + '">' + (weak.length ? weak.length + ' ' + plural(weak.length, 'слабый звук', 'слабых звука', 'слабых звуков') : 'звуки в порядке') + '</span>');
@@ -2694,7 +2729,8 @@ function pronSession() {
 
 /* ---------- Цели и ачивки ---------- */
 const soundLessons = () => LESSONS.filter(l => !l.pack && !l.pro && l.ph && l.ph.length);
-const closedSounds = () => soundLessons().filter(l => { const v = lessonScore(l); return v != null && v >= 85; }).length;
+/* звук закрыт, когда оценка 85+ держится хотя бы на 15 замерах: три удачные фразы ещё не результат */
+const closedSounds = () => soundLessons().filter(l => { const v = lessonScore(l), n = l.ph.reduce((a, p) => a + ((S.ph[p] || {}).n || 0), 0); return v != null && v >= 85 && n >= 15; }).length;
 const bestIdx = () => (S.calls || []).reduce((m, c) => Math.max(m, c.idx), 0);
 const ACH = [
   { id:'first', n:'Первый подход', d:'Записать первую фразу', g:() => [S.reps, 1] },
@@ -2716,8 +2752,9 @@ const ACH = [
   { id:'kall', n:'Чистая речь', d:'Закрыть все звуки', g:() => [closedSounds(), soundLessons().length] }
 ];
 function toast(text) {
+  let box = document.querySelector('.toasts'); if (!box) { box = document.createElement('div'); box.className = 'toasts'; document.body.appendChild(box); }
   const el = document.createElement('div'); el.className = 'toast'; el.setAttribute('role', 'status'); el.textContent = text;
-  document.body.appendChild(el); setTimeout(() => el.classList.add('out'), 4200); setTimeout(() => el.remove(), 4800);
+  box.appendChild(el); setTimeout(() => el.classList.add('out'), 4200); setTimeout(() => el.remove(), 4800);
 }
 function checkAch(silent) {
   S.ach = S.ach || {}; const fresh = [];
@@ -2741,7 +2778,7 @@ function sparkSvg(vals) {
 }
 function progressTop() {
   const calls = S.calls || [], last = calls[calls.length - 1], tot = soundLessons().length, cl = closedSounds();
-  let h = '<div class="card idxcard"><div class="scorerow"><div class="score ' + (last ? cls(last.idx) : '') + '">' + (last ? last.idx : '—') + '</div><div><div class="verdict">Индекс акцента</div><div class="muted small">'
+  let h = gameCard() + '<div class="card idxcard"><div class="scorerow"><div class="score ' + (last ? cls(last.idx) : '') + '">' + (last ? last.idx : '—') + '</div><div><div class="verdict">Индекс акцента</div><div class="muted small">'
     + (last ? 'последний звонок' + (calls.length > 1 ? ', лучший ' + bestIdx() : '') : 'Появится после звонка репетитору: модель замерит звуки в живой речи.') + '</div></div></div>' + sparkSvg(calls.map(c => c.idx))
     + '<div class="goal-row"><span>Звуков закрыто</span><b>' + cl + ' из ' + tot + '</b></div><div class="bar"><i style="width:' + Math.round(100 * cl / Math.max(1, tot)) + '%"></i></div><div class="muted small" style="margin-top:6px">Звук закрыт, когда его оценка держится на 85 и выше.</div></div>';
   const got = ACH.filter(a => (S.ach || {})[a.id]).length;
@@ -2798,6 +2835,125 @@ function diffHtml(a, b) {
   }
   return { was:wa.join(' '), now:wb.join(' ') };
 }
+/* ---------- Игра: очки и уровни с нуля, комбо, задание дня, рекорды, вызов другу ----------
+   Очки дают за всё, что делает речь чище: засчитанные фразы, серии без промаха, звонки, рекорды.
+   Соревнование без сервера: с собой (рекорды, комбо) и с другом по ссылке-вызову на одну фразу. */
+const RANKS = [[0, 'Турист'], [150, 'Приезжий'], [400, 'Экспат'], [900, 'Сосед'], [1800, 'Свой'], [3200, 'Местный'], [5200, 'Почти носитель'], [8000, 'Диктор']];
+const rankOf = xp => { let i = 0; while (i + 1 < RANKS.length && xp >= RANKS[i + 1][0]) i++; return i; };
+function gameInit() {
+  if (S.xp == null) S.xp = S.reps * 5 + (S.calls || []).length * 40 + closedSounds() * 100;      // тем, кто уже занимался, очки за сделанное
+  S.xpd = S.xpd || {}; S.rec = S.rec || { idx:bestIdx(), combo:0 };
+  const keep = Object.keys(S.xpd).sort().slice(-14); Object.keys(S.xpd).forEach(k => { if (!keep.includes(k)) delete S.xpd[k]; });
+}
+function addXp(n) {
+  n = Math.round(n); if (n <= 0) return 0;
+  const before = rankOf(S.xp || 0); S.xp = (S.xp || 0) + n; S.xpd[day()] = (S.xpd[day()] || 0) + n;
+  const after = rankOf(S.xp); if (after > before) setTimeout(() => toast('Новый уровень: ' + RANKS[after][1]), 500);
+  return n;
+}
+/* первое занятие за день: бонус растёт с серией дней */
+function dayBonus() { if ((S.xpd || {})[day()]) return 0; return addXp(20 + 5 * Math.min(6, Math.max(0, streak() - 1))); }
+
+/* задание дня: одно на день, выбирается по дате */
+const QUESTS = [
+  { id:'combo5', t:'Комбо ×5', d:'Засчитай 5 фраз подряд без промаха', goal:5 },
+  { id:'pass10', t:'Десятка', d:'Засчитай 10 фраз за день', goal:10 },
+  { id:'perfect3', t:'Три сотни', d:'Набери 100 на трёх разных фразах', goal:3 },
+  { id:'call3', t:'Созвон', d:'Поговори с репетитором от трёх минут', goal:3 }
+];
+function quest() {
+  const d = day();
+  if (!S.q || S.q.d !== d) { const pool = QUESTS.filter(q => q.id !== 'call3' || (S.ak && S.dk)); let h = 0; for (const c of d) h = (h * 31 + c.charCodeAt(0)) >>> 0; S.q = { d, id:pool[h % pool.length].id, v:0, done:false }; }
+  return S.q;
+}
+function questBump(id, v, abs) {
+  const q = quest(); if (q.id !== id || q.done) return;
+  const def = QUESTS.find(x => x.id === id); q.v = Math.min(def.goal, abs ? Math.max(q.v, v) : q.v + v);
+  if (q.v >= def.goal) { q.done = true; addXp(50); setTimeout(() => toast('Задание дня выполнено: +50 очков'), 900); }
+}
+/* результат записи в тренировке: очки, комбо, рекорды */
+function gameOnResult(item, R) {
+  if (!P || R.iso) return;
+  gameInit(); const bonus = dayBonus();
+  P.xp = P.xp || {}; P.top = P.top || {}; P.combo = P.combo || 0;
+  const i = P.i, was = P.top[i] || 0, pass = R.overall >= 85, perfect = R.overall === 100, newPass = pass && was < 85, newPerfect = perfect && was < 100;
+  if (newPass) P.combo++; else if (!pass && was < 85) P.combo = 0;
+  const mult = P.combo >= 5 ? 3 : P.combo >= 3 ? 2 : P.combo === 2 ? 1.5 : 1;
+  const worth = Math.round((perfect ? 15 : pass ? 10 : 3) * (pass ? mult : 1)), n = addXp(Math.max(0, worth - (P.xp[i] || 0)));
+  P.xp[i] = Math.max(P.xp[i] || 0, worth); P.top[i] = Math.max(was, R.overall); P.won = (P.won || 0) + n + bonus;
+  P.gain = { n, bonus, combo:pass ? P.combo : 0, mult:pass ? mult : 1, lost:!pass && was < 85 };
+  if (P.combo > (S.rec.combo || 0)) { S.rec.combo = P.combo; if (P.combo >= 3) P.gain.rec = true; }
+  if (newPass) { questBump('pass10', 1); questBump('combo5', P.combo, true); }
+  if (newPerfect) questBump('perfect3', 1);
+}
+/* звонок: очки за минуты разговора и за индекс, отдельно за рекорд */
+function gameOnCall(min, s) {
+  gameInit(); const bonus = dayBonus(); let n = addXp(Math.min(120, min * 4));
+  let rec = false, gap = 0;
+  if (s) { n += addXp(Math.max(0, (s.idx - 60) / 2)); const best = S.rec.idx || 0; if (s.idx > best) { if (best) { rec = true; n += addXp(50); } S.rec.idx = s.idx; } else gap = best - s.idx; }
+  if (min >= 3) questBump('call3', 3, true);
+  return { n:n + bonus, rec, gap, best:S.rec.idx || 0 };
+}
+/* карточка уровня: шкала от начала уровня до следующего, сегодняшние очки и задание дня */
+function gameCard() {
+  gameInit(); const xp = S.xp, r = rankOf(xp), lo = RANKS[r][0], next = RANKS[r + 1], today = S.xpd[day()] || 0, q = quest(), def = QUESTS.find(x => x.id === q.id);
+  let h = '<div class="lvl"><div class="lvl-top"><div><span class="muted small">Уровень ' + (r + 1) + ' из ' + RANKS.length + '</span><b>' + esc(RANKS[r][1]) + '</b></div><div class="lvl-xp">' + xp + '<span>' + plural(xp, 'очко', 'очка', 'очков') + '</span></div></div>'
+    + '<div class="bar"><i style="width:' + (next ? Math.max(3, Math.round(100 * (xp - lo) / (next[0] - lo))) : 100) + '%"></i></div>'
+    + '<div class="lvl-sub"><span>' + (next ? 'до уровня «' + esc(next[1]) + '» ещё ' + (next[0] - xp) : 'высший уровень') + '</span><span>' + (today ? 'сегодня +' + today : 'сегодня пока 0') + '</span></div>';
+  h += '<div class="quest' + (q.done ? ' done' : '') + '"><div><span class="muted small">Задание дня · +50</span><b>' + esc(def.t) + '</b><span class="muted small">' + esc(def.d) + '</span></div><div class="quest-n">' + (q.done ? '✓' : q.v + ' / ' + def.goal) + '</div></div>';
+  const rc = []; if (S.rec.idx) rc.push('рекорд индекса <b>' + S.rec.idx + '</b>'); if (S.rec.combo >= 2) rc.push('лучшее комбо <b>×' + S.rec.combo + '</b>');
+  if (rc.length) h += '<div class="lvl-rec">' + rc.join('<i></i>') + '</div>';
+  return h + '</div>';
+}
+/* строка под оценкой: сколько очков дала эта запись */
+function gainHtml() {
+  const g = P && P.gain; if (!g) return '';
+  const parts = [];
+  if (g.n) parts.push('<b>+' + g.n + '</b> ' + plural(g.n, 'очко', 'очка', 'очков'));
+  if (g.combo >= 2) parts.push('<span class="combo">комбо ×' + g.combo + (g.mult > 1 ? ', очки ×' + g.mult : '') + '</span>');
+  if (g.rec) parts.push('<span class="combo">рекорд комбо</span>');
+  if (g.bonus) parts.push('+' + g.bonus + ' за первый заход сегодня');
+  if (g.lost) parts.push('<span class="muted">комбо сброшено</span>');
+  return parts.length ? '<div class="gain">' + parts.join('<i></i>') + '</div>' : '';
+}
+
+/* ---------- Вызов другу: ссылка с фразой и твоим баллом, друг записывает ту же фразу ---------- */
+const DUEL_KINDS = { phrase:1, long:1, custom:1, shadow:1 };
+function duelLink(text, score) {
+  const raw = JSON.stringify({ t:text, s:score }), b = btoa(unescape(encodeURIComponent(raw))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  return location.origin + location.pathname + '#duel=' + b;
+}
+function duelParse(h) {
+  try {
+    const b = h.replace(/-/g, '+').replace(/_/g, '/'), o = JSON.parse(decodeURIComponent(escape(atob(b + '==='.slice((b.length + 3) % 4)))));
+    const t = String(o.t || '').replace(/\s+/g, ' ').trim(), s = Math.round(+o.s);
+    if (!t || t.length > 160 || !/^[A-Za-z0-9 ,.'’!?;:\-]+$/.test(t) || !(s >= 0 && s <= 100) || t.split(' ').length < 2) return null;
+    return { t, s };
+  } catch (e) { return null; }
+}
+function viewDuel(d) {
+  if (!d) return '<h1>Вызов</h1><p class="muted">Ссылка на вызов повреждена. Попроси прислать её ещё раз.</p><a class="btn" href="#today">На главную</a>';
+  return '<h1>Тебе бросили вызов</h1><p class="muted" style="margin:-6px 0 0">Одна фраза, одна попытка за раз. Кто скажет чище, тот и выиграл.</p>'
+    + '<div class="card duel"><div class="duel-s"><b>' + d.s + '</b><span>балл соперника</span></div><p class="target" lang="en">' + esc(d.t) + '</p></div>'
+    + (mode() === 'own' ? '' : '<p class="hint">Чтобы получить балл по звукам, включи модель оценки в настройках. Без неё считается только доля распознанных слов.</p>')
+    + '<button class="btn primary wide big" data-act="duel-go" style="margin-top:14px">Принять вызов</button>';
+}
+function duelBanner(R) {
+  const d = P && P.duel; if (!d) return '';
+  const me = R.overall, k = me > d.s ? 'win' : me === d.s ? 'tie' : 'lose';
+  return '<div class="duel-res ' + k + '"><div class="duel-vs"><b>' + me + '</b><span>ты</span></div><div class="duel-mid">' + (k === 'win' ? 'Победа' : k === 'tie' ? 'Ничья' : 'Пока проигрываешь') + '</div><div class="duel-vs"><b>' + d.s + '</b><span>соперник</span></div></div>';
+}
+const GAME_ACT = {
+  async 'duel-share'() {
+    const it = cur(), R = P && P.R; if (!it || !R) return;
+    const url = duelLink(refText(it).trim(), Math.max(R.overall, (P.top || {})[P.i] || 0)), text = 'Спорим, не скажешь чище? Мой балл ' + R.overall + ' из 100: ' + url;
+    let ok = false;
+    try { if (navigator.share && IOS) { await navigator.share({ text }); ok = true; } } catch (e) { if (e && e.name === 'AbortError') return; }
+    if (!ok) { try { await navigator.clipboard.writeText(text); ok = true; } catch (e) {} }
+    const m = $('#duel-msg'); if (m) m.textContent = ok ? 'Ссылка скопирована. Отправь её другу.' : 'Не получилось скопировать. Ссылка: ' + url;
+  },
+  'duel-go'() { const d = duelParse((location.hash || '').slice(6)); if (!d) return; history.replaceState(null, '', location.pathname + '#today'); startPlayer('Вызов', [{ kind:'custom', text:d.t }], { duel:d }); }
+};
 
 </script>
 <script>
@@ -3234,6 +3390,7 @@ function commit(item, R) {
   if (item.lesson) bump(S.lessons, item.lesson, score);
   setTimeout(checkAch, 600);
   if (item.focus) item.focus.forEach(id => bump(S.lessons, id, R.overall));
+  gameOnResult(item, R);
   if (P) P.scores[P.i] = Math.max(P.scores[P.i] || 0, R.overall);
   save();
 }
@@ -3352,7 +3509,7 @@ function nextItem(step) {
   { const it = cur(); if (mode() === 'own' && step > 0) { P.iso = P.iso || {}; if (it.kind === 'pair' && P.ear && P.ear.n >= EAR_ROUNDS) P.iso[P.i] = 'слух ' + P.ear.ok + '/' + EAR_ROUNDS; else if (it.kind === 'words') P.iso[P.i] = 'повтор'; } }
   P.ear = null;
   if (P.i + step >= P.queue.length) return finish();
-  P.i = Math.max(0, P.i + step); P.R = null; P.sel = -1; P.msg = ''; P.err = false; P.mel = null; P.pcm = null; P.detail = false;
+  P.i = Math.max(0, P.i + step); P.R = null; P.sel = -1; P.msg = ''; P.err = false; P.mel = null; P.pcm = null; P.detail = false; P.gain = null;
   if (P.myUrl) { URL.revokeObjectURL(P.myUrl); P.myUrl = ''; }
   render(); window.scrollTo(0, 0); warmCur();
 }
@@ -3418,6 +3575,7 @@ function viewResult(item) {
     : 'Доля распознанных слов. Базовый режим звуки по отдельности не оценивает';
   let h = '<div class="res card"><div class="scorerow"><div class="score ' + c + '">' + R.overall + '</div><div><div class="verdict">' + verdict + (az && pass ? ' <span class="tick" aria-hidden="true">✓</span>' : '') + '</div>'
     + '<div class="muted small">' + sub + '</div></div></div>';
+  h += duelBanner(R) + gainHtml();
   h += '<div class="words">' + R.words.map((w, i) => {
     const k = w.err === 'Omission' ? 'bad miss' : w.err === 'Insertion' ? 'extra' : cls(w.score);
     return w.ph.length
@@ -3443,6 +3601,7 @@ function viewResult(item) {
     if (own && R.heard) d += '<div class="heard">Вся фраза на слух модели: <span class="ipa">' + esc(R.heard) + '</span></div>';
     if (own) d += melBlock();
     if (own && P.logId) d += '<div class="row" style="margin-top:10px"><button class="btn small" data-act="log-dl" data-id="' + P.logId + '">Скачать запись и разбор</button></div>';
+    if (DUEL_KINDS[item.kind] && R.overall >= 60) h += '<button class="btn wide duel-btn" data-act="duel-share">' + (P.duel ? 'Ответить своим вызовом' : 'Бросить вызов другу') + '</button><div class="hint" id="duel-msg" role="status" style="text-align:center"></div>';
     h += '<details class="more"' + (P.detail ? ' open' : '') + '><summary>Подробнее по звукам</summary>' + d + '</details>';
   }
   return h + '</div>';
@@ -3542,6 +3701,7 @@ function doneList() { return '<h2>По заданиям</h2><div class="list">' 
 function viewDone() {
   const weakItems = P.queue.filter((it, i) => P.scores[i] != null && P.scores[i] < 80);
   let h = '<h1>' + (P.scan ? 'Диагностика готова' : P.test ? 'Тест по теме закончен' : 'Тренировка закончена') + '</h1>';
+  if (P.won) h += '<div class="gain big"><b>+' + P.won + '</b> ' + plural(P.won, 'очко', 'очка', 'очков') + ' за тренировку' + ((S.rec || {}).combo >= 2 && P.combo >= 2 ? '<i></i><span class="combo">комбо ×' + P.combo + '</span>' : '') + '</div>';
   if (P.avg == null) h += P.iso && Object.keys(P.iso).length ? '<p class="muted">Оценки за произношение нет: тут были слух и повтор за образцом.</p>' + doneList() : '<p class="muted">Ни одной записи не сделано. Оценки нет.</p>';
   else {
     h += '<div class="card"><div class="scorerow"><div class="score ' + cls(P.avg) + '">' + P.avg + '</div><div><div class="verdict">' + (P.test ? 'Оценка за тест' : 'Средняя оценка') + '</div><div class="muted small">' + P.scores.filter(x => x != null).length + ' из ' + P.queue.length + ' заданий записано</div></div></div></div>';
@@ -3576,8 +3736,8 @@ function viewToday() {
     + '<button class="btn primary wide big" data-act="session">Начать тренировку</button><p class="hint" style="text-align:center;margin-bottom:0">Около 10 минут. В плане: ' + esc(names) + '.</p></section>';
   h += modeNote();
   if (!S.scans.length) h += '<div class="card" style="margin-top:14px"><b>Сначала диагностика</b><p class="muted small" style="margin:6px 0 12px">12 фраз, три минуты. Найду звуки, которые выдают акцент именно у тебя, и перестрою план под них.</p><button class="btn wide" data-act="scan">Пройти диагностику</button></div>';
-  h += '<div class="stats"><div class="stat"><b>' + st + '</b><span>' + plural(st, 'день', 'дня', 'дней') + ' подряд</span></div><div class="stat"><b>' + S.reps + '</b><span>' + plural(S.reps, 'запись', 'записи', 'записей') + '</span></div>' + ((S.calls || []).length ? '<div class="stat"><b>' + S.calls[S.calls.length - 1].idx + '</b><span>индекс акцента</span></div>' : '<div class="stat"><b>' + (avg == null ? '—' : avg) + '</b><span>средняя оценка</span></div>') + '</div>';
-  h += goalHtml();
+  h += '<div class="stats"><div class="stat"><b>' + st + '</b><span>' + plural(st, 'день', 'дня', 'дней') + ' подряд</span></div><div class="stat"><b>' + S.reps + '</b><span>' + plural(S.reps, 'запись', 'записи', 'записей') + '</span></div>' + ((S.calls || []).length ? '<div class="stat"><b>' + S.calls[S.calls.length - 1].idx + '</b><span>индекс в последнем звонке</span></div>' : '<div class="stat"><b>' + (avg == null ? '—' : avg) + '</b><span>средняя оценка</span></div>') + '</div>';
+  h += gameCard();
   h += '<a class="callcard" href="#talk"><span class="orb" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span><span class="t">Позвонить репетитору</span><span class="d">' + (T && T.state !== 'done' ? 'Звонок идёт, вернуться' : 'Живой разговор голосом, осталось ' + mmss(talkLeft()) + ' на сегодня') + '</span></span></a>';
   h += '<h2>Ещё потренировать</h2><div class="list">'
     + '<a class="item" href="#lesson-shadow"><span class="sym" aria-hidden="true">»</span><span><span class="t">Шедоуинг</span><br><span class="d">Связная речь за диктором: темп, паузы, мелодика</span></span><span></span></a>'
@@ -3695,6 +3855,7 @@ function render() {
   else if (h === 'progress') html = viewProgress();
   else if (h === 'settings') html = viewSettings();
   else if (h === 'talk') { tab = 'talk'; html = viewTalk(); }
+  else if (h.startsWith('duel=')) { tab = 'today'; html = viewDuel(duelParse(h.slice(5))); }
   else { tab = 'today'; html = viewToday(); }
   app.innerHTML = html;
   document.body.classList.toggle('incall', h === 'talk' && !!T && T.state !== 'done');
@@ -3706,7 +3867,7 @@ function lessonQueue(l, part) { const it = itemsOf(l); return part ? it[part] : 
 
 const ACT = {
   ...TALK_ACT,
-  ...PRON_ACT,
+  ...PRON_ACT, ...GAME_ACT,
   session() { startPlayer('Тренировка', buildSession()); },
   scan() { startPlayer('Диагностика', SCAN.map(s => ({ kind:'scan', text:s.t, focus:s.focus })), { scan:true }); },
   'lesson-go'(d) { const l = L(d.id); if (l) startPlayer(l.name, lessonQueue(l)); },
@@ -3803,9 +3964,9 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
   // просим браузер не чистить скачанные модели и образцы, когда места мало
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persisted().then(p => { if (!p) navigator.storage.persist().catch(() => {}); }); } catch (e) {}
 }
-window.AG = { get S() { return S; }, get P() { return P; }, Own, GOP, plain, markup, itemsOf, browserAssess, align, toks, splitText, ranked, buildSession, resample, wavBlob, mode, Rec, errText, Mel, Voice, say, enVoices, outState: () => Out.state(), IOS, Out, get T() { return T; }, Ears, Mouth, Pron, checkAch, pronSession, talkCall, claude, talkLeft, tipsFor, Words };
+window.AG = { gameCard, duelLink, duelParse, addXp, get S() { return S; }, get P() { return P; }, Own, GOP, plain, markup, itemsOf, browserAssess, align, toks, splitText, ranked, buildSession, resample, wavBlob, mode, Rec, errText, Mel, Voice, say, enVoices, outState: () => Out.state(), IOS, Out, get T() { return T; }, Ears, Mouth, Pron, checkAch, pronSession, talkCall, claude, talkLeft, tipsFor, Words };
 if ((S.sv || 0) < 2) { if (S.ph) delete S.ph['ʌ']; S.sv = 2; save(); }   // до версии 2 гласный как в cup занижался по ошибке: старые замеры этого звука не в счёт
-talkRestore(); Pron.reset(); checkAch(true);
+talkRestore(); Pron.reset(); gameInit(); checkAch(true);
 render();
 /* Вернуться к той же фразе после перезапуска распознавания */
 try {
