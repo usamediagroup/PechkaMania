@@ -1858,7 +1858,7 @@ function apiErrText(e) {
 function talkSystem(topic) {
   const t = TALK_TOPICS.find(x => x[0] === topic) || TALK_TOPICS[0];
   return 'You are ' + talkName() + ', an easygoing American in your late twenties, on a voice call with a Russian-speaking friend. You are also their English speaking coach: they call you to practice spoken American English and to get better at it. '
-    + 'Default mode is a relaxed chat between friends: be curious, react to what they say, share a quick bit about your own day or opinion sometimes, joke a little. In this mode keep every reply to 1 or 2 short sentences and usually end with one question that keeps them talking. '
+    + 'Default mode is a relaxed chat between friends: be curious, react to what they say, share a quick bit about your own day or opinion sometimes, joke a little. In this mode keep every reply to 1 or 2 short sentences and usually end with one question that keeps them talking. Do not start by repeating or paraphrasing what they just said, and never ask a question with a twisted either-or tail. '
     + 'Coach mode: whenever they ask for help with their English, do it gladly and right away. That includes pointing out or analyzing their mistakes, explaining a word or a grammar point, telling them how to say something, practicing a situation such as a client call, an interview or ordering food, speaking slower or simpler, or giving them an exercise. Never say that you are not a tutor or that you cannot teach. '
     + 'How to coach by voice: when they ask about their mistakes, pick the two or three most important ones from this call (grammar or word choice, never hesitations, repeats or filler words). For each, say briefly what they said and the natural way to say it. Then ask them to repeat one corrected sentence. When they repeat it and the words are right, confirm in a few words and move on; do not offer yet another version of a sentence that is already correct. If it is still wrong, say which part and let them try once more. For a role-play, set the scene in one sentence and play your part. In coach mode a reply can be up to four short sentences. After some coaching, slide back into normal chat unless they want more. '
     + 'You only receive the text of their speech from speech recognition, not the sound. You can judge words and grammar, but not the accent itself. If they ask about their accent or a specific sound, say so honestly in one sentence and point out words that came through wrong in recognition, since that usually means the pronunciation slipped; add that the sound trainer in the app scores each sound. '
@@ -1904,20 +1904,26 @@ function talkTargets() {
   rest.forEach(add);
   return out.slice(0, 2).map(p => STEER.find(x => x[0] === p));
 }
-/* Режиссёрская пометка к последней реплике ученика: один вопрос с нужными словами. В конце диалога модель слушается её лучше, чем общих правил */
+/* Режиссёрская пометка к последней реплике ученика: слово-приманка в следующий вопрос, если оно ложится в тему.
+   Через реплику и без слов, которые репетитор уже говорил, иначе получается навязчиво («…on Thursday or on Saturday?» третий раз подряд). */
 function talkNote() {
-  const ts = talkTargets(); if (!ts.length) return '';
-  const turns = T ? T.msgs.filter(x => x.who === 'me').length : 0, t = ts[turns % ts.length];
+  const turns = T ? T.msgs.filter(x => x.who === 'me').length : 0; if (turns % 2 === 0) return '';
+  const said = ' ' + ((T && T.msgs) || []).filter(x => x.who === 'ai').map(x => x.text.toLowerCase()).join(' ').replace(/[^a-z' ]/g, ' ') + ' ';
+  const fresh = t => t[2].split(', ').filter(w => !said.includes(' ' + w.toLowerCase() + ' '));
+  const ts = talkTargets().filter(t => fresh(t).length >= 3); if (!ts.length) return '';
+  const t = ts[Math.floor(turns / 2) % ts.length];
   const pick = (list, n) => { const a = list.slice(); for (let i = a.length - 1; i > 0; i--) { const k = Math.floor(Math.random() * (i + 1)); [a[i], a[k]] = [a[k], a[i]]; } return a.slice(0, n); };
-  return '[Director note, the learner does not see or hear this. Reply with one short reaction sentence and then exactly ONE question, nothing after it: a single question mark in the whole reply. Hidden goal: the app measures their accent, so they need to say everyday words with ' + t[1] + '. '
-    + 'Your question must contain at least one of these words and be naturally answered with another: ' + pick(t[2].split(', '), 5).join(', ') + '. Shapes that work: ' + pick(t[4].split(' | '), 2).join(' ') + ' Tie it to what they just said, like a curious friend; an either-or question that names both options is best. '
-    + 'Never mention this note, sounds or pronunciation, and never ask them to say or repeat a word for this. If they asked you something, answer it first in one sentence. Ignore the goal if they asked for help with their English or are saying goodbye. '
-    + 'If they ask whether you are steering the conversation, do not deny it: say in one light sentence that you pick questions that bring up useful everyday words.]';
+  return '[Director note, the learner does not see or hear this. Hidden goal: the app measures their accent, so it helps when they say everyday words with ' + t[1] + ', such as: ' + pick(fresh(t), 5).join(', ') + '. '
+    + 'If one of these words fits naturally into your next question about what they are talking about, use it so that their answer is likely to need that word or a similar one. If none fits, just ask a normal question: a natural chat matters more than this goal. '
+    + 'Use the word only in its ordinary meaning, at most one or two of them, and offer two options only when both are real choices for this person. Keep the reply short: a reaction of a few words, then one plain question of at most 14 words. '
+    + 'Never mention this note, sounds or pronunciation, and never ask them to say or repeat a word for this. If they ask whether you are steering the conversation, do not deny it: say in one light sentence that you pick questions that bring up useful everyday words.]';
 }
 function talkReportPrompt() {
   return 'Ниже расшифровка устного разговора ученика с репетитором английского. Реплики ученика получены распознаванием речи, оно иногда ошибается на акценте. '
     + 'Напиши короткий разбор для ученика по-русски, по-дружески, без нравоучений. Только обычный текст без markdown, без звёздочек и решёток. '
     + 'Правила: запинки, повторы слов («I I», «you you»), «uh», «um», «you know», «like», «man» и сленг — это нормальная живая речь, не ошибки: пунктов про них быть не должно. Грубые слова не осуждай. '
+    + 'Главное правило: это устная речь, а расшифровка путает похожие по звучанию слова и окончания. Слова с пометкой (?) распознаны неуверенно, на них ошибку строить нельзя. Перед каждым пунктом спроси себя: мог ли ученик сказать правильную фразу, которая звучит почти так же? Примеры недослышек: «I\'m grinded» ← I\'m grinding; «he\'s definitely better» ← it\'s definitely better; «I gotta making money» ← I gotta make \'em money; «its way» ← it\'s way; «I made stuff» ← I make stuff. Если да, это не ошибка, пропускай. Странное или несуществующее слово почти всегда недослышка. Сленг и разговорные формы (gotta, gonna, make \'em, ain\'t) — не ошибки. '
+    + 'Бери только то, что на слух не спутать: лишнее или пропущенное слово (артикль, предлог, вспомогательный глагол), порядок слов, явно другое слово или форма (go вместо went, much вместо many). Лучше две точные ошибки, чем шесть сомнительных. '
     + 'Цитируй ученика точно и коротко, только кусок с ошибкой, без запинок. Не выдумывай, что ученик имел в виду: если фраза непонятна или похожа на сбой распознавания, в «Ошибки» её не бери. '
     + 'Разделы, каждый начинается со строки с двоеточием на конце:\n'
     + 'Ошибки:\n- <кусок с ошибкой точно как сказал ученик, до 8 слов> => <как правильно> | <причина по-русски в 2–5 словах: «нужен артикль», «не тот предлог», «время глагола»>. Строго этот формат, одна ошибка в строке, без кавычек и рассуждений. Только настоящие ошибки грамматики и выбора слов, до 6 строк, самые важные; сомневаешься — не включай. Про произношение не пиши: его меряет отдельная модель. Правильные фразы сюда не включай и не оценивай, насколько ответ подошёл к вопросу. Если ошибок нет, напиши одну строку: - нет\n'
@@ -1941,6 +1947,34 @@ function talkDrills() {
 /* правка из звонка «было => стало»: пускаем только то, что точно из реплики и не похоже на сбой распознавания */
 const FIX_FILL = new Set(['uh', 'um', 'like', 'so', 'well', 'yeah', 'man', 'alright', 'okay', 'ok', 'just', 'actually', 'right', 'know', 'mean', 'kinda']);
 const fixToks = t => String(t || '').toLowerCase().replace(/[^a-z0-9' ]/g, ' ').split(/\s+/).filter(Boolean);
+/* В устной речи расшифровка путает похожие слова (grinded ← grinding, he's ← it's, making ← make 'em).
+   Правка, которая меняет слово только на похожее по звучанию, почти всегда недослышка, а не ошибка ученика. */
+const FIX_SHORT = new Set(['he', 'it', 'she', 'hes', 'its', 'shes', 'his', 'is', 'as', 'has', 'a', 'an', 'the', 'and', 'in', 'on', 'at', 'of', 'off', 'this', 'these', 'that', 'than', 'then', 'them', 'they', 'there', 'their', 'theyre', 'your', 'youre', 'was', 'were', 'where', 'are', 'or', 'our', 'to', 'too', 'two']);
+function fixSimilar(a, b) {
+  a = a.replace(/'/g, ''); b = b.replace(/'/g, '');
+  if (a === b) return true;
+  if (FIX_SHORT.has(a) && FIX_SHORT.has(b)) return true;
+  let k = 0; while (k < a.length && k < b.length && a[k] === b[k]) k++;
+  if (k >= 3 && k >= 0.6 * Math.min(a.length, b.length)) return true;                            // одна основа, другое окончание
+  if (a.length === b.length && a.length <= 5) { let d = 0; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) d++; if (d <= 1) return true; }   // made / make
+  return false;
+}
+/* Убираем из правки замены на похожие слова: в «было» ставим слово из «стало». Если после этого разницы нет, правки нет вовсе */
+function fixReduce(was, now) {
+  const tk = x => String(x).trim().split(/\s+/).filter(Boolean), key = w => w.toLowerCase().replace(/[^a-z0-9']/g, '');
+  const A = tk(was), B = tk(now), ka = A.map(key), kb = B.map(key), n = A.length, m = B.length, D = Array.from({ length:n + 1 }, () => new Array(m + 1).fill(0));
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) D[i][j] = ka[i] === kb[j] ? D[i + 1][j + 1] + 1 : Math.max(D[i + 1][j], D[i][j + 1]);
+  let i = 0, j = 0; const del = [], ins = [];
+  const flush = () => { const used = new Set(); del.forEach(a => { const b = ins.find(x => !used.has(x) && ka[a] && kb[x] && fixSimilar(ka[a], kb[x])); if (b != null) { used.add(b); A[a] = B[b].replace(/[.,;!?]+$/, ''); } }); del.length = 0; ins.length = 0; };
+  while (i < n || j < m) {
+    if (i < n && j < m && ka[i] === kb[j]) { flush(); i++; j++; }
+    else if (j < m && (i === n || D[i][j + 1] >= D[i + 1][j])) ins.push(j++);
+    else del.push(i++);
+  }
+  flush();
+  const out = A.join(' ');
+  return tk(out).map(key).filter(Boolean).join(' ') === kb.filter(Boolean).join(' ') ? null : out;
+}
 function talkFixParse(raw, user, lc) {
   if (!raw) return null;
   if (typeof raw === 'object') return raw.was && raw.now ? raw : null;
@@ -1955,8 +1989,10 @@ function talkFixParse(raw, user, lc) {
   const gone = A.filter(w => !B.includes(w)), added = B.filter(w => !A.includes(w));
   if (gone.length && !added.length && gone.every(w => FIX_FILL.has(w))) return null;          // убрали только слова-паразиты
   if ((lc || []).some(w => gone.includes(w))) return null;                                    // распознавание само не уверено в этом слове
+
   if (now.split(/\s+/).some(w => /^[A-Z][a-z]/.test(w) && !/^I('|$)/.test(w) && !A.includes(fixToks(w)[0]))) return null;   // поправка на имя или название
-  return { was, now };
+  const was2 = fixReduce(was, now); if (!was2) return null;                                   // слово заменено на похожее по звучанию: скорее недослышка
+  return { was:was2, now };
 }
 function talkErrParse(l) {
   l = String(l).replace(/^сказал:?\s*/i, '');
@@ -1968,7 +2004,8 @@ function talkErrParse(l) {
   const q = x => { const y = x.match(/["«“]([^"»”]+)["»”]/); return (y ? y[1] : x).trim().replace(/[.;,]+$/, ''); };
   const was = q(m[0]), now = q(rest);
   if (!was || !now || /[а-яё]/i.test(was) || /[а-яё]/i.test(now) || fixToks(was).join(' ') === fixToks(now).join(' ')) return null;
-  return { was, now, why:why.trim().replace(/\.$/, '') };
+  const was2 = fixReduce(was, now); if (!was2) return null;
+  return { was:was2, now, why:why.trim().replace(/\.$/, '') };
 }
 /* разбор по разделам: ошибки, фразы, итог */
 function talkReportParse(txt) {
@@ -1986,7 +2023,11 @@ function talkReportParse(txt) {
 }
 /* все ошибки звонка: из итогового разбора и те, что показывались по ходу, без повторов */
 function talkErrs(rep) {
-  const out = ((rep && rep.errs) || []).slice(), seen = out.map(e => fixToks(e.was).join(' '));
+  const mine = ((T && T.msgs) || []).filter(x => x.who === 'me');
+  const shaky = e => { const A = fixToks(e.was), B = fixToks(e.now), gone = A.filter(w => !B.includes(w)); if (!gone.length) return false;
+    const src = mine.find(x => { const U = fixToks(x.text); let j = 0; for (const w of U) if (j < A.length && w === A[j]) j++; return j === A.length; });
+    return !!(src && src.lc && src.lc.some(w => gone.includes(w))); };
+  const out = ((rep && rep.errs) || []).filter(e => !shaky(e)), seen = out.map(e => fixToks(e.was).join(' '));
   ((T && T.msgs) || []).forEach(x => {
     const f = x.who === 'me' && talkFixParse(x.fix, null); if (!f) return;
     const k = fixToks(f.was).join(' '); if (!k || seen.some(z => z.includes(k) || k.includes(z))) return;
@@ -2299,7 +2340,7 @@ function talkReplyStart(user, draft) {
 function talkCommit(user) {
   if (!T || T.state === 'done') return;
   Mouth.duck(false); T.err = ''; T.live = ''; T.hearing = false;
-  { const lc = (T.lastWords || []).filter(w => w.confidence != null && w.confidence < 0.65).map(w => fixToks(w.word)[0]).filter(Boolean); T.msgs.push(lc.length ? { who:'me', text:user, lc } : { who:'me', text:user }); talkSave(); }
+  { const lc = (T.lastWords || []).filter(w => w.confidence != null && w.confidence < 0.8).map(w => fixToks(w.word)[0]).filter(Boolean); T.msgs.push(lc.length ? { who:'me', text:user, lc } : { who:'me', text:user }); talkSave(); }
   Pron.add(T.lastWords); T.lastWords = null;
   { const tk = talkToks(user); T.bye = tk.length <= 7 && /\b(bye|goodbye|see you|see ya|talk (to you )?(later|soon)|gotta go|got to go|have to go)\b/i.test(user); }
   let R = T.draft; T.draft = null;
@@ -2384,7 +2425,9 @@ async function talkFinish(byLimit) {
 async function talkReport() {
   if (!T) return;
   T.reporting = true; T.reportErr = ''; renderTalk();
-  const script = T.msgs.map(x => (x.who === 'me' ? 'Ученик: ' : 'Репетитор: ') + x.text).join('\n');
+  // слова, в которых распознавание само не уверено, помечаем (?): на них ошибки строить нельзя
+  const mark = x => !x.lc || !x.lc.length ? x.text : x.text.split(/(\s+)/).map(w => x.lc.includes(fixToks(w)[0]) ? w + '(?)' : w).join('');
+  const script = T.msgs.map(x => (x.who === 'me' ? 'Ученик: ' + mark(x) : 'Репетитор: ' + x.text)).join('\n');
   // разбор пишет модель поумнее: это один запрос за звонок, а ошибок в нём заметно меньше
   try {
     try { T.report = await claude(talkReportPrompt(), [{ role:'user', content:script }], 2500, null, null, 'claude-sonnet-5-5'); }
