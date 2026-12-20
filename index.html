@@ -143,6 +143,33 @@ code{font:500 14px ui-monospace,Menlo,Consolas,monospace;background:var(--raise)
 .bub .fix{margin-top:8px;padding-top:8px;border-top:1px solid rgba(25,20,3,.25);font:400 14px/1.4 var(--ui)}
 ul.rep{margin:0;padding-left:20px;display:grid;gap:5px;font-size:15px}
 
+/* цели, ачивки, замер звуков в звонке */
+.goal{display:grid;grid-template-columns:1fr auto;gap:4px 12px;align-items:end;background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px 16px;margin:0 0 14px}
+.goal-t b{display:block;font-size:17px}
+.goal-n{font:800 28px/1 var(--disp);color:var(--accent)}
+.goal .bar,.goal .muted.small:last-child{grid-column:1/-1}
+.goal-row{display:flex;justify-content:space-between;align-items:baseline;margin:16px 0 8px}
+.goal-row b{font:800 24px/1 var(--disp)}
+.idxcard{margin-top:14px}
+.spark{display:block;width:100%;height:64px;margin-top:12px}
+.achs{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.ach{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px 12px 10px;display:flex;flex-direction:column;gap:3px;min-width:0}
+.ach b{font:800 21px/1.05 var(--disp);letter-spacing:.01em;color:var(--muted);overflow-wrap:anywhere}
+.ach span{font-size:12.5px;color:var(--muted);line-height:1.3;flex:1}
+.ach em{font:500 12px/1 var(--ui);font-style:normal;color:var(--muted)}
+.ach .bar{height:5px;margin:6px 0 4px}
+.ach.on{border-color:rgba(255,212,59,.55);background:linear-gradient(140deg,rgba(255,212,59,.16),rgba(255,212,59,.03) 70%),var(--card)}
+.ach.on b{color:var(--accent)} .ach.on em{color:var(--accent);margin-top:6px}
+.toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 14px);transform:translateX(-50%);z-index:30;max-width:min(92vw,480px);background:var(--accent);color:var(--accent-ink);font-weight:600;padding:12px 18px;border-radius:16px;box-shadow:0 10px 30px rgba(0,0,0,.45);animation:drop .35s ease-out;transition:opacity .5s}
+.toast.out{opacity:0}
+@keyframes drop{from{transform:translate(-50%,-30px);opacity:0}}
+.up{color:var(--good);font-weight:600} .down{color:var(--bad);font-weight:600}
+button.ph{border:0;color:inherit;font:inherit;cursor:pointer}
+.snd[aria-expanded=true]{border-color:var(--accent)}
+.sndx{background:var(--raise);border-radius:16px;padding:12px 14px;margin:0 0 4px}
+.sndx .words{margin:8px 0 4px}
+.w small{font:400 12px/1 var(--ui);opacity:.85;margin-left:4px}
+
 /* списки */
 .list{display:grid;gap:8px}
 .item{display:grid;grid-template-columns:48px 1fr auto;gap:14px;align-items:center;width:100%;text-align:left;text-decoration:none;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:18px;padding:13px 14px}
@@ -1710,9 +1737,9 @@ let talkTick = null;
 function talkDay() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
 function talkUsed() { return S.talk && S.talk.d === talkDay() ? S.talk.ms : 0; }
 function talkLeft() { return Math.max(0, TALK_LIMIT_MS - talkUsed()); }
-function talkAdd(ms) { const d = talkDay(); if (!S.talk || S.talk.d !== d) S.talk = { d, ms:0 }; S.talk.ms += ms; save(); }
+function talkAdd(ms) { const d = talkDay(); if (!S.talk || S.talk.d !== d) S.talk = { d, ms:0 }; S.talk.ms += ms; S.tms = (S.tms || 0) + ms; save(); }
 function mmss(ms) { const s = Math.ceil(ms / 1000); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
-function talkSave() { try { if (T) sessionStorage.setItem('ag.talk', JSON.stringify({ id:T.id, topic:T.topic, voice:T.voice, msgs:T.msgs, state:'done', report:T.report || '', cut:T.state !== 'done' })); else sessionStorage.removeItem('ag.talk'); } catch (e) {} }
+function talkSave() { try { if (T) sessionStorage.setItem('ag.talk', JSON.stringify({ id:T.id, topic:T.topic, voice:T.voice, msgs:T.msgs, state:'done', report:T.report || '', pron:T.pron || null, cut:T.state !== 'done' })); else sessionStorage.removeItem('ag.talk'); } catch (e) {} }
 function talkRestore() { try { const t = JSON.parse(sessionStorage.getItem('ag.talk') || 'null'); if (t && t.msgs && t.msgs.length) T = t; } catch (e) {} }
 
 /* ---------- Мозги: запрос к Claude прямо из браузера, ответ потоком ----------
@@ -1766,12 +1793,21 @@ function talkSystem(topic) {
     + 'Coach mode: whenever they ask for help with their English, do it gladly and right away. That includes pointing out or analyzing their mistakes, explaining a word or a grammar point, telling them how to say something, practicing a situation such as a client call, an interview or ordering food, speaking slower or simpler, or giving them an exercise. Never say that you are not a tutor or that you cannot teach. '
     + 'How to coach by voice: when they ask about their mistakes, pick the two or three most important ones from this call (grammar or word choice, never hesitations, repeats or filler words). For each, say briefly what they said and the natural way to say it. Then ask them to repeat one corrected sentence. When they repeat it and the words are right, confirm in a few words and move on; do not offer yet another version of a sentence that is already correct. If it is still wrong, say which part and let them try once more. For a role-play, set the scene in one sentence and play your part. In coach mode a reply can be up to four short sentences. After some coaching, slide back into normal chat unless they want more. '
     + 'You only receive the text of their speech from speech recognition, not the sound. You can judge words and grammar, but not the accent itself. If they ask about their accent or a specific sound, say so honestly in one sentence and point out words that came through wrong in recognition, since that usually means the pronunciation slipped; add that the sound trainer in the app scores each sound. '
+    + 'Do not give corrections, coaching notes or pronunciation remarks out loud unless they ask for them: their mistakes go silently into the FIX line. Never comment on how they say names, places or non-English words. '
+    + talkWeak()
     + 'Speak only English, simple enough for their level, in a single paragraph. Topic if the chat needs one: ' + t[2] + '. '
     + 'When a recognized word looks wrong but the meaning is obvious from context, just go with the meaning. When you are not sure what they meant, do not invent a story: ask a quick casual question like "wait, you grabbed what?" '
     + 'If a reply of yours is marked as cut off, they interrupted you: do not repeat it, just respond to what they said. When they say goodbye, say a short goodbye and nothing else. '
     + 'Write for the ear: plain sentences, at most one interjection at the start, never cut a word off. No emojis, no lists, no stage directions, no asterisks. '
-    + 'After your spoken reply, add one new line starting with "FIX:" only if their LAST message had a clear grammar or word-choice mistake. The note is in Russian and very short: quote the wrong part exactly as they said it and give the correct version. Only about the last message, never about earlier ones. Do not guess what they meant: if a phrase is unclear or may be a recognition error, write no FIX line. No FIX for hesitations, repeated words, filler words, slang or style, and none if you already corrected them out loud in this reply. '
+    + 'After your spoken reply, add one new line starting with "FIX:" only if their LAST message had a clear grammar or word-choice mistake. The note is in Russian and very short: quote the wrong part exactly as they said it and give the correct version. Only about the last message, never about earlier ones. Do not guess what they meant: if a phrase is unclear or may be a recognition error, write no FIX line. No FIX for hesitations, repeated words, filler words, slang, style, names or places, and none if you already corrected them out loud in this reply. '
     + 'Never write Russian outside the FIX line. The spoken reply always comes first.';
+}
+/* слабые звуки ученика: репетитор незаметно подводит разговор к словам с ними, чтобы модель их замерила */
+function talkWeak() {
+  const xs = Object.entries(S.ph || {}).filter(([, x]) => x.n >= 3 && x.avg < 80).sort((a, b) => a[1].avg - b[1].avg).map(([p]) => pronLesson(p)).filter(Boolean);
+  const ls = [...new Set(xs)].slice(0, 3); if (!ls.length) return '';
+  return 'Hidden goal: their weakest sounds right now are ' + ls.map(l => '"' + l.ipa + '" as in ' + [l.ex].concat(l.words.slice(0, 3).map(plain)).filter((w, i, a) => w && a.indexOf(w) === i).join(', ')).join('; ')
+    + '. Steer the chat so that they naturally need everyday words with these sounds, by asking about things, days, plans and opinions that call for such words. Never mention the sounds, this goal, or that you are checking anything. ';
 }
 function talkReportPrompt() {
   return 'Ниже расшифровка устного разговора ученика с репетитором английского. Реплики ученика получены распознаванием речи, оно иногда ошибается на акценте. '
@@ -1779,10 +1815,9 @@ function talkReportPrompt() {
     + 'Правила: запинки, повторы слов («I I», «you you»), «uh», «um», «you know», «like», «man» и сленг — это нормальная живая речь, не ошибки: пунктов про них быть не должно. Грубые слова не осуждай. '
     + 'Цитируй ученика точно и коротко, только кусок с ошибкой, без запинок. Не выдумывай, что ученик имел в виду: если фраза непонятна или похожа на сбой распознавания, в «Ошибки» её не бери. '
     + 'Разделы, каждый начинается со строки с двоеточием на конце:\n'
-    + 'Ошибки:\n- сказал: ... → лучше: ... (очень коротко почему). Только настоящие ошибки грамматики и выбора слов, до 6 пунктов, самые важные. Правильные фразы сюда не включай и не оценивай, насколько ответ подошёл к вопросу. Если ошибок нет, напиши одну строку «серьёзных ошибок нет».\n'
-    + 'Произношение:\n- только слова, вместо которых в расшифровке явно стоит другое слово (по смыслу понятно, какое было задумано): что задумано, во что превратилось, какой звук проверить. Слова, которые распознались правильно, не упоминай. До 4 пунктов или одна строка «замечаний нет».\n'
+    + 'Ошибки:\n- сказал: ... → лучше: ... (очень коротко почему). Только настоящие ошибки грамматики и выбора слов, до 6 пунктов, самые важные. Каждый пункт — одна ошибка строго в этом формате, без рассуждений; сомневаешься — не включай. Про произношение не пиши: его меряет отдельная модель. Правильные фразы сюда не включай и не оценивай, насколько ответ подошёл к вопросу. Если ошибок нет, напиши одну строку «серьёзных ошибок нет».\n'
     + 'Полезные фразы:\n- 3–4 естественные фразы по теме разговора с коротким переводом.\n'
-    + 'Потренировать:\n- 3–6 исправленных английских предложений из раздела «Ошибки», целиком, как их стоило сказать. Только английский текст, по одному предложению в строке, без перевода и пояснений. Если ошибок не было, возьми фразы из «Полезных фраз».\n'
+    + 'Потренировать:\n- 3–6 исправленных английских предложений из раздела «Ошибки», целиком, как их стоило сказать. Только английский текст, по одному предложению в строке, без перевода и пояснений, без почти одинаковых предложений. Если ошибок не было, возьми фразы из «Полезных фраз».\n'
     + 'Итог:\n2 коротких предложения: что получается хорошо и над чем работать.';
 }
 /* фразы из разбора, которые можно проговорить в тренажёре с оценкой по звукам */
@@ -1834,19 +1869,19 @@ function dgOpen(url) {
    Flux сам сообщает: человек начал говорить, похоже договорил (рано), точно договорил. */
 const EARS_WORKLET = "class P extends AudioWorkletProcessor{constructor(){super();this.n=Math.round(sampleRate*0.08);this.b=new Int16Array(this.n);this.i=0;this.e=0}process(x){const c=x[0][0];if(!c)return true;for(let k=0;k<c.length;k++){const v=Math.max(-1,Math.min(1,c[k]));this.e+=v*v;this.b[this.i++]=v<0?v*32768:v*32767;if(this.i===this.n){const o=this.b.buffer.slice(0);this.port.postMessage({pcm:o,rms:Math.sqrt(this.e/this.n)},[o]);this.i=0;this.e=0}}return true}}registerProcessor('pcm80',P);";
 const Ears = {
-  ws:null, ctx:null, node:null, stream:null, on:null, closing:false, level:0, sentAt:0,
+  ws:null, ctx:null, node:null, stream:null, on:null, closing:false, level:0, sentAt:0, buf:[], off:0, rate:16000,
   async start(on, stream) {
     this.on = on; this.closing = false;
     this.stream = stream || await navigator.mediaDevices.getUserMedia({ audio:{ echoCancellation:true, noiseSuppression:true, autoGainControl:true, channelCount:1 } });
     const C = window.AudioContext || window.webkitAudioContext;
     try { this.ctx = new C({ sampleRate:16000 }); } catch (e) { this.ctx = new C(); }
     if (this.ctx.state !== 'running') { try { await this.ctx.resume(); } catch (e) {} }
-    const rate = this.ctx.sampleRate;
+    const rate = this.rate = this.ctx.sampleRate; this.buf = []; this.off = 0;
     const ws = this.ws = await dgOpen('wss://api.deepgram.com/v2/listen?model=flux-general-en&encoding=linear16&sample_rate=' + rate + '&eot_threshold=0.7&eager_eot_threshold=0.45&eot_timeout_ms=4500');
     ws.onmessage = e => { if (this.ws !== ws || typeof e.data !== 'string') return; let d; try { d = JSON.parse(e.data); } catch (er) { return; } this.msg(d); };
     ws.onclose = () => { if (this.ws === ws && !this.closing && this.on && this.on.lost) this.on.lost(); };
     const src = this.ctx.createMediaStreamSource(this.stream), mute = this.ctx.createGain(); mute.gain.value = 0; mute.connect(this.ctx.destination);
-    const feed = (pcm, rms) => { this.level = rms; if (this.ws && this.ws.readyState === 1) { this.ws.send(pcm); this.sentAt = Date.now(); } if (this.on && this.on.level) this.on.level(rms); };
+    const feed = (pcm, rms) => { this.level = rms; if (this.ws && this.ws.readyState === 1) { this.ws.send(pcm); this.sentAt = Date.now(); const fr = new Int16Array(pcm); this.buf.push(fr); if (this.buf.length > 2400) this.off += this.buf.shift().length; } if (this.on && this.on.level) this.on.level(rms); };
     if (this.ctx.audioWorklet) {
       const u = URL.createObjectURL(new Blob([EARS_WORKLET], { type:'text/javascript' }));
       await this.ctx.audioWorklet.addModule(u); URL.revokeObjectURL(u);
@@ -1863,6 +1898,17 @@ const Ears = {
     if (d.type === 'TurnInfo') on.turn(d.event, d.transcript || '', d.words || [], d);
     else if (d.type === 'Error') { if (on.lost) on.lost(d.code || ''); }
   },
+  /* кусок уже отправленного звука по времени потока (секунды), в 16 кГц для модели оценки */
+  cut(t0, t1) {
+    let a = Math.round(t0 * this.rate), b = Math.round(t1 * this.rate), pos = this.off; if (a < pos) a = pos;
+    const end = pos + this.buf.reduce((n, f) => n + f.length, 0); if (b > end) b = end; if (b - a < 1) return null;
+    const x = new Float32Array(b - a);
+    for (const f of this.buf) { const s = Math.max(a, pos), e = Math.min(b, pos + f.length); for (let i = s; i < e; i++) x[i - a] = f[i - pos] / 32768; pos += f.length; if (pos >= b) break; }
+    if (this.rate === 16000) return x;
+    const n = Math.floor(x.length * 16000 / this.rate), y = new Float32Array(n), k = this.rate / 16000;
+    for (let i = 0; i < n; i++) { const q = i * k, j = Math.floor(q), fr = q - j; y[i] = x[j] * (1 - fr) + (x[j + 1] || x[j]) * fr; }
+    return y;
+  },
   endTurn() { try { if (this.ws && this.ws.readyState === 1) this.ws.send(JSON.stringify({ type:'ForceEndTurn' })); } catch (e) {} },
   stop() {
     this.closing = true;
@@ -1870,7 +1916,7 @@ const Ears = {
     const ws = this.ws; this.ws = null; if (ws) { ws.onclose = null; ws.onmessage = null; try { ws.close(); } catch (e) {} }
     if (this.node) { try { this.node.disconnect(); } catch (e) {} this.node = null; }
     if (this.stream) this.stream.getTracks().forEach(t => t.stop()); this.stream = null;
-    if (this.ctx) this.ctx.close().catch(() => {}); this.ctx = null; this.on = null; this.level = 0;
+    if (this.ctx) this.ctx.close().catch(() => {}); this.ctx = null; this.on = null; this.level = 0; this.buf = []; this.off = 0;
   }
 };
 
@@ -1995,6 +2041,7 @@ function talkStartTick() {
     const now = Date.now(), dt = now - (T.last || now); T.last = now;
     if (document.visibilityState === 'visible' && dt > 0 && dt < 5000) talkAdd(dt);
     const el = document.getElementById('talk-left'); if (el) el.textContent = mmss(talkLeft());
+    Pron.pump();
     if (talkLeft() <= 0) talkFinish(true);
   }, 1000);
 }
@@ -2046,7 +2093,7 @@ function talkReplyStart(user, draft) {
       R.show();
       R.dead = true; if (T.reply === R) T.reply = null; T.spokeAt = Date.now(); T.lastSaid = R.ai ? R.ai.text : '';
       talkSave(); T.state = 'listen'; T.hearing = false; T.live = ''; renderTalk();
-      if (T.bye) talkFinish(false);
+      if (T.bye) talkFinish(false); else Pron.pump();
     } catch (e) { if (e && e.code === 'abort') return; R.fail(e || { code:'api-net' }); }
   })();
   return R;
@@ -2056,6 +2103,7 @@ function talkCommit(user) {
   if (!T || T.state === 'done') return;
   Mouth.duck(false); T.err = ''; T.live = ''; T.hearing = false;
   T.msgs.push({ who:'me', text:user }); talkSave();
+  Pron.add(T.lastWords); T.lastWords = null;
   { const tk = talkToks(user); T.bye = tk.length <= 7 && /\b(bye|goodbye|see you|see ya|talk (to you )?(later|soon)|gotta go|got to go|have to go)\b/i.test(user); }
   let R = T.draft; T.draft = null;
   if (R && !R.dead && R.user === user) { T.reply = R; T.state = 'think'; renderTalk(); R.commit(); }
@@ -2080,7 +2128,7 @@ function talkEars(id) {
           clearTimeout(duckT); Mouth.duck(false);
           if (T.reply) T.reply.cancel(true);
           T.state = 'listen'; T.hearing = true; T.live = transcript; renderTalk();
-          if (ev === 'EndOfTurn') talkCommit(transcript);
+          if (ev === 'EndOfTurn') { T.lastWords = words; talkCommit(transcript); }
         } else if (ev === 'EndOfTurn') { clearTimeout(duckT); Mouth.duck(false); }
         return;
       }
@@ -2092,7 +2140,7 @@ function talkEars(id) {
         if (transcript && !T.draft && !talkTailEcho(transcript)) T.draft = talkReplyStart(transcript, true);
       } else if (ev === 'EndOfTurn') {
         if (!transcript.trim() || talkTailEcho(transcript)) { if (T.draft) { T.draft.cancel(); T.draft = null; } T.hearing = false; T.live = ''; talkPaint(); return; }
-        talkCommit(transcript);
+        T.lastWords = words; talkCommit(transcript);
       }
     },
     lost(code) { if (!alive()) return; T.err = 'Связь с Deepgram оборвалась' + (code ? ' (' + code + ')' : '') + '. Положи трубку и позвони снова.'; talkPaint(); }
@@ -2116,6 +2164,7 @@ async function talkCall() {
   }
   if (!T || T.id !== id) { Ears.stop(); Mouth.stop(); return; }
   talkCall.err = ''; talkStartTick(); T.state = 'think'; renderTalk();
+  Pron.reset(); if (S.own && Own.supported) Own.ensure().catch(() => {});
   T.reply = talkReplyStart(null, false);
 }
 /* кнопка-шар: пока репетитор говорит — перебить; пока слушаем — «я договорил» */
@@ -2130,7 +2179,9 @@ async function talkFinish(byLimit) {
   Ears.stop(); Mouth.stop(); clearInterval(talkTick);
   T.state = 'done'; T.byLimit = !!byLimit; T.cut = false;
   T.msgs = T.msgs.filter(x => x.text);
+  talkPron();
   if (T.msgs.filter(x => x.who === 'me').length < 2) { T.report = ''; talkSave(); renderTalk(); return; }
+  S.days[day()] = (S.days[day()] || 0) + 1; save();
   talkReport();
 }
 async function talkReport() {
@@ -2176,13 +2227,15 @@ function viewTalk() {
   h += '<div class="chat">' + T.msgs.map(x => '<div class="bub ' + x.who + '" lang="en"><span' + (x === live ? ' id="ai-live"' : '') + '>' + esc(x.text) + '</span>'
     + (x.fix ? '<div class="fix" lang="ru">' + esc(x.fix) + '</div>' : '') + '</div>').join('') + '</div>';
   if (T.state === 'done') {
-    h += '<div class="card" style="margin-top:14px"><b>' + (T.byLimit ? 'Лимит на сегодня закончился.' : T.cut ? 'Звонок прервался.' : 'Звонок закончен.') + '</b>';
+    h += '<p class="muted" style="margin:14px 0 0">' + (T.byLimit ? 'Лимит на сегодня закончился.' : T.cut ? 'Звонок прервался.' : 'Звонок закончен.') + '</p>';
+    h += pronCard();
+    h += '<div class="card" style="margin-top:12px"><b>Грамматика и слова</b>';
     if (T.reporting) h += '<p class="muted" style="margin-top:8px">Готовлю разбор…</p>';
-    else if (T.report) h += reportHtml(T.report) + (talkDrills().length ? '<button class="btn primary wide" data-act="talk-drill" style="margin-top:16px">Проговорить эти фразы в тренажёре</button><p class="hint" style="text-align:center">Тренажёр оценит каждый звук.</p>' : '');
+    else if (T.report) h += reportHtml(T.report) + (!T.pron && talkDrills().length ? '<button class="btn primary wide" data-act="talk-drill" style="margin-top:16px">Проговорить эти фразы в тренажёре</button>' : '');
     else if (T.reportErr) h += '<p class="err" style="margin-top:8px">' + esc(T.reportErr) + '</p><button class="btn small" data-act="talk-report">Попробовать ещё раз</button>';
     else if (T.msgs.filter(x => x.who === 'me').length >= 2) h += '<p class="muted" style="margin-top:8px">Разбора пока нет.</p><button class="btn small" data-act="talk-report">Сделать разбор</button>';
     else h += '<p class="muted" style="margin-top:8px">Слишком короткий разговор для разбора.</p>';
-    h += '<div class="row" style="margin-top:14px"><button class="btn primary" data-act="talk-new">Новый звонок</button>' + (T.msgs.length ? '<button class="btn" data-act="talk-copy">Скопировать расшифровку</button>' : '') + '</div><div class="hint" id="talk-copied" role="status"></div></div>';
+    h += '</div><div class="row" style="margin-top:14px"><button class="btn primary" data-act="talk-new">Новый звонок</button>' + (T.msgs.length ? '<button class="btn" data-act="talk-copy">Скопировать расшифровку</button>' : '') + '</div><div class="hint" id="talk-copied" role="status"></div>';
     return h;
   }
   h += '<div class="callbar"><div class="live" id="talk-live" lang="en">' + esc(T.state === 'listen' ? T.live || '' : '') + '</div>'
@@ -2197,7 +2250,7 @@ const TALK_ACT = {
   'talk-orb'() { talkOrb(); },
   'talk-end'() { talkFinish(false); },
   'talk-report'() { talkReport(); },
-  'talk-new'() { T = null; talkSave(); render(); },
+  'talk-new'() { T = null; Pron.reset(); talkSave(); render(); },
   'talk-drill'() { const q = talkDrills().map(x => ({ kind:'custom', text:x })); if (q.length) startPlayer('Из разговора', q); },
   'talk-close'() { ask('Выйти из звонка? Разбор не будет готов.', 'Выйти', () => { if (T) { if (T.reply) T.reply.cancel(); if (T.draft) T.draft.cancel(); } Ears.stop(); Mouth.stop(); clearInterval(talkTick); T = null; talkSave(); location.hash = '#today'; render(); }); },
   async 'talk-hear'() {
@@ -2237,6 +2290,196 @@ function talkSettings() {
     + '<div class="hint">console.deepgram.com → API Keys.</div>'
     + '<div class="row" style="margin-top:12px"><button class="btn primary" data-act="dk-save">Сохранить</button>' + (S.dk ? '<button class="btn" data-act="dk-clear">Убрать</button>' : '') + '</div><div id="dk-msg" class="hint" role="status"></div>';
 }
+/* ---------- Произношение в звонке, программа по ошибкам, цели и ачивки ----------
+   Пока человек говорит с репетитором, модель оценки на устройстве слушает каждую его реплику.
+   Deepgram даёт время каждого слова, по нему вырезаем звук и считаем оценку каждого звука.
+   Итог звонка: индекс акцента и слабые звуки с примерами из его же слов. По ним строится тренировка. */
+const PRON_SKIP = new Set(['uh', 'um', 'uhm', 'hmm', 'hm', 'mhmm', 'mhm', 'mm', 'ah', 'oh', 'er', 'erm', 'huh']);
+const pronKey = w => String(w || '').toLowerCase().replace(/[^a-z']/g, '');
+const Pron = {
+  q:[], busy:false, agg:null, waiters:[],
+  reset() { this.q = []; this.busy = false; this.agg = { ph:{}, n:0, sum:0, words:0 }; },
+  /* подтверждённая реплика: режем на куски до ~18 с по концам фраз и паузам */
+  add(words) {
+    if (!S.own || !Own.supported || !this.agg || !words || words.length < 2 || words[0].start == null) return;
+    let cur = [];
+    const flush = () => {
+      if (cur.length >= 2) { const pcm = Ears.cut(Math.max(0, cur[0].start - 0.35), cur[cur.length - 1].end + 0.35); if (pcm && pcm.length > 8000) this.q.push({ pcm, words:cur }); }
+      cur = [];
+    };
+    words.forEach((w, i) => {
+      cur.push(w); const dur = w.end - cur[0].start, gap = words[i + 1] ? words[i + 1].start - w.end : 9;
+      if (dur > 18 || (dur > 7 && (/[.!?]$/.test(w.word) || gap > 0.5))) flush();
+    });
+    flush();
+    let total = this.q.reduce((a, j) => a + j.pcm.length, 0); while (total > 16000 * 240 && this.q.length > 1) total -= this.q.shift().pcm.length;
+    this.pump();
+  },
+  /* считаем по одному куску и только пока репетитор молчит: его голосу нужен свободный процессор */
+  async pump() {
+    if (this.busy) return;
+    if (!this.q.length) { this.waiters.splice(0).forEach(f => f()); return; }
+    if (T && T.state !== 'done' && T.state !== 'listen') return;
+    this.busy = true; const j = this.q.shift();
+    try { const R = await Own.assess(j.pcm, { kind:'custom', text:j.words.map(w => w.word).join(' ') }); this.take(j.words, R); } catch (e) {}
+    this.busy = false; setTimeout(() => this.pump(), 20);
+  },
+  drain(ms) { return new Promise(res => { if (!this.busy && !this.q.length) return res(); this.waiters.push(res); setTimeout(res, ms || 90000); this.pump(); }); },
+  take(fw, R) {
+    const a = this.agg; let oi = 0;
+    for (const w of R.words) {
+      const parts = w.w.split(' '), grp = fw.slice(oi, oi + parts.length); oi += parts.length;
+      if (grp.length < parts.length || pronKey(grp[0].word) !== pronKey(parts[0])) break;      // разметка разошлась с текстом: дальше не доверяем
+      if (w.err === 'Omission' || !w.ph.length) continue;
+      if (Math.min(...grp.map(g => g.confidence == null ? 1 : g.confidence)) < 0.6) continue;     // распознавание само не уверено в слове
+      if (grp.some(g => PRON_SKIP.has(pronKey(g.word)))) continue;
+      // имена и названия: с большой буквы не в начале фразы
+      const idx = oi - parts.length;
+      if (grp.some((g, k) => /^[A-Z]/.test(g.word) && !/^I\b|^I'/.test(g.word) && (idx + k > 0) && !/[.!?]$/.test(fw[idx + k - 1].word))) continue;
+      const key = grp.map(g => pronKey(g.word)).join(' ');
+      a.words++;
+      w.ph.forEach(p => {
+        if (p.soft || p.p === 'ɾ') return;
+        const x = a.ph[p.p] || (a.ph[p.p] = { n:0, sum:0, w:{} }); x.n++; x.sum += p.score; a.n++; a.sum += p.score;
+        const y = x.w[key] || (x.w[key] = { n:0, sum:0, alt:{} }); y.n++; y.sum += p.score;
+        if (p.score < 60 && p.alt) y.alt[p.alt] = (y.alt[p.alt] || 0) + 1;
+      });
+    }
+  },
+  /* итог звонка */
+  sum() {
+    const a = this.agg; if (!a || a.words < 12 || !a.n) return null;
+    const ph = Object.entries(a.ph).filter(([, x]) => x.n >= 3).map(([p, x]) => ({ p, n:x.n, avg:Math.round(x.sum / x.n),
+      words:Object.entries(x.w).map(([w, y]) => ({ w, avg:Math.round(y.sum / y.n), alt:(Object.entries(y.alt).sort((u, v) => v[1] - u[1])[0] || [''])[0] })).sort((u, v) => u.avg - v.avg).slice(0, 6) }))
+      .sort((u, v) => u.avg - v.avg);
+    if (!ph.length) return null;
+    // индекс: пополам среднее по всем звукам подряд и среднее по типам звуков, чтобы редкие слабые звуки тоже весили
+    const idx = Math.round(0.5 * a.sum / a.n + 0.5 * ph.reduce((s, x) => s + x.avg, 0) / ph.length);
+    return { idx, words:a.words, ph };
+  }
+};
+const pronLesson = p => LESSONS.find(l => !l.pack && l.ph.includes(p));
+const pronWeak = s => s.ph.filter(x => x.avg < 80).slice(0, 4);
+
+/* после звонка: дождаться оценки оставшихся реплик, сохранить итог */
+async function talkPron() {
+  if (!T) return;
+  if (!S.own || !Own.supported) { T.pron = null; return; }
+  T.measuring = true; renderTalk();
+  await Pron.drain();
+  if (!T) return;
+  const s = Pron.sum(); T.measuring = false;
+  if (s) {
+    const prev = (S.calls || []).slice(-1)[0];
+    s.prev = prev ? prev.idx : null; T.pron = s;
+    S.calls = (S.calls || []).concat([{ t:Date.now(), idx:s.idx, words:s.words, ph:s.ph.map(x => [x.p, x.avg, x.n]) }]).slice(-40);
+    if (prev) S.bestUp = Math.max(S.bestUp || 0, s.idx - prev.idx);
+    // слабые места из живой речи идут в общий план: «Сегодня качаем» перестраивается под них
+    s.ph.forEach(x => { bump(S.ph, x.p, x.avg); if (x.n >= 8) bump(S.ph, x.p, x.avg); });
+    save(); checkAch();
+  } else T.pron = null;
+  talkSave(); renderTalk();
+}
+function pronCard() {
+  if (!T) return '';
+  if (T.measuring) return '<div class="card" style="margin-top:14px"><b>Произношение в разговоре</b><p class="muted" style="margin:8px 0 0">' + (Own.state === 'downloading' ? 'Загружаю модель оценки: ' + Own.pct + '%' : 'Считаю звуки в твоих репликах…') + '</p></div>';
+  const s = T.pron;
+  if (!s) return '<div class="card" style="margin-top:14px"><b>Произношение в разговоре</b>' + (!S.own && Own.supported
+    ? '<p class="muted small" style="margin:8px 0 10px">Чтобы видеть, какие звуки проседают в живой речи, включи модель оценки. Она слушает твои реплики прямо на устройстве.</p><div id="own-box">' + ownBox() + '</div>'
+    : '<p class="muted small" style="margin:8px 0 0">Мало речи для замера звуков: нужно хотя бы пару десятков слов.</p>') + '</div>';
+  const d = s.prev == null ? null : s.idx - s.prev, weak = pronWeak(s), open = T.pronOpen;
+  let h = '<div class="card" style="margin-top:14px"><b>Произношение в разговоре</b><div class="scorerow" style="margin-top:10px"><div class="score ' + cls(s.idx) + '">' + s.idx + '</div><div><div class="verdict">Индекс акцента</div>'
+    + '<div class="muted small">' + (d == null ? 'первый замер' : d > 0 ? '<span class="up">+' + d + '</span> к прошлому звонку' : d < 0 ? '<span class="down">' + d + '</span> к прошлому звонку' : 'как в прошлом звонке') + ', по ' + s.words + ' ' + plural(s.words, 'слову', 'словам', 'словам') + '</div></div></div>';
+  const detail = x => {
+    const l = pronLesson(x.p);
+    return '<div class="sndx">' + (NATIVE[x.p] ? '<p class="small"><span class="muted">Как у носителей:</span> ' + esc(NATIVE[x.p]) + '</p>' : '')
+      + '<div class="words">' + x.words.map(w => '<button class="w ' + cls(w.avg) + '" data-act="pron-say" data-w="' + esc(w.w) + '">' + esc(w.w) + (w.alt ? ' <small>вышло ' + esc(w.alt) + '</small>' : '') + '</button>').join('') + '</div>'
+      + '<p class="hint">Твои слова из звонка. Нажми на слово, чтобы услышать образец.' + (l ? ' Урок: ' + esc(l.name) + '.' : '') + '</p></div>';
+  };
+  h += '<h3>' + (weak.length ? 'Что проседает' : 'Слабых звуков не нашлось') + '</h3>';
+  if (weak.length) h += '<div class="list">' + weak.map(x => { const l = pronLesson(x.p);
+    return '<button class="item snd" data-act="pron-open" data-p="' + esc(x.p) + '" aria-expanded="' + (open === x.p) + '"><span class="sym' + (x.p.length > 1 ? ' wide' : '') + '">' + esc(x.p) + '</span><span><span class="t">' + esc(l ? l.name : 'Звук ' + x.p) + '</span><br><span class="d" lang="en">' + esc(x.words.slice(0, 3).map(w => w.w).join(', ')) + '</span></span><span class="pill ' + cls(x.avg) + '">' + x.avg + '</span></button>' + (open === x.p ? detail(x) : ''); }).join('') + '</div>';
+  else h += '<p class="muted small">Все звуки выше 80. Держи планку в следующем звонке.</p>';
+  h += '<h3>Все звуки</h3><div class="grid">' + s.ph.map(x => '<button class="ph ' + cls(x.avg) + '" data-act="pron-open" data-p="' + esc(x.p) + '" title="замеров: ' + x.n + '"><b>' + esc(x.p) + '</b><span>' + x.avg + '</span></button>').join('') + '</div>';
+  const o = open && !weak.some(x => x.p === open) && s.ph.find(x => x.p === open); if (o) h += detail(o);
+  h += '<p class="hint">Замер по живой речи: быстрые и проглоченные слова занижают оценку. Смотри на самые слабые звуки и на то, как индекс меняется от звонка к звонку.</p>';
+  if (weak.length || talkDrills().length) h += '<button class="btn primary wide" data-act="pron-train" style="margin-top:14px">Тренировать по этому звонку</button>';
+  return h + '</div>';
+}
+/* программа по звонку: на каждый слабый звук свои слова из разговора и упражнения урока, в конце исправленные фразы */
+function pronSession() {
+  const s = T && T.pron, q = [];
+  if (s) pronWeak(s).slice(0, 3).forEach(x => {
+    const l = pronLesson(x.p), mine = x.words.filter(w => w.avg < 80 && !/ /.test(w.w)).slice(0, 4).map(w => w.w);
+    if (mine.length >= 2) q.push(l ? { kind:'words', lesson:l.id, text:mine.join(', '), mk:mine.join(', ') } : { kind:'custom', text:mine.join(', ') });
+    if (l) { const it = itemsOf(l), off = seen(l); q.push(...rot(it.words, 1, off), ...rot(it.pairs, 1, off), ...rot(it.phrases, 2, off)); }
+  });
+  talkDrills().slice(0, 4).forEach(t => q.push({ kind:'custom', text:t }));
+  return q;
+}
+
+/* ---------- Цели и ачивки ---------- */
+const soundLessons = () => LESSONS.filter(l => !l.pack && !l.pro && l.ph && l.ph.length);
+const closedSounds = () => soundLessons().filter(l => { const v = lessonScore(l); return v != null && v >= 85; }).length;
+const bestIdx = () => (S.calls || []).reduce((m, c) => Math.max(m, c.idx), 0);
+const ACH = [
+  { id:'first', n:'Первый подход', d:'Записать первую фразу', g:() => [S.reps, 1] },
+  { id:'scan', n:'Разведка', d:'Пройти диагностику', g:() => [S.scans.length, 1] },
+  { id:'call1', n:'Алло', d:'Первый звонок с замером звуков', g:() => [(S.calls || []).length, 1] },
+  { id:'s3', n:'Три дня подряд', d:'Заниматься 3 дня подряд', g:() => [streak(), 3] },
+  { id:'s7', n:'Неделя без пропусков', d:'7 дней подряд', g:() => [streak(), 7] },
+  { id:'s30', n:'Месяц в зале', d:'30 дней подряд', g:() => [streak(), 30] },
+  { id:'r100', n:'Сотня', d:'100 записей', g:() => [S.reps, 100] },
+  { id:'r500', n:'Пятьсот повторов', d:'500 записей', g:() => [S.reps, 500] },
+  { id:'c10', n:'На связи', d:'10 звонков', g:() => [(S.calls || []).length, 10] },
+  { id:'hour', n:'Час в эфире', d:'60 минут разговоров', g:() => [Math.floor((S.tms || 0) / 60000), 60] },
+  { id:'up5', n:'Рывок', d:'Поднять индекс на 5 за один звонок', g:() => [Math.max(0, S.bestUp || 0), 5] },
+  { id:'i70', n:'Индекс 70', d:'Набрать 70 в звонке', g:() => [bestIdx(), 70] },
+  { id:'i80', n:'Индекс 80', d:'Набрать 80 в звонке', g:() => [bestIdx(), 80] },
+  { id:'i90', n:'Индекс 90', d:'Набрать 90 в звонке', g:() => [bestIdx(), 90] },
+  { id:'k1', n:'Первый звук закрыт', d:'Довести один звук до 85', g:() => [closedSounds(), 1] },
+  { id:'k5', n:'Пять звуков закрыто', d:'Довести пять звуков до 85', g:() => [closedSounds(), 5] },
+  { id:'kall', n:'Чистая речь', d:'Закрыть все звуки', g:() => [closedSounds(), soundLessons().length] }
+];
+function toast(text) {
+  const el = document.createElement('div'); el.className = 'toast'; el.setAttribute('role', 'status'); el.textContent = text;
+  document.body.appendChild(el); setTimeout(() => el.classList.add('out'), 4200); setTimeout(() => el.remove(), 4800);
+}
+function checkAch(silent) {
+  S.ach = S.ach || {}; const fresh = [];
+  ACH.forEach(a => { if (S.ach[a.id]) return; const [v, goal] = a.g(); if (v >= goal) { S.ach[a.id] = Date.now(); fresh.push(a.n); } });
+  if (fresh.length) { save(); if (!silent) toast((fresh.length > 1 ? 'Новые ачивки: ' : 'Новая ачивка: ') + fresh.join(', ')); }
+  return fresh;
+}
+/* ближайшая цель: незакрытая ачивка, до которой осталось меньше всего */
+function nextGoal() {
+  const xs = ACH.filter(a => !(S.ach || {})[a.id]).map(a => { const [v, goal] = a.g(); return { a, v:Math.min(v, goal), goal, r:goal ? v / goal : 0 }; }).sort((x, y) => y.r - x.r);
+  return xs[0] || null;
+}
+function goalHtml() {
+  const g = nextGoal(); if (!g) return '';
+  return '<div class="goal"><div class="goal-t"><span class="muted small">Ближайшая цель</span><b>' + esc(g.a.n) + '</b></div><div class="goal-n">' + g.v + ' из ' + g.goal + '</div><div class="bar"><i style="width:' + Math.round(100 * g.r) + '%"></i></div><div class="muted small">' + esc(g.a.d) + '</div></div>';
+}
+function sparkSvg(vals) {
+  if (vals.length < 2) return '';
+  const W = 300, H = 64, lo = Math.min(...vals) - 4, hi = Math.max(...vals) + 4, x = i => 6 + i * (W - 12) / (vals.length - 1), y = v => H - 6 - (v - lo) / (hi - lo) * (H - 12);
+  return '<svg class="spark" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" role="img" aria-label="Индекс акцента по звонкам: ' + vals.join(', ') + '"><polyline fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" points="' + vals.map((v, i) => x(i).toFixed(1) + ',' + y(v).toFixed(1)).join(' ') + '"/><circle cx="' + x(vals.length - 1).toFixed(1) + '" cy="' + y(vals[vals.length - 1]).toFixed(1) + '" r="4.5" fill="var(--accent)"/></svg>';
+}
+function progressTop() {
+  const calls = S.calls || [], last = calls[calls.length - 1], tot = soundLessons().length, cl = closedSounds();
+  let h = '<div class="card idxcard"><div class="scorerow"><div class="score ' + (last ? cls(last.idx) : '') + '">' + (last ? last.idx : '—') + '</div><div><div class="verdict">Индекс акцента</div><div class="muted small">'
+    + (last ? 'последний звонок' + (calls.length > 1 ? ', лучший ' + bestIdx() : '') : 'Появится после звонка репетитору: модель замерит звуки в живой речи.') + '</div></div></div>' + sparkSvg(calls.map(c => c.idx))
+    + '<div class="goal-row"><span>Звуков закрыто</span><b>' + cl + ' из ' + tot + '</b></div><div class="bar"><i style="width:' + Math.round(100 * cl / Math.max(1, tot)) + '%"></i></div><div class="muted small" style="margin-top:6px">Звук закрыт, когда его оценка держится на 85 и выше.</div></div>';
+  const got = ACH.filter(a => (S.ach || {})[a.id]).length;
+  h += '<h2>Ачивки <span class="muted" style="font-size:.7em">' + got + ' из ' + ACH.length + '</span></h2><div class="achs">' + ACH.map(a => { const on = !!(S.ach || {})[a.id], [v, goal] = a.g();
+    return '<div class="ach' + (on ? ' on' : '') + '"><b>' + esc(a.n) + '</b><span>' + esc(a.d) + '</span>' + (on ? '<em>получена</em>' : '<div class="bar"><i style="width:' + Math.round(100 * Math.min(1, v / goal)) + '%"></i></div><em>' + Math.min(v, goal) + ' из ' + goal + '</em>') + '</div>'; }).join('') + '</div>';
+  return h;
+}
+const PRON_ACT = {
+  'pron-open'(d) { if (!T) return; T.pronOpen = T.pronOpen === d.p ? '' : d.p; render(); },
+  'pron-say'(d) { say(d.w, false); },
+  'pron-train'() { const q = pronSession(); if (q.length) startPlayer('По твоему звонку', q); }
+};
 
 </script>
 <script>
@@ -2258,7 +2501,7 @@ const markup = t => esc(t).replace(/\[([^\]]+)\]/g, '<mark class="hs">$1</mark>'
 const hasMark = t => /[\[{~_↗↘|]/.test(t || '');
 const normPh = p => String(p || '').replace(/[ˈˌː.\s]/g, '').replace(/ɹ/g, 'r').replace(/ɡ/g, 'g');
 
-function fresh() { return { v:1, ph:{}, lessons:{}, days:{}, scans:[], reps:0, custom:'', tests:{}, own:false, nv:'', dv:'', cv:'', ak:'', am:'', tt:'free', talk:null, dk:'', dvv:'' }; }
+function fresh() { return { v:1, ph:{}, lessons:{}, days:{}, scans:[], reps:0, custom:'', tests:{}, own:false, nv:'', dv:'', cv:'', ak:'', am:'', tt:'free', talk:null, dk:'', dvv:'', calls:[], ach:{}, tms:0 }; }
 function load() {
   try { const o = JSON.parse(localStorage.getItem(LS_KEY) || 'null'); return Object.assign(fresh(), o && typeof o === 'object' ? o : {}); }
   catch (e) { return fresh(); }
@@ -2652,6 +2895,7 @@ function commit(item, R) {
   let score = R.overall;
   if (item.lesson && L(item.lesson) && L(item.lesson).pro) { const xs = [R.overall, R.flu, R.pros].filter(x => x != null); score = Math.round(xs.reduce((a, b) => a + b, 0) / xs.length); }
   if (item.lesson) bump(S.lessons, item.lesson, score);
+  setTimeout(checkAch, 600);
   if (item.focus) item.focus.forEach(id => bump(S.lessons, id, R.overall));
   if (P) P.scores[P.i] = Math.max(P.scores[P.i] || 0, R.overall);
   save();
@@ -2976,7 +3220,8 @@ function viewToday() {
     + '<button class="btn primary wide big" data-act="session">Начать тренировку</button><p class="hint" style="text-align:center;margin-bottom:0">Около 10 минут. В плане: ' + esc(names) + '.</p></section>';
   h += modeNote();
   if (!S.scans.length) h += '<div class="card" style="margin-top:14px"><b>Сначала диагностика</b><p class="muted small" style="margin:6px 0 12px">12 фраз, три минуты. Найду звуки, которые выдают акцент именно у тебя, и перестрою план под них.</p><button class="btn wide" data-act="scan">Пройти диагностику</button></div>';
-  h += '<div class="stats"><div class="stat"><b>' + st + '</b><span>' + plural(st, 'день', 'дня', 'дней') + ' подряд</span></div><div class="stat"><b>' + S.reps + '</b><span>' + plural(S.reps, 'запись', 'записи', 'записей') + '</span></div><div class="stat"><b>' + (avg == null ? '—' : avg) + '</b><span>средняя оценка</span></div></div>';
+  h += '<div class="stats"><div class="stat"><b>' + st + '</b><span>' + plural(st, 'день', 'дня', 'дней') + ' подряд</span></div><div class="stat"><b>' + S.reps + '</b><span>' + plural(S.reps, 'запись', 'записи', 'записей') + '</span></div>' + ((S.calls || []).length ? '<div class="stat"><b>' + S.calls[S.calls.length - 1].idx + '</b><span>индекс акцента</span></div>' : '<div class="stat"><b>' + (avg == null ? '—' : avg) + '</b><span>средняя оценка</span></div>') + '</div>';
+  h += goalHtml();
   h += '<a class="callcard" href="#talk"><span class="orb" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span><span class="t">Позвонить репетитору</span><span class="d">' + (T && T.state !== 'done' ? 'Звонок идёт, вернуться' : 'Живой разговор голосом, осталось ' + mmss(talkLeft()) + ' на сегодня') + '</span></span></a>';
   h += '<h2>Ещё потренировать</h2><div class="list">'
     + '<a class="item" href="#lesson-shadow"><span class="sym" aria-hidden="true">»</span><span><span class="t">Шедоуинг</span><br><span class="d">Связная речь за диктором: темп, паузы, мелодика</span></span><span></span></a>'
@@ -3028,6 +3273,7 @@ function viewText() {
 function viewProgress() {
   const st = streak(), avg = avgAll();
   let h = '<h1>Прогресс</h1><div class="stats"><div class="stat"><b>' + st + '</b><span>' + plural(st, 'день', 'дня', 'дней') + ' подряд</span></div><div class="stat"><b>' + S.reps + '</b><span>' + plural(S.reps, 'запись', 'записи', 'записей') + ' всего</span></div><div class="stat"><b>' + (avg == null ? '—' : avg) + '</b><span>средняя оценка</span></div></div>';
+  h += progressTop();
   const phs = Object.entries(S.ph).filter(([, x]) => x.n >= 2).sort((a, b) => a[1].avg - b[1].avg);
   h += '<h2>Карта звуков</h2>';
   h += phs.length ? '<p class="muted small">От самых слабых к сильным. Цифра — средняя оценка по последним записям.</p><div class="grid">' + phs.map(([p, x]) => '<div class="ph ' + cls(x.avg) + '" title="замеров: ' + x.n + '"><b>' + esc(p) + '</b><span>' + Math.round(x.avg) + '</span></div>').join('') + '</div>'
@@ -3104,6 +3350,7 @@ function lessonQueue(l, part) { const it = itemsOf(l); return part ? it[part] : 
 
 const ACT = {
   ...TALK_ACT,
+  ...PRON_ACT,
   session() { startPlayer('Тренировка', buildSession()); },
   scan() { startPlayer('Диагностика', SCAN.map(s => ({ kind:'scan', text:s.t, focus:s.focus })), { scan:true }); },
   'lesson-go'(d) { const l = L(d.id); if (l) startPlayer(l.name, lessonQueue(l)); },
@@ -3199,8 +3446,8 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
   // просим браузер не чистить скачанные модели и образцы, когда места мало
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persisted().then(p => { if (!p) navigator.storage.persist().catch(() => {}); }); } catch (e) {}
 }
-window.AG = { get S() { return S; }, get P() { return P; }, Own, GOP, plain, markup, itemsOf, browserAssess, align, toks, splitText, ranked, buildSession, resample, wavBlob, mode, Rec, errText, Mel, Voice, say, enVoices, outState: () => Out.state(), IOS, Out, get T() { return T; }, Ears, Mouth, talkCall, claude, talkLeft, tipsFor, Words };
-talkRestore();
+window.AG = { get S() { return S; }, get P() { return P; }, Own, GOP, plain, markup, itemsOf, browserAssess, align, toks, splitText, ranked, buildSession, resample, wavBlob, mode, Rec, errText, Mel, Voice, say, enVoices, outState: () => Out.state(), IOS, Out, get T() { return T; }, Ears, Mouth, Pron, checkAch, pronSession, talkCall, claude, talkLeft, tipsFor, Words };
+talkRestore(); Pron.reset(); checkAch(true);
 render();
 /* Вернуться к той же фразе после перезапуска распознавания */
 try {
