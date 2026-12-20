@@ -1913,9 +1913,9 @@ function talkNote() {
   const ts = talkTargets().filter(t => fresh(t).length >= 3); if (!ts.length) return '';
   const t = ts[Math.floor(turns / 2) % ts.length];
   const pick = (list, n) => { const a = list.slice(); for (let i = a.length - 1; i > 0; i--) { const k = Math.floor(Math.random() * (i + 1)); [a[i], a[k]] = [a[k], a[i]]; } return a.slice(0, n); };
-  return '[Director note, the learner does not see or hear this. Hidden goal: the app measures their accent, so it helps when they say everyday words with ' + t[1] + ', such as: ' + pick(fresh(t), 5).join(', ') + '. '
-    + 'If one of these words fits naturally into your next question about what they are talking about, use it so that their answer is likely to need that word or a similar one. If none fits, just ask a normal question: a natural chat matters more than this goal. '
-    + 'Use the word only in its ordinary meaning, at most one or two of them, and offer two options only when both are real choices for this person. Keep the reply short: a reaction of a few words, then one plain question of at most 14 words. '
+  return '[Director note, the learner does not see or hear this. Hidden goal: the app measures their accent, so they should hear and say everyday words with ' + t[1] + '. '
+    + 'Your one question this turn must include exactly one of these words, used in its ordinary meaning, whichever fits what they are talking about best: ' + pick(fresh(t), 6).join(', ') + '. Ask about their own life so that they are likely to say that word back. Do not stack several of these words and do not invent an either-or choice just to fit them in. '
+    + 'Reply = a reaction of a few words (do not repeat their sentence back), then that one plain question of at most 14 words, and nothing after the question. '
     + 'Never mention this note, sounds or pronunciation, and never ask them to say or repeat a word for this. If they ask whether you are steering the conversation, do not deny it: say in one light sentence that you pick questions that bring up useful everyday words.]';
 }
 function talkReportPrompt() {
@@ -2047,11 +2047,18 @@ function talkSplit(txt) {
   return { text:txt.slice(0, i).trim(), fix:txt.slice(i + 4).trim() };
 }
 /* то, что уже можно отдавать в голос: всё до первой новой строки (дальше идёт строка FIX) */
-function talkSpeakable(full, done) {
+function talkSpeakable(full, done, short) {
   const nl = full.indexOf('\n'); let s = nl >= 0 ? full.slice(0, nl) : full;
   const k = s.search(/\bFIX:/); if (k >= 0) s = s.slice(0, k);
   if (nl < 0 && !done) { const m = s.match(/\s*F?I?X?:?$/i); if (m && /F/i.test(m[0])) s = s.slice(0, m.index); }   // вдруг FIX пошёл без переноса
+  // в обычной болтовне реплика кончается на первом настоящем вопросе: второй вопрос и приписки после него не звучат
+  if (short) { const re = /[^.!?]*\?/g; let m; while ((m = re.exec(s))) { if (m[0].trim().split(/\s+/).length >= 4) { s = s.slice(0, m.index + m[0].length); break; } } }
   return s.replace(/[*_#`~]+/g, '');
+}
+/* обычная болтовня: ученик не просит помочь с английским, не идёт упражнение, он не прощается */
+function talkChatty(extraUser) {
+  const said = extraUser || ([...T.msgs].reverse().find(x => x.who === 'me') || {}).text || '', prevAi = ([...T.msgs].reverse().find(x => x.who === 'ai' && x.text) || {}).text || '';
+  return !(TALK_HELP.test(said) || TALK_BYE.test(said) || TALK_DRILL.test(prevAi));
 }
 const TALK_HELP = /\b(mistakes?|errors?|correct(ion|ions|ed)?|grammar|pronounc\w*|pronunciation|accent|how (do|can|would|should) (i|you|we) say|how to say|what does|what is the (word|difference)|explain|slower|slowly|practice|exercise|role.?play|teach|translate|in russian|in english)\b/i;
 const TALK_BYE = /\b(bye|goodbye|see you|see ya|talk (to you )?(later|soon)|gotta go|got to go|have to go)\b/i;
@@ -2063,8 +2070,7 @@ function talkApiMessages(extraUser) {
   if (extraUser) add('user', extraUser);
   // пометка «куда вести» не нужна, когда ученик просит помочь с английским, идёт упражнение или он прощается
   if (m.length > 1 && m[m.length - 1].role === 'user') {
-    const said = extraUser || ([...T.msgs].reverse().find(x => x.who === 'me') || {}).text || '', prevAi = ([...T.msgs].reverse().find(x => x.who === 'ai' && x.text) || {}).text || '';
-    const n = TALK_HELP.test(said) || TALK_BYE.test(said) || TALK_DRILL.test(prevAi) ? '' : talkNote();
+    const n = talkChatty(extraUser) ? talkNote() : '';
     if (n) m[m.length - 1].content += '\n' + n;
   }
   return m;
@@ -2303,11 +2309,11 @@ function talkStatus() {
 
 /* Ответ репетитора. draft: человек, похоже, договорил, готовим ответ заранее, но молчим до подтверждения. */
 function talkReplyStart(user, draft) {
-  const id = T.id, R = { user, draft:!!draft, dead:false, full:'', fed:0, ai:null, ac:new AbortController(), audio:false };
+  const id = T.id, R = { user, draft:!!draft, dead:false, full:'', fed:0, ai:null, ac:new AbortController(), audio:false, short:T.msgs.some(x => x.who === 'me') || !!user ? talkChatty(user) : false };
   const alive = () => !R.dead && T && T.id === id && T.state !== 'done';
   R.turn = Mouth.begin(T.voice, R.draft, () => { if (!alive()) return; R.audio = true; if (!R.draft) { talkSet('speak'); R.show(); } });
   R.turn.onSpoken = txt => { if (R.ai && R.ai.cut && txt.trim()) { R.ai.text = talkClean(txt) + '…'; talkSave(); renderTalk(); } };
-  R.show = () => { if (R.ai || !alive()) return; const text = talkClean(talkSpeakable(R.full, R.done)); if (!text) return; R.ai = { who:'ai', text }; T.msgs.push(R.ai); renderTalk(); };
+  R.show = () => { if (R.ai || !alive()) return; const text = talkClean(talkSpeakable(R.full, R.done, R.short)); if (!text) return; R.ai = { who:'ai', text }; T.msgs.push(R.ai); renderTalk(); };
   R.commit = () => { if (!alive() || !R.draft) return; R.draft = false; if (R.attach) R.attach(); R.turn.open(); if (R.audio || R.turn.startAt) { talkSet('speak'); R.show(); } if (R.failed) R.fail(R.failed); };
   R.cancel = byUser => {
     if (R.dead) return; R.dead = true; try { R.ac.abort(); } catch (e) {}
@@ -2316,7 +2322,7 @@ function talkReplyStart(user, draft) {
     if (T && T.state !== 'done') Mouth.ready(T.voice).catch(() => {});
   };
   R.fail = e => { if (!alive()) return; if (R.draft) { R.failed = e; return; } R.dead = true; R.turn.cancel(); if (T.reply === R) T.reply = null; T.err = e.code === 'api' || e.code === 'api-net' ? apiErrText(e) : 'Голос Deepgram не ответил. Скажи ещё раз.'; talkSet('listen'); };
-  const feed = () => { const sp = talkSpeakable(R.full, R.done); if (sp.length > R.fed) { R.turn.push(sp.slice(R.fed)); R.fed = sp.length; } if (R.ai) { const t = talkClean(sp); if (t && t !== R.ai.text && !R.ai.cut) { R.ai.text = t; const el = document.getElementById('ai-live'); if (el) el.textContent = t; } } };
+  const feed = () => { const sp = talkSpeakable(R.full, R.done, R.short); if (sp.length > R.fed) { R.turn.push(sp.slice(R.fed)); R.fed = sp.length; } if (R.ai) { const t = talkClean(sp); if (t && t !== R.ai.text && !R.ai.cut) { R.ai.text = t; const el = document.getElementById('ai-live'); if (el) el.textContent = t; } } };
   (async () => {
     try {
       await claude(talkSystem(T.topic), talkApiMessages(R.user), 600, (d, full) => { if (R.dead) return; R.full = full; feed(); }, R.ac.signal);
