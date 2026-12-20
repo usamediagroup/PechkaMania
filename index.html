@@ -407,6 +407,7 @@ details.more .chat{margin-top:4px}
 .duel-res.win{background:var(--good-wash)} .duel-res.win .duel-mid{color:var(--good)}
 .duel-res.lose .duel-mid{color:var(--mid)}
 .duel-btn{margin-top:14px}
+.devlog{margin-top:18px;border-style:dashed}
 </style>
 </head>
 <body>
@@ -2357,31 +2358,35 @@ function talkStatus() {
 
 /* Ответ репетитора. draft: человек, похоже, договорил, готовим ответ заранее, но молчим до подтверждения. */
 function talkReplyStart(user, draft) {
-  const id = T.id, R = { user, draft:!!draft, dead:false, full:'', fed:0, ai:null, ac:new AbortController(), audio:false, short:T.msgs.some(x => x.who === 'me') || !!user ? talkChatty(user) : false };
+  const id = T.id, R = { user, draft:!!draft, dead:false, full:'', fed:0, ai:null, ac:new AbortController(), audio:false, short:T.msgs.some(x => x.who === 'me') || !!user ? talkChatty(user) : false, rid:(T.rids = (T.rids || 0) + 1) };
   const alive = () => !R.dead && T && T.id === id && T.state !== 'done';
-  R.turn = Mouth.begin(T.voice, R.draft, () => { if (!alive()) return; R.audio = true; if (!R.draft) { talkSet('speak'); R.show(); } });
+  R.turn = Mouth.begin(T.voice, R.draft, () => { CallLog.add('first_audio', { rid:R.rid }); if (!alive()) return; R.audio = true; if (!R.draft) { talkSet('speak'); R.show(); } });
   R.turn.onSpoken = txt => { if (R.ai && R.ai.cut && txt.trim()) { R.ai.text = talkClean(txt) + '…'; talkSave(); renderTalk(); } };
   R.show = () => { if (R.ai || !alive()) return; const text = talkClean(talkSpeakable(R.full, R.done, R.short)); if (!text) return; R.ai = { who:'ai', text }; T.msgs.push(R.ai); renderTalk(); };
-  R.commit = () => { if (!alive() || !R.draft) return; R.draft = false; if (R.attach) R.attach(); R.turn.open(); if (R.audio || R.turn.startAt) { talkSet('speak'); R.show(); } if (R.failed) R.fail(R.failed); };
+  R.commit = () => { if (!alive() || !R.draft) return; CallLog.add('reply_commit', { rid:R.rid }); R.draft = false; if (R.attach) R.attach(); R.turn.open(); if (R.audio || R.turn.startAt) { talkSet('speak'); R.show(); } if (R.failed) R.fail(R.failed); };
   R.cancel = byUser => {
-    if (R.dead) return; R.dead = true; try { R.ac.abort(); } catch (e) {}
+    if (R.dead) return; CallLog.add('reply_cancel', { rid:R.rid, byUser:!!byUser, draft:R.draft, played:R.turn && R.turn.playedFrac ? +R.turn.playedFrac().toFixed(2) : 0 }); R.dead = true; try { R.ac.abort(); } catch (e) {}
     if (R.ai && byUser) { const f = R.turn.playedFrac(), words = R.ai.text.split(' '), k = Math.max(1, Math.round(words.length * f)); if (k < words.length) { R.ai.text = words.slice(0, k).join(' ') + '…'; R.ai.cut = true; } }
     R.turn.cancel(); if (T && T.reply === R) T.reply = null; if (T && T.draft === R) T.draft = null;
     if (T && T.state !== 'done') Mouth.ready(T.voice).catch(() => {});
   };
-  R.fail = e => { if (!alive()) return; if (R.draft) { R.failed = e; return; } R.dead = true; R.turn.cancel(); if (T.reply === R) T.reply = null; T.err = e.code === 'api' || e.code === 'api-net' ? apiErrText(e) : 'Голос Deepgram не ответил. Скажи ещё раз.'; talkSet('listen'); };
+  R.fail = e => { CallLog.add('reply_fail', { rid:R.rid, code:e && e.code, status:e && e.status }); if (!alive()) return; if (R.draft) { R.failed = e; return; } R.dead = true; R.turn.cancel(); if (T.reply === R) T.reply = null; T.err = e.code === 'api' || e.code === 'api-net' ? apiErrText(e) : 'Голос Deepgram не ответил. Скажи ещё раз.'; talkSet('listen'); };
   const feed = () => { const sp = talkSpeakable(R.full, R.done, R.short); if (sp.length > R.fed) { R.turn.push(sp.slice(R.fed)); R.fed = sp.length; } if (R.ai) { const t = talkClean(sp); if (t && t !== R.ai.text && !R.ai.cut) { R.ai.text = t; const el = document.getElementById('ai-live'); if (el) el.textContent = t; } } };
   (async () => {
     try {
-      await claude(talkSystem(T.topic), talkApiMessages(R.user), 600, (d, full) => { if (R.dead) return; R.full = full; feed(); }, R.ac.signal);
+      const api = talkApiMessages(R.user), tail = api[api.length - 1].content, nm = tail.match(/words with (.+?)\. Your one question this turn[^:]*: ([^.]+)\./);
+      CallLog.add('reply_start', { rid:R.rid, draft:R.draft, short:R.short, to:(R.user || ([...T.msgs].reverse().find(x => x.who === 'me') || {}).text || '').slice(0, 200), note:nm ? { sound:nm[1], words:nm[2] } : null, model:S.am || TALK_MODELS[0][0] });
+      await claude(talkSystem(T.topic), api, 600, (d, full) => { if (!R.tok) { R.tok = true; CallLog.add('first_token', { rid:R.rid }); } if (R.dead) return; R.full = full; feed(); }, R.ac.signal);
       if (R.dead) return;
       R.done = true; feed();
       let { text, fix } = talkSplit(R.full);
+      CallLog.add('reply', { rid:R.rid, draft:R.draft, raw:R.full, spoken:talkClean(talkSpeakable(R.full, true, R.short)), fix_raw:fix || '' });
       if (!talkClean(text)) { R.turn.push("Sorry, say that again?"); R.full = "Sorry, say that again?" + (fix ? '\nFIX: ' + fix : ''); }
       R.turn.end();
-      R.fix = fix; R.attach = () => { if (R.fix && !R.draft) { const last = [...T.msgs].reverse().find(x => x.who === 'me'); if (last && !last.fix) { const f = talkFixParse(R.fix, last.text, last.lc); if (f) { last.fix = f; talkSave(); renderTalk(); } } } };
+      R.fix = fix; R.attach = () => { if (R.fix && !R.draft) { const last = [...T.msgs].reverse().find(x => x.who === 'me'); if (last && !last.fix) { const f = talkFixParse(R.fix, last.text, last.lc); CallLog.add('fix', { rid:R.rid, raw:R.fix, shown:f || null, lc:last.lc || [] }); if (f) { last.fix = f; talkSave(); renderTalk(); } } } };
       R.attach();
       const why = await R.turn.done;
+      CallLog.add('reply_end', { rid:R.rid, why });
       if (!alive()) return;
       if (why === 'silent' || why === 'lost' || why === 'error') { R.fail({ code:'dg' }); return; }
       if (why === 'cut') return;
@@ -2398,6 +2403,7 @@ function talkReplyStart(user, draft) {
 function talkCommit(user) {
   if (!T || T.state === 'done') return;
   Mouth.duck(false); T.err = ''; T.live = ''; T.hearing = false;
+  CallLog.add('commit', { text:user });
   { const lc = (T.lastWords || []).filter(w => w.confidence != null && w.confidence < 0.8).map(w => fixToks(w.word)[0]).filter(Boolean); T.msgs.push(lc.length ? { who:'me', text:user, lc } : { who:'me', text:user }); talkSave(); }
   Pron.add(T.lastWords); T.lastWords = null;
   { const tk = talkToks(user); T.bye = tk.length <= 7 && /\b(bye|goodbye|see you|see ya|talk (to you )?(later|soon)|gotta go|got to go|have to go)\b/i.test(user); }
@@ -2411,8 +2417,10 @@ function talkEars(id) {
   let duckT = null;
   return {
     level(rms) { const o = document.getElementById('talk-orb'); if (o) o.style.setProperty('--lvl', Math.min(1, rms * 9).toFixed(2)); },
-    turn(ev, transcript, words) {
+    turn(ev, transcript, words, raw) {
       if (!alive() || T.state === 'connecting') return;
+      if (ev !== 'Update') CallLog.add('stt', { ev, state:T.state, text:transcript, eot:raw && raw.end_of_turn_confidence != null ? +(+raw.end_of_turn_confidence).toFixed(2) : undefined,
+        words:ev === 'EndOfTurn' ? (words || []).map(w => [w.word, w.confidence == null ? null : +(+w.confidence).toFixed(2), +(+w.start).toFixed(2), +(+w.end).toFixed(2)]) : undefined });
       const busy = T.state === 'speak' || T.state === 'think';
       const said = T.reply && T.reply.ai ? T.reply.ai.text : (T.reply ? talkSpeakable(T.reply.full, true) : '');
       if (ev === 'StartOfTurn') Mouth.ready(T.voice).catch(() => {});
@@ -2421,6 +2429,7 @@ function talkEars(id) {
         if (ev === 'StartOfTurn' && T.state === 'speak') { Mouth.duck(true); clearTimeout(duckT); duckT = setTimeout(() => Mouth.duck(false), 2500); }
         if (ev === 'TurnResumed') return;
         if (talkWorthy(transcript, words, said)) {
+          CallLog.add('barge', { ev, text:transcript, over:said.slice(0, 80) });
           clearTimeout(duckT); Mouth.duck(false);
           if (T.reply) T.reply.cancel(true);
           T.state = 'listen'; T.hearing = true; T.live = transcript; renderTalk();
@@ -2461,6 +2470,7 @@ async function talkCall() {
   if (!T || T.id !== id) { Ears.stop(); Mouth.stop(); return; }
   talkCall.err = ''; talkStartTick(); T.state = 'think'; renderTalk();
   Pron.reset(); if (S.own && Own.supported) Own.ensure().catch(() => {});
+  CallLog.start(); CallLog.add('start', { build:BUILD, voice:T.voice, model:S.am || TALK_MODELS[0][0], topic:T.topic, own:!!S.own, opener:T.opener });
   T.reply = talkReplyStart(null, false);
 }
 /* кнопка-шар: пока репетитор говорит — перебить; пока слушаем — «я договорил» */
@@ -2473,6 +2483,7 @@ async function talkFinish(byLimit) {
   if (!T || T.state === 'done') return;
   if (T.reply) T.reply.cancel(); if (T.draft) T.draft.cancel();
   Ears.stop(); Mouth.stop(); clearInterval(talkTick);
+  CallLog.add('finish', { byLimit:!!byLimit, ms:T.ms || 0 });
   T.state = 'done'; T.byLimit = !!byLimit; T.cut = false;
   T.msgs = T.msgs.filter(x => x.text);
   talkPron();
@@ -2492,6 +2503,7 @@ async function talkReport() {
     catch (e) { if (e && e.code === 'api' && (e.status === 404 || e.status === 400 || e.status === 403)) T.report = await claude(talkReportPrompt(), [{ role:'user', content:script }], 2500); else throw e; }
     if (!T.report) T.reportErr = 'Разбор пришёл пустым. Попробуй ещё раз.';
   } catch (e) { T.reportErr = apiErrText(e); }
+  CallLog.add('report', { ok:!!T.report, err:T.reportErr || '', sent:script.length });
   T.reporting = false; talkSave(); renderTalk();
 }
 function reportHtml(txt) {
@@ -2526,6 +2538,7 @@ function viewTalkDone() {
   if (rep && rep.phrases.length) h += '<details class="more"><summary>Полезные фразы: ' + rep.phrases.length + '</summary><div class="phr">' + rep.phrases.map(p => '<button class="phr-i" data-act="pron-say" data-w="' + esc(p.en) + '"><span lang="en">' + esc(p.en) + '</span>' + (p.ru ? '<small>' + esc(p.ru) + '</small>' : '') + '</button>').join('') + '</div></details>';
   if (T.msgs.length) h += '<details class="more"><summary>Расшифровка разговора</summary>' + talkChat(null) + '</details>';
   h += '<div class="row" style="margin-top:18px"><button class="btn' + (pronSession().length ? '' : ' primary') + '" data-act="talk-new">Новый звонок</button>' + (T.msgs.length ? '<button class="btn" data-act="talk-copy">Скопировать расшифровку</button>' : '') + '</div><div class="hint" id="talk-copied" role="status"></div>';
+  if (T.msgs.length) h += callLogButtons();
   return h;
 }
 /* ---------- Экраны ---------- */
@@ -2632,7 +2645,7 @@ const Pron = {
     if (!this.q.length) { this.waiters.splice(0).forEach(f => f()); return; }
     if (T && T.state !== 'done' && T.state !== 'listen') return;
     this.busy = true; const j = this.q.shift();
-    try { const R = await Own.assess(j.pcm, { kind:'custom', text:j.words.map(w => w.word).join(' ') }); this.take(j.words, R); } catch (e) {}
+    try { const R = await Own.assess(j.pcm, { kind:'custom', text:j.words.map(w => w.word).join(' ') }); CallLog.clip(j.pcm, j.words, R); this.take(j.words, R); } catch (e) { CallLog.clip(j.pcm, j.words, null, String((e && (e.code || e.message)) || e)); }
     this.busy = false; setTimeout(() => this.pump(), 20);
   },
   drain(ms) { return new Promise(res => { if (!this.busy && !this.q.length) return res(); this.waiters.push(res); setTimeout(res, ms || 90000); this.pump(); }); },
@@ -2970,6 +2983,51 @@ const GAME_ACT = {
     const m = $('#duel-msg'); if (m) m.textContent = ok ? 'Ссылка скопирована. Отправь её другу.' : 'Не получилось скопировать. Ссылка: ' + url;
   },
   'duel-go'() { const d = duelParse((location.hash || '').slice(6)); if (!d) return; history.replaceState(null, '', location.pathname + '#today'); startPlayer('Вызов', [{ kind:'custom', text:d.t }], { duel:d }); }
+};
+/* ---------- Журнал звонка для отладки. ВРЕМЕННО: убрать перед релизом ----------
+   Всё, что нужно, чтобы разобрать звонок без скриншотов: что услышало распознавание (со степенью уверенности по словам),
+   что ответила модель целиком и что из этого прозвучало, какая была скрытая пометка, какие правки показаны и какие отброшены,
+   задержки по шагам, замер звуков по кускам и сами куски речи ученика. Хранится только в памяти вкладки до её закрытия. */
+const BUILD = '2026-12-20 18:48 UTC';
+const CallLog = {
+  ev:[], clips:[], t0:0, bytes:0, CAP:16000 * 2 * 60 * 8, full:false,     // звук: до 8 минут речи ученика
+  start() { this.ev = []; this.clips = []; this.t0 = performance.now(); this.bytes = 0; this.full = false; },
+  add(type, data) { try { this.ev.push(Object.assign({ t:Math.round(performance.now() - this.t0), type }, data || {})); if (this.ev.length > 5000) this.ev.shift(); } catch (e) {} },
+  /* кусок речи, который ушёл на замер звуков, и что по нему насчитала модель */
+  clip(pcm, words, R, err) {
+    try {
+      const c = { t:Math.round(performance.now() - this.t0), text:words.map(w => w.word).join(' '), sec:+(pcm.length / 16000).toFixed(2),
+        result:R ? { overall:R.overall, acc:R.acc, heard:R.heard, words:R.words.map(w => ({ w:w.w, score:w.score, err:w.err, ph:w.ph.map(p => [p.p, p.score, p.alt || '', p.soft ? 1 : 0]) })) } : null, error:err || '' };
+      if (this.bytes + pcm.length * 2 <= this.CAP) { const i16 = new Int16Array(pcm.length); for (let i = 0; i < pcm.length; i++) { const v = Math.max(-1, Math.min(1, pcm[i])); i16[i] = v < 0 ? v * 0x8000 : v * 0x7FFF; } c.pcm = i16; this.bytes += i16.length * 2; } else this.full = true;
+      this.clips.push(c);
+    } catch (e) {}
+  },
+  mb() { return Math.max(0.1, this.bytes * 1.37 / 1e6); }
+};
+async function callLogExport(withAudio) {
+  if (!T) return;
+  const rep = T.report ? talkReportParse(T.report) : null, clips = [];
+  for (const c of CallLog.clips) {
+    const o = { t:c.t, text:c.text, sec:c.sec, result:c.result, error:c.error };
+    if (withAudio && c.pcm) { const f = new Float32Array(c.pcm.length); for (let i = 0; i < f.length; i++) f[i] = c.pcm[i] / 32768; o.wav_base64 = await b64(wavBlob(f, 16000)); }
+    clips.push(o);
+  }
+  const out = { app:'Accent Gym', kind:'call-log', build:BUILD, exported:new Date().toISOString(), ua:navigator.userAgent,
+    settings:{ model:S.am || TALK_MODELS[0][0], voice:T.voice, topic:T.topic, own:!!S.own, ownState:Own.state },
+    call:{ ms:T.ms || 0, byLimit:!!T.byLimit, cut:!!T.cut, measuredWords:T.pron ? T.pron.words : 0, audioTruncated:CallLog.full, eventsLost:!CallLog.ev.length },
+    msgs:T.msgs, report_raw:T.report || '', report_error:T.reportErr || '', report_parsed:rep, errors_shown:talkErrs(rep), pron:T.pron || null, game:T.game || null,
+    weak_before:Object.entries(S.ph || {}).filter(([, x]) => x.n >= 3).map(([p, x]) => [p, Math.round(x.avg), x.n]).sort((a, b) => a[1] - b[1]).slice(0, 12),
+    events:CallLog.ev, clips };
+  download(new Blob([JSON.stringify(out)], { type:'application/json' }), 'accentgym-call-' + new Date().toISOString().slice(0, 16).replace(/[T:]/g, '-') + (withAudio ? '-audio' : '') + '.json');
+}
+function callLogButtons() {
+  const has = CallLog.ev.length > 0, au = CallLog.bytes > 0;
+  return '<div class="card devlog"><b>Лог звонка для отладки</b><p class="muted small" style="margin:4px 0 10px">' + (has ? 'Всё о звонке одним файлом: что услышано, что ответила модель, задержки, правки, замер звуков. Скинь файл в чат вместо скриншотов.' : 'После перезагрузки страницы в логе остаются только расшифровка и разбор. Подробный лог скачивай сразу после звонка.') + '</p>'
+    + '<div class="row"><button class="btn small" data-act="calllog-dl">Скачать лог</button>' + (au ? '<button class="btn small" data-act="calllog-dl-audio">Со звуком, около ' + CallLog.mb().toFixed(1).replace('.', ',') + ' МБ</button>' : '') + '</div></div>';
+}
+const CALLLOG_ACT = {
+  async 'calllog-dl'(d, el) { el.disabled = true; try { await callLogExport(false); } finally { el.disabled = false; } },
+  async 'calllog-dl-audio'(d, el) { el.disabled = true; try { await callLogExport(true); } finally { el.disabled = false; } }
 };
 
 </script>
@@ -3858,6 +3916,7 @@ function viewSettings() {
   h += talkSettings();
   h += '<h2>Голос образца</h2><div id="nv-box">' + nvBox() + '</div>';
   h += '<h2>Данные</h2><p class="muted small">Ключи и прогресс хранятся только в этом браузере.</p><button class="btn" data-act="reset">Сбросить прогресс</button>';
+  h += '<p class="hint" style="margin-top:22px">Версия от ' + esc(BUILD) + '</p>';
   return h;
 }
 
@@ -3884,7 +3943,7 @@ function lessonQueue(l, part) { const it = itemsOf(l); return part ? it[part] : 
 
 const ACT = {
   ...TALK_ACT,
-  ...PRON_ACT, ...GAME_ACT,
+  ...PRON_ACT, ...GAME_ACT, ...CALLLOG_ACT,
   session() { startPlayer('Тренировка', buildSession()); },
   scan() { startPlayer('Диагностика', SCAN.map(s => ({ kind:'scan', text:s.t, focus:s.focus })), { scan:true }); },
   'lesson-go'(d) { const l = L(d.id); if (l) startPlayer(l.name, lessonQueue(l)); },
@@ -3981,7 +4040,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
   // просим браузер не чистить скачанные модели и образцы, когда места мало
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persisted().then(p => { if (!p) navigator.storage.persist().catch(() => {}); }); } catch (e) {}
 }
-window.AG = { gameCard, duelLink, duelParse, addXp, get S() { return S; }, get P() { return P; }, Own, GOP, plain, markup, itemsOf, browserAssess, align, toks, splitText, ranked, buildSession, resample, wavBlob, mode, Rec, errText, Mel, Voice, say, enVoices, outState: () => Out.state(), IOS, Out, get T() { return T; }, Ears, Mouth, Pron, checkAch, pronSession, talkCall, claude, talkLeft, tipsFor, Words };
+window.AG = { CallLog, callLogExport, gameCard, duelLink, duelParse, addXp, get S() { return S; }, get P() { return P; }, Own, GOP, plain, markup, itemsOf, browserAssess, align, toks, splitText, ranked, buildSession, resample, wavBlob, mode, Rec, errText, Mel, Voice, say, enVoices, outState: () => Out.state(), IOS, Out, get T() { return T; }, Ears, Mouth, Pron, checkAch, pronSession, talkCall, claude, talkLeft, tipsFor, Words };
 if ((S.sv || 0) < 2) { if (S.ph) delete S.ph['ʌ']; S.sv = 2; save(); }   // до версии 2 гласный как в cup занижался по ошибке: старые замеры этого звука не в счёт
 talkRestore(); Pron.reset(); gameInit(); checkAch(true);
 render();
