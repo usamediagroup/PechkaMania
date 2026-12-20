@@ -2262,7 +2262,8 @@ const Ears = {
     this.on = on; this.closing = false;
     this.stream = stream || await navigator.mediaDevices.getUserMedia({ audio:{ echoCancellation:true, noiseSuppression:true, autoGainControl:true, channelCount:1 } });
     const C = window.AudioContext || window.webkitAudioContext;
-    try { this.ctx = new C({ sampleRate:16000 }); } catch (e) { this.ctx = new C(); }
+    // на айфоне берём родную частоту микрофона: Safari с навязанной частотой может искажать звук; Deepgram примет любую
+    if (IOS) this.ctx = new C(); else { try { this.ctx = new C({ sampleRate:16000 }); } catch (e) { this.ctx = new C(); } }
     if (this.ctx.state !== 'running') { try { await this.ctx.resume(); } catch (e) {} }
     const rate = this.rate = this.ctx.sampleRate; this.buf = []; this.off = 0;
     const ws = this.ws = await dgOpen('wss://api.deepgram.com/v2/listen?model=flux-general-en&encoding=linear16&sample_rate=' + rate + '&eot_threshold=0.7&eager_eot_threshold=0.45&eot_timeout_ms=4500');
@@ -2292,10 +2293,7 @@ const Ears = {
     const end = pos + this.buf.reduce((n, f) => n + f.length, 0); if (b > end) b = end; if (b - a < 1) return null;
     const x = new Float32Array(b - a);
     for (const f of this.buf) { const s = Math.max(a, pos), e = Math.min(b, pos + f.length); for (let i = s; i < e; i++) x[i - a] = f[i - pos] / 32768; pos += f.length; if (pos >= b) break; }
-    if (this.rate === 16000) return x;
-    const n = Math.floor(x.length * 16000 / this.rate), y = new Float32Array(n), k = this.rate / 16000;
-    for (let i = 0; i < n; i++) { const q = i * k, j = Math.floor(q), fr = q - j; y[i] = x[j] * (1 - fr) + (x[j + 1] || x[j]) * fr; }
-    return y;
+    return this.rate === 16000 ? x : resample(x, this.rate, 16000);
   },
   endTurn() { try { if (this.ws && this.ws.readyState === 1) this.ws.send(JSON.stringify({ type:'ForceEndTurn' })); } catch (e) {} },
   stop() {
@@ -2545,6 +2543,16 @@ function talkEars(id) {
 /* хвост собственной фразы репетитора, пойманный микрофоном сразу после неё */
 function talkTailEcho(transcript) { return !!(T.spokeAt && Date.now() - T.spokeAt < 4000 && T.lastSaid && talkEcho(talkToks(transcript), T.lastSaid)); }
 
+/* Экран не гаснет, пока идёт звонок (Wake Lock: Safari 16.4+, Chrome). После сворачивания замок слетает: берём заново. */
+let talkLock = null;
+async function talkAwake(on) {
+  try {
+    if (!on) { if (talkLock) { const l = talkLock; talkLock = null; await l.release(); } return; }
+    if (talkLock || !navigator.wakeLock || document.visibilityState !== 'visible') return;
+    talkLock = await navigator.wakeLock.request('screen'); talkLock.addEventListener('release', () => { talkLock = null; });
+  } catch (e) { talkLock = null; }
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && T && T.state !== 'done' && T.state !== 'connecting') talkAwake(true); });
 async function talkCall() {
   if (talkLeft() <= 0 || !hasAk() || !hasDk()) return;
   Out.wake(); Mouth.out();
@@ -2552,10 +2560,11 @@ async function talkCall() {
   const id = Date.now();
   T = { id, topic:S.tt, voice:talkVoice(), msgs:[], state:'connecting', err:'', live:'', hearing:false, reply:null, draft:null, opener:TALK_OPENERS[Math.floor(Math.random() * TALK_OPENERS.length)] };
   renderTalk();
+  talkAwake(true);
   try { await Promise.all([Ears.start(talkEars(id), talkCall.stream), Mouth.ready(T.voice)]); }
   catch (e) {
     if (!T || T.id !== id) return;
-    Ears.stop(); Mouth.stop(); T = null;
+    Ears.stop(); Mouth.stop(); T = null; talkAwake(false);
     talkCall.err = e && (e.name === 'NotAllowedError' || e.name === 'NotFoundError') ? errText(e) : 'Deepgram не подключился. Проверь ключ в настройках и интернет.'; render(); return;
   }
   if (!T || T.id !== id) { Ears.stop(); Mouth.stop(); return; }
@@ -2573,7 +2582,7 @@ function talkOrb() {
 async function talkFinish(byLimit) {
   if (!T || T.state === 'done') return;
   if (T.reply) T.reply.cancel(); if (T.draft) T.draft.cancel();
-  Ears.stop(); Mouth.stop(); clearInterval(talkTick);
+  Ears.stop(); Mouth.stop(); clearInterval(talkTick); talkAwake(false);
   CallLog.add('finish', { byLimit:!!byLimit, ms:T.ms || 0 });
   T.state = 'done'; T.byLimit = !!byLimit; T.cut = false;
   T.msgs = T.msgs.filter(x => x.text);
@@ -2637,7 +2646,7 @@ function viewTalkDone() {
 const ORB = '<i></i><i></i><i></i><i></i>';
 function viewTalk() {
   if (!hasAk() || !hasDk()) return '<h1>Звонок репетитору</h1><p class="muted">Живой разговор по-английски голосом: репетитор спрашивает, ты отвечаешь, можно перебивать. В конце разбор ошибок по-русски.</p>'
-    + '<div class="card" style="margin-top:14px"><b>Нужны два ключа</b><ul class="rep" style="margin-top:8px"><li>' + (S.ak ? 'Anthropic: есть' : 'Anthropic: мозги репетитора') + '</li><li>' + (S.dk ? 'Deepgram: есть' : 'Deepgram: слух и голос') + '</li></ul><a class="btn primary wide" href="#settings" style="margin-top:14px;text-decoration:none">Открыть настройки</a></div>';
+    + '<div class="card" style="margin-top:14px"><b>Нужны два ключа</b><ul class="rep" style="margin-top:8px"><li>' + (S.ak ? 'Anthropic: есть' : 'Anthropic: мозги репетитора') + '</li><li>' + (S.dk ? 'Deepgram: есть' : 'Deepgram: слух и голос') + '</li></ul><a class="btn primary wide" href="#settings" style="margin-top:14px;text-decoration:none">Открыть настройки</a></div>' + testerPaste();
   if (!T) {
     const left = talkLeft();
     return '<h1>Звонок репетитору</h1><p class="muted">Как звонок другу: он сразу о чём-нибудь спросит, ты отвечаешь. Кнопки жать не надо, перебивать можно. Ошибки поправит по ходу, полный разбор в конце.</p>'
@@ -3084,7 +3093,7 @@ const GAME_ACT = {
    Всё, что нужно, чтобы разобрать звонок без скриншотов: что услышало распознавание (со степенью уверенности по словам),
    что ответила модель целиком и что из этого прозвучало, какая была скрытая пометка, какие правки показаны и какие отброшены,
    задержки по шагам, замер звуков по кускам и сами куски речи ученика. Хранится только в памяти вкладки до её закрытия. */
-const BUILD = '2026-12-20 20:21 UTC';
+const BUILD = '2026-12-20 20:35 UTC';
 const CallLog = {
   ev:[], clips:[], t0:0, bytes:0, CAP:16000 * 2 * 60 * 8, full:false,     // звук: до 8 минут речи ученика
   start() { this.ev = []; this.clips = []; this.t0 = performance.now(); this.bytes = 0; this.full = false; },
@@ -3215,8 +3224,14 @@ function viewInvite(code) {
   h += '<div class="card"><b>Что от тебя нужно</b><ul class="rep" style="margin-top:8px"><li>Позвони репетитору и поболтай 5–10 минут о чём угодно.</li><li>После звонка пройди тренировку по своим ошибкам.</li><li>Если что-то бесит или работает криво, скажи тому, кто дал ссылку.</li></ul></div>';
   h += '<div class="card"><b>Оценка звуков</b><p class="muted small" style="margin:6px 0 10px">Чтобы видеть, какие звуки проседают, включи модель оценки. Она скачивается один раз (71 МБ, лучше по Wi-Fi) и работает прямо на телефоне.</p><div id="own-box">' + ownBox() + '</div></div>';
   h += testerNotice();
+  if (IOS) h += '<p class="hint" style="margin-top:10px">На айфоне: лучше в наушниках, иначе репетитора будет плохо слышно. Открывай прямо в Safari. Если добавишь на экран «Домой», при первом запуске вставь эту ссылку ещё раз.</p>';
   h += '<a class="btn primary wide big" href="#talk" style="margin-top:16px">Позвонить репетитору</a>';
   return h;
+}
+/* вставить ссылку-приглашение руками: на айфоне иконка «На экран Домой» живёт отдельно от Safari и не видит приглашение */
+function testerPaste() {
+  if (!SRV) return '';
+  return '<div class="card"><b>Есть ссылка-приглашение?</b><p class="muted small" style="margin:6px 0 10px">Вставь её сюда, и ключи не понадобятся.</p><input class="in" id="inv-link" autocomplete="off" spellcheck="false" placeholder="https://…#invite=…"><button class="btn" data-act="tester-paste" style="margin-top:10px">Подключить</button><div class="hint err" id="inv-msg" role="status"></div></div>';
 }
 function testerNotice() {
   return '<p class="hint" style="margin-top:14px">Это тестовая версия. После каждого звонка и тренировки разработчику автоматически уходят запись твоей речи, расшифровка и оценки, чтобы чинить приложение. Больше ничего не отправляется.</p>';
@@ -3233,6 +3248,11 @@ function testerUploadLine() {
 }
 const TESTER_ACT = {
   'tester-off'() { ask('Выйти из теста? Звонки перестанут работать без своих ключей.', 'Выйти', () => { S.inv = ''; S.invOk = null; S.invName = ''; save(); render(); }); },
+  'tester-paste'() {
+    const v = String(($('#inv-link') || {}).value || '').trim(), m = v.match(/invite=([A-Za-z0-9_-]{8,64})/) || v.match(/^([A-Za-z0-9_-]{8,64})$/);
+    if (!m) { const e = $('#inv-msg'); if (e) e.textContent = 'Не вижу кода в ссылке. Скопируй её целиком.'; return; }
+    location.hash = 'invite=' + m[1];
+  },
   'tester-resend'() { if (T) testerAfterCall([]); }
 };
 
