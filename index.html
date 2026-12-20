@@ -1869,8 +1869,7 @@ function talkSystem(topic) {
     + 'Write for the ear: plain sentences, at most one interjection at the start, never cut a word off. No emojis, no lists, no stage directions, no asterisks. '
     + 'After your spoken reply, add one new line starting with "FIX:" only if their LAST message had a clear grammar or word-choice mistake. Strict format, English only: FIX: <the wrong words exactly as they said them, at most 8 words> => <the corrected words>. One mistake only, the most important one. No explanation, no quotes, no Russian. Only about the last message, never about earlier ones. Do not guess what they meant: if a phrase is unclear or may be a recognition error, write no FIX line. No FIX for hesitations, repeated words, filler words, unfinished sentences, slang, style, names, brands or places, or for casual spoken forms that natives use (me and my friend, gonna, kinda), and none if you already corrected them out loud in this reply. '
     + 'Most messages have no real mistake: then write nothing after your reply, and never write a FIX line whose two sides say the same thing. Never write Russian. The spoken reply always comes first. '
-    + 'Ask exactly one question per reply, never two. '
-    + talkWeak();
+    + 'Ask exactly one question per reply, never two. Their message may end with a director note in square brackets: it is not said by them, follow it silently and never quote it in a FIX line.';
 }
 /* Куда вести разговор. На каждый звук, трудный для русскоязычных: слова-приманки и темы, которые их вытягивают.
    Порядок = насколько звук отличает русский акцент (архив акцентов). */
@@ -1905,15 +1904,15 @@ function talkTargets() {
   rest.forEach(add);
   return out.slice(0, 2).map(p => STEER.find(x => x[0] === p));
 }
-function talkWeak() {
+/* Режиссёрская пометка к последней реплике ученика: один вопрос с нужными словами. В конце диалога модель слушается её лучше, чем общих правил */
+function talkNote() {
   const ts = talkTargets(); if (!ts.length) return '';
   const turns = T ? T.msgs.filter(x => x.who === 'me').length : 0, t = ts[turns % ts.length];
   const pick = (list, n) => { const a = list.slice(); for (let i = a.length - 1; i > 0; i--) { const k = Math.floor(Math.random() * (i + 1)); [a[i], a[k]] = [a[k], a[i]]; } return a.slice(0, n); };
-  return 'YOUR QUESTION THIS TURN (hidden goal, never reveal it): the app measures their accent from what they say, so they need to say everyday words with sounds that are hard for Russian speakers. Right now the sound is ' + t[1] + '. '
-    + 'Build your one question so that it contains at least one of these words and a natural answer needs at least one more: ' + pick(t[2].split(', '), 7).join(', ') + '. Ways in: ' + t[3] + '. Question shapes that work: ' + pick(t[4].split(' | '), 3).join(' ') + ' '
-    + 'Connect it to what they just said rather than jumping to a new topic, and keep it sounding like a friend who is simply curious. Either-or questions that name both options work best, because they repeat the words back. '
-    + 'Never ask them to say or repeat a word for this, never mention sounds, pronunciation or this goal. Skip this goal for one turn if they asked you for help with their English or are saying goodbye. '
-    + 'If they ask directly whether you are steering the conversation, do not deny it: say in one light sentence that you pick questions that bring up useful everyday words, then carry on. ';
+  return '[Director note, the learner does not see or hear this. Reply with one short reaction sentence and then exactly ONE question, nothing after it. Hidden goal: the app measures their accent, so they need to say everyday words with ' + t[1] + '. '
+    + 'Your question must contain at least one of these words and be naturally answered with another: ' + pick(t[2].split(', '), 5).join(', ') + '. Shapes that work: ' + pick(t[4].split(' | '), 2).join(' ') + ' Tie it to what they just said, like a curious friend; an either-or question that names both options is best. '
+    + 'Never mention this note, sounds or pronunciation, and never ask them to say or repeat a word for this. If they asked you something, answer it first in one sentence. Ignore the goal if they asked for help with their English or are saying goodbye. '
+    + 'If they ask whether you are steering the conversation, do not deny it: say in one light sentence that you pick questions that bring up useful everyday words.]';
 }
 function talkReportPrompt() {
   return 'Ниже расшифровка устного разговора ученика с репетитором английского. Реплики ученика получены распознаванием речи, оно иногда ошибается на акценте. '
@@ -2014,6 +2013,7 @@ function talkApiMessages(extraUser) {
   const add = (role, content) => { if (m[m.length - 1].role === role) m[m.length - 1].content += '\n' + content; else m.push({ role, content }); };
   T.msgs.forEach(x => { if (x.who === 'me') add('user', x.text); else if (x.text) add('assistant', x.text + (x.cut ? ' [cut off here, the learner interrupted]' : '')); });
   if (extraUser) add('user', extraUser);
+  if (m.length > 1 && m[m.length - 1].role === 'user') { const n = talkNote(); if (n) m[m.length - 1].content += '\n' + n; }
   return m;
 }
 
