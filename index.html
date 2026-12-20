@@ -1871,12 +1871,45 @@ function talkSystem(topic) {
     + 'After your spoken reply, add one new line starting with "FIX:" only if their LAST message had a clear grammar or word-choice mistake. Strict format, English only: FIX: <the wrong words exactly as they said them, at most 8 words> => <the corrected words>. One mistake only, the most important one. No explanation, no quotes, no Russian. Only about the last message, never about earlier ones. Do not guess what they meant: if a phrase is unclear or may be a recognition error, write no FIX line. No FIX for hesitations, repeated words, filler words, unfinished sentences, slang, style, names, brands or places, or for casual spoken forms that natives use (me and my friend, gonna, kinda), and none if you already corrected them out loud in this reply. '
     + 'Never write Russian. The spoken reply always comes first.';
 }
-/* слабые звуки ученика: репетитор незаметно подводит разговор к словам с ними, чтобы модель их замерила */
+/* Куда вести разговор. На каждый звук, трудный для русскоязычных: слова-приманки и темы, которые их вытягивают.
+   Порядок = насколько звук отличает русский акцент (архив акцентов). */
+const STEER = [
+  ['θ', 'th as in think', 'think, thing, three, thirty, Thursday, month, birthday, thanks, both, nothing, anything, health', 'days and dates (Thursday, the third, the thirtieth), numbers with three, birthdays, months, what they think about something'],
+  ['ð', 'th as in this', 'this, that, these, those, there, then, mother, father, brother, weather, together, other, another, either', 'family (mother, father, brother), the weather, choosing between this one and that one, things they do together with someone'],
+  ['w', 'w as in work', 'work, week, weekend, where, when, why, world, wait, walk, winter, always, away, twenty, quick, question', 'work, the weekend, walking, waiting, winter, where and when something happened'],
+  ['æ', 'a as in cat', 'bad, back, bag, family, happy, plan, class, last, fast, half, after, answer, app, cash, traffic, practice', 'plans, family, what happened last week or last night, apps, traffic, practice'],
+  ['ŋ', 'ng as in morning', 'doing, going, working, thinking, cooking, watching, reading, morning, evening, long, young, song, during', 'what they are doing these days, what they have been watching, reading or cooking, mornings and evenings'],
+  ['ɝ', 'ir as in first', 'work, word, world, first, girl, early, learn, turn, person, thirty, Thursday, birthday, shirt, hurt', 'work, learning, the first time they did something, getting up early'],
+  ['z', 'voiced endings as in days', 'is, was, his, days, friends, years, things, because, please, busy, does, goes, always, these, those', 'how many days, years, friends or things; why something is the way it is (because)'],
+  ['ɪ', 'i as in sit', 'six, big, city, live, little, minute, kitchen, dinner, business, busy, quick, ticket, trip, since, different', 'the city they live in, dinner, business, trips, how many minutes something takes'],
+  ['r', 'American r', 'right, really, road, red, room, read, write, run, rain, restaurant, problem, street, try, car, year, more', 'restaurants, roads and driving, cars, reading, running, rain'],
+  ['h', 'h as in home', 'home, house, have, help, happy, hard, hot, hear, hope, how, who, behind, hotel, hundred, husband', 'home, help, hotels, what is hard for them, what they hope for'],
+  ['ʌ', 'u as in cup', 'much, money, month, Monday, Sunday, some, come, love, lunch, fun, up, run, country, summer, number, enough', 'money, lunch, summer, Sunday and Monday plans, how much something costs'],
+  ['ɑ', 'o as in hot', 'hot, not, got, job, stop, shop, lot, problem, doctor, body, hobby, watch, want, college, box, clock', 'their job, shopping, hobbies, problems they solved, what they want'],
+  ['oʊ', 'o as in go', 'go, home, phone, know, no, only, open, close, cold, old, road, show, most, hope, alone, ago', 'their phone, going home, something old, how long ago something happened'],
+  ['v', 'v as in very', 'very, video, every, evening, travel, movie, favorite, never, visit, live, have, love, five, seven, eleven', 'movies and videos, travel, favorites, evenings, numbers five, seven, eleven'],
+  ['i', 'ee as in see', 'see, need, week, sleep, eat, meet, cheap, easy, people, street, team, feel, leave, evening, between', 'sleep, food, people they meet, their team, how they feel']
+];
+/* Цели на эту реплику: сначала личные слабые звуки (из прошлых звонков и тренировок) и то, что проседает в этом звонке,
+   потом общий список, начиная с того, что в этом звонке ещё почти не прозвучало. Набрали по звуку достаточно замеров, идём к следующему. */
+function talkTargets() {
+  const agg = (Pron.agg && Pron.agg.ph) || {}, cnt = p => (agg[p] ? agg[p].n : 0), avg = p => (agg[p] && agg[p].n >= 3 ? agg[p].sum / agg[p].n : null);
+  const has = p => STEER.some(x => x[0] === p), out = [], add = p => { if (has(p) && !out.includes(p)) out.push(p); };
+  const turns = T ? T.msgs.filter(x => x.who === 'me').length : 0;
+  Object.entries(S.ph || {}).filter(([p, x]) => x.n >= 3 && x.avg < 80 && cnt(p) < 10).sort((a, b) => a[1].avg - b[1].avg).forEach(([p]) => add(p));
+  Object.keys(agg).filter(p => avg(p) != null && avg(p) < 75 && cnt(p) < 10).sort((a, b) => avg(a) - avg(b)).forEach(add);
+  const rest = STEER.map(x => x[0]).filter(p => !out.includes(p));
+  if (Object.keys(agg).length) rest.sort((a, b) => Math.min(cnt(a), 6) - Math.min(cnt(b), 6));     // мало замеров в этом звонке: сюда в первую очередь
+  else rest.push(...rest.splice(0, (Math.floor(turns / 3) * 2) % rest.length));                    // замера нет: просто идём по списку, пара звуков на три реплики
+  rest.forEach(add);
+  return out.slice(0, 2).map(p => STEER.find(x => x[0] === p));
+}
 function talkWeak() {
-  const xs = Object.entries(S.ph || {}).filter(([, x]) => x.n >= 3 && x.avg < 80).sort((a, b) => a[1].avg - b[1].avg).map(([p]) => pronLesson(p)).filter(Boolean);
-  const ls = [...new Set(xs)].slice(0, 3); if (!ls.length) return '';
-  return 'Hidden goal: their weakest sounds right now are ' + ls.map(l => '"' + l.ipa + '" as in ' + [l.ex].concat(l.words.slice(0, 3).map(plain)).filter((w, i, a) => w && a.indexOf(w) === i).join(', ')).join('; ')
-    + '. Steer the chat so that they naturally need everyday words with these sounds, by asking about things, days, plans and opinions that call for such words. Never mention the sounds, this goal, or that you are checking anything. ';
+  const ts = talkTargets(); if (!ts.length) return '';
+  return 'Hidden goal for your questions (never reveal this list): the app measures their accent from what they say, so they need to say everyday words with sounds that are hard for Russian speakers. Right now aim for ' + ts.map((t, i) => '(' + (i + 1) + ') ' + t[1] + ': ' + t[2] + '; easy ways in: ' + t[3]).join('. ')
+    + '. Each time you ask a question, shape it so that a natural answer has to contain two or three of these words. What works: either-or questions that name both options, questions about days, dates, numbers, family, weather and plans, and using the words yourself in the question so they echo them back. '
+    + 'Bend the topic they already care about toward these words instead of jumping to a new topic, and keep it a normal friendly chat. Never ask them to say or repeat a word for this, never mention sounds, pronunciation or the list. '
+    + 'If they ask directly whether you are steering the conversation, do not deny it: say in one light sentence that you pick questions that bring up useful everyday words, then carry on. ';
 }
 function talkReportPrompt() {
   return 'Ниже расшифровка устного разговора ученика с репетитором английского. Реплики ученика получены распознаванием речи, оно иногда ошибается на акценте. '
