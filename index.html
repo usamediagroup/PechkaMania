@@ -407,6 +407,7 @@ details.more .chat{margin-top:4px}
 .duel-res.win{background:var(--good-wash)} .duel-res.win .duel-mid{color:var(--good)}
 .duel-res.lose .duel-mid{color:var(--mid)}
 .duel-btn{margin-top:14px}
+.cta-end{margin-top:22px;padding-top:18px;border-top:1px solid var(--line)}
 .devlog{margin-top:18px;border-style:dashed}
 </style>
 </head>
@@ -876,11 +877,21 @@ const STRESS = /[ˈˌ]/g;
 /* Какие токены модели считаем тем же звуком. Составлено по 160 фразам 40 носителей (LibriSpeech test-clean):
    вариант попадает сюда, если носители регулярно говорят так, а espeak пишет иначе. */
 const EQUIV = {
-  'ə':['ə','ɐ','ᵻ','ɪ','ʌ'], 'ɐ':['ɐ','ə','ʌ'], 'ᵻ':['ᵻ','ɪ','ə'], 'ɪ':['ɪ','ᵻ'], 'ʌ':['ʌ','ɐ','ə'],
-  'i':['i','iː','ɪ'], 'iː':['iː','i'], 'uː':['uː'], 'ʊ':['ʊ'],
-  'ɾ':['ɾ','t','d'], 't':['t','ɾ'], 'd':['d','ɾ'],
-  'ɔː':['ɔː','ɑː','ɔ'], 'ɔ':['ɔ','ɑː','ɔː'], 'ɑː':['ɑː','ɔ','ɑ'],
-  'ɜː':['ɜː','ɚ'], 'ɚ':['ɚ','ɜː'], 'ɔɪ':['ɔɪ','oɪ','oːɹ','ɔːɹ','ɔː']
+  'ə':['ə','ɐ','ᵻ','ɪ','ʌ'], 'ɐ':['ɐ','ə','ʌ'], 'ᵻ':['ᵻ','ɪ','ə','i'], 'ɪ':['ɪ','ᵻ','ɛ'], 'ʌ':['ʌ','ɐ','ə','a'],
+  'ɛ':['ɛ','ɪ','æ'], 'i':['i','iː','ɪ'], 'iː':['iː','i','eɪ'], 'uː':['uː'], 'ʊ':['ʊ'], 'oʊ':['oʊ','aʊ'],
+  'ɾ':['ɾ','t','d','r'], 't':['t','ɾ','ts'], 'd':['d','ɾ'], 'b':['b','v'], 's':['s','ts'], 'k':['k','ɡ'], 'p':['p','b'],
+  'ɔː':['ɔː','ɑː','ɔ'], 'ɔ':['ɔ','ɑː','ɔː'], 'ɑː':['ɑː','ɔ','ɑ','a','aː','aɪ'],
+  'ɜː':['ɜː','ɚ','ʊɹ'], 'ɚ':['ɚ','ɜː'], 'ɔɪ':['ɔɪ','oɪ','oːɹ','ɔːɹ','ɔː']
+};
+/* Слова, где носители говорят не так, как пишет espeak, и омографы: модель знает оба чтения (live «лив» и «лайв»)
+   и может услышать не то. Проверено на образцовых голосах и на записях носителей: без этого их «ошибки» ложные. */
+const HET = (a, b) => ({ [a]:[b], [b]:[a] });
+const WORD_ACC = {
+  because:{ 'ʌ':['ɔ','ɔː','ɑː'] }, "don't":{ 'oʊ':['o','ɔ','ɔː','ɑː','ʌ','ə'] }, "won't":{ 'oʊ':['o','ɔ','ɔː','ʌ'] },
+  wednesday:{ 'z':['s'] }, today:{ 'ə':['uː','ʊ'] }, tomorrow:{ 'ə':['uː','ʊ'] }, tonight:{ 'ə':['uː','ʊ'] }, together:{ 'ə':['uː','ʊ'] },
+  gotta:{ 'ə':['uː','ʌ'] }, kinda:{ 'ə':['uː','ʌ'] }, wanna:{ 'ə':['uː','ʌ'] }, gonna:{ 'ə':['uː','ʌ'] },
+  live:HET('ɪ','aɪ'), lived:HET('ɪ','aɪ'), lives:HET('ɪ','aɪ'), wind:HET('ɪ','aɪ'), read:{ 'iː':['ɛ'], 'ɛ':['iː','i'] }, lead:{ 'iː':['ɛ'], 'ɛ':['iː','i'] },
+  close:HET('s','z'), use:HET('s','z'), house:HET('s','z'), bow:HET('oʊ','aʊ'), tear:{ 'ɪɹ':['ɛɹ'], 'ɛɹ':['ɪɹ'] }
 };
 /* Слитные токены espeak: модель выдаёт их то одним звуком, то двумя. Раскладываем на голову и хвост. */
 const MERGED = {
@@ -899,7 +910,7 @@ const RCOL = new Set(['ɑːɹ','ɔːɹ','oːɹ','ɛɹ','ɪɹ','ʊɹ','ɚ','ɜː'
 const SCHWA = ['ə','ɐ','ᵻ','ɪ'];
 const STOPS = new Set(['p','t','k','b','d','ɡ']);
 const SIB = new Set(['s','z','ʃ','ʒ']);
-const FUNC = new Set('a an the to of for and or but at as in on is are was were be been am can could would should will shall do does did have has had you your he him his her she we us our they them their me my it its that than then from with by some there so if'.split(' '));
+const FUNC = new Set('a an the to of for and or but at as in on is are was were be been am can could would should will shall do does did have has had you your he him his her she we us our they them their me my it its that than then from with by some there so if just'.split(' '));
 const HDROP = new Set(['he','him','his','her','have','has','had']);
 
 /* Знак для экрана и статистики: в обозначениях тренажёра */
@@ -981,6 +992,19 @@ async function prepare(text, phonemize, vocab) {
       }
       let acc = [...(EQUIV[t.tok] || [t.tok]), ...weak], opt = false;
       const next = c.toks[k + 1];
+      { const wa = parts.length === 1 && WORD_ACC[parts[0].replace(/[^a-z']/g, '')]; if (wa && wa[t.tok]) acc.push(...wa[t.tok]); }
+      if (t.tok === 'ɪ' && !t.stress) acc.push('i','iː');                          // everything, video: безударная «и» тянется
+      if (t.tok === 'i' && !t.stress && next && !next.vowel) acc.push('ə');        // beautiful, easily
+      if (t.tok === 'ə' && last) acc.push('ɚ');                                    // Stella, visa перед паузой: модель слышит призвук
+      if (t.tok === 'ə' && !t.stress && next && next.tok === 'n') acc.push('n̩');   // garden, station: гласная уходит в n
+      if (t.tok === 'ə' && !t.stress && next && next.tok === 'l') acc.push('əl');
+      if (t.tok === 'æ' && next && next.tok === 'ɹ') acc.push('ɛ','ɛɹ');           // Harry, Paris: у большинства американцев как merry
+      if (t.tok === 'ŋ' && next && (next.tok === 'k' || next.tok === 'ɡ')) acc.push('n');   // include, concord
+      if (t.tok === 'ŋ' && last && prev && prev.tok === 'ɪ' && !prev.stress) acc.push('n'); // goin', nothin'
+      if ((t.tok === 'k' || t.tok === 'p' || t.tok === 't') && prev && prev.tok === 's') acc.push({ k:'ɡ', p:'b', t:'d' }[t.tok]);   // sky, speak, stay: без придыхания
+      if (k === 0 && (t.tok === 'ɡ' || t.tok === 'd' || t.tok === 'b')) acc.push({ 'ɡ':'k', d:'t', b:'p' }[t.tok]);                  // в начале слова звонкие у американцев полуглухие
+      // американский «флэп»: t и d между гласными звучат как быстрое «д/р» (water, better, city)
+      if ((t.tok === 't' || t.tok === 'd') && prev && (prev.vowel || prev.tok === 'ɹ') && next && next.vowel && next.stress !== 1) acc.push('ɾ','d','r');
       if (func && (t.tok === 'uː' || t.tok === 'ʊ')) acc.push('ʊ','uː','ə');
       if (func && t.tok === 'ɐ') acc.push('æ');                                   // has, am, an: полная форма не ошибка
       if (func && t.tok === 'ɚ') acc.push('ɔːɹ','oːɹ','ɑːɹ');                      // for: fɚ или fɔːɹ
@@ -1012,6 +1036,8 @@ async function prepare(text, phonemize, vocab) {
   // конечный взрывной перед согласной или в конце фразы носители часто не размыкают: пропажа не считается ошибкой
   outWords.forEach((w, i) => {
     const u = units[w.to - 1], nx = outWords[i + 1], first = nx && units[nx.from];
+    // флэп на стыке слов: get a, lot of, what if — t перед гласной следующего слова
+    { const pv = units[w.to - 2]; if (u && first && first.vowel && (u.tok === 't' || u.tok === 'd') && pv && pv.word === u.word && (pv.vowel || pv.tok === 'ɹ')) u.accept = inV([...new Set([...u.accept, 'ɾ','d','r'])]); }
     if (u && u.fin) u.soft = u.soft || !first || !first.vowel;
     // стык слов: одинаковые или шипящие соседи сливаются в один звук (six spoons, fresh snow), th после s/z смазывается
     if (u && first) {
@@ -1326,7 +1352,11 @@ function zscore(lp0, T, V, prep, Z, opt = {}) {
     if (!acc.size && Z.seqs[u.tok]) acc.add(u.tok);
     if (wd.func && u.vowel) FUNCV.forEach(x => acc.add(x));
     if (u.tok === 'n') acc.add('n̩'); if (u.tok === 'l') acc.add('əl'); if (u.tok === 'm') acc.add('əm');
-    const nx = units[i + 1];
+    const nx = units[i + 1], pv = units[i - 1];
+    // r после гласной модель часто пишет «окрашенной» гласной: это тот же звук
+    if (u.tok === 'ɹ') ['ɚ', 'ɜː', 'ɑːɹ', 'ɔːɹ', 'oːɹ', 'ɛɹ', 'ɪɹ', 'ʊɹ'].forEach(x => acc.add(x));
+    // тёмная L в конце слога (all, feel, milk) у американцев уходит в «у/о»: не ошибка
+    if (u.tok === 'l' && pv && pv.word === u.word && pv.vowel && !(nx && nx.word === u.word && nx.vowel)) ['ʊ', 'o', 'oʊ', 'uː', 'w'].forEach(x => acc.add(x));
     if (u.tok === 'eɪ' && u.stress !== 1 && wd.to - 1 === i && (prep.words[u.word].w || '').length > 4) { acc.add('i'); acc.add('ɪ'); }         // Monday → «манди»
     if (u.tok === 'ɛ' && nx && (nx.tok === 'n' || nx.tok === 'm') && nx.word === u.word) acc.add('ɪ');   // pen/pin в южном и др. говорах     // служебные слова можно сказать и полной формой
     const rNear = [units[i - 1], units[i + 1]].some(x => x && x.word === u.word && x.tok === 'ɹ');
@@ -1361,6 +1391,9 @@ function zscore(lp0, T, V, prep, Z, opt = {}) {
     if (r.dup && i > 0 && r.p < res[i - 1].p) { r.p = res[i - 1].p; r.byPrev = true; }
     if (r.tok === 'l' && i > 0 && res[i - 1].top === 'əl' && r.p < res[i - 1].p) { r.p = res[i - 1].p; r.byHead = true; }
     if (r.p >= (opt.altBelow ?? 0.5) || r.altP < (opt.altMin ?? 0.15)) r.alt = '';
+    // Модель не услышала вместо звука ничего определённого (или «услышала» соседнюю гласную на месте согласной):
+    // звук проглочен или смазан. У носителей так сплошь и рядом, у русских не чаще: ошибкой не считаем.
+    r.vague = r.p < (opt.altBelow ?? 0.5) && (!r.alt || (!r.vowel && VOW.test(r.alt)));
   }
   // без подсказки: самое вероятное в каждом кадре
   const best = new Int32Array(T);
@@ -1497,9 +1530,22 @@ const Own = {
   /* уверенность модели → оценка из 100: 0.5 и выше зелёный, 0.25–0.5 жёлтый, ниже красный.
      С 0.8 звук получает полные 100: на архиве так звучат 92% звуков у носителей, дальше различать нечего */
   toScore(p) { return Math.round(p >= 0.5 ? 80 + 20 * Math.min(1, (p - 0.5) / 0.3) : p >= 0.25 ? 60 + 80 * (p - 0.25) : 240 * p); },
-  async assess(pcm, item) {
+  /* Калибровка по образцу: тем же оценщиком слушаем образцовую запись задания. Звук, который оценщик «не слышит»
+     даже у образца (омограф, особенность голоса, слепое пятно модели), ученику в этом задании в ошибку не ставим. */
+  cal:new Map(),
+  async calibrate(item, pcm) {
+    const text = refText(item); if (this.cal.has(text)) return this.cal.get(text);
+    const set = new Set();
+    try {
+      const R = await this.assess(pcm, item, { noCal:true });
+      R.words.forEach((w, wi) => { if (w.err === 'Omission') set.add(wi + ':*'); w.ph.forEach((p, pi) => { if (!p.soft && p.score < 80) set.add(wi + ':' + pi); }); });
+    } catch (e) { return null; }
+    this.cal.set(text, set); if (this.cal.size > 300) this.cal.delete(this.cal.keys().next().value);
+    return set;
+  },
+  async assess(pcm, item, opt) {
     await this.ensure();
-    const text = refText(item), prep = await this.prep(text);
+    const text = refText(item), prep = await this.prep(text), cal = opt && opt.noCal ? null : this.cal.get(text);
     if (pcm.length < 3200) throw { code:'nomatch' };
     const fb = OWN_FB(pcm);
     const r = await this.call({ cmd:'run', feats:fb.feats, T:fb.T, bins:fb.bins }, [fb.feats.buffer]);
@@ -1514,12 +1560,15 @@ const Own = {
     const orig = text.split(/\s+/).filter(w => /[A-Za-z0-9]/.test(w)); let oi = 0;
     const words = sc.words.map((w, wi) => {
       const k = w.w.split(' ').length; oi += k; const brk = /[,.;:!?]$/.test(orig[oi - 1] || '');
-      const ph = w.units.map(u => {
+      const calWord = !!cal && cal.has(wi + ':*');
+      const ph = w.units.map((u, pi) => {
         const neutral = (u.opt || u.soft) && u.p < 0.25;
-        return { p:GOP.show(u.tok), score:this.toScore(u.p), alt:u.alt && u.p < 0.5 ? GOP.show(u.alt) : '', soft:neutral, raw:u.p, cand:u.cand };
+        // смазанный или проглоченный звук (модель не услышала вместо него ничего определённого) и звук, который не слышен даже у образца, ошибкой не считаем
+        const pass = u.vague || calWord || (!!cal && cal.has(wi + ':' + pi)), sc0 = this.toScore(u.p);
+        return { p:GOP.show(u.tok), score:pass ? Math.max(80, sc0) : sc0, alt:u.alt && u.p < 0.5 && !pass ? GOP.show(u.alt) : '', soft:neutral, raw:u.p, cand:u.cand, pass:pass && sc0 < 80 };
       });
       const scored = ph.filter(p => !p.soft), xs = scored.map(p => p.score);
-      const gone = scored.length >= 2 && scored.every(p => p.raw < 0.25 && !p.alt);
+      const gone = !calWord && scored.length >= 2 && scored.every(p => p.raw < 0.25 && !p.alt);
       const score = !xs.length ? 100 : Math.round(0.5 * xs.reduce((a, b) => a + b, 0) / xs.length + 0.5 * Math.min(...xs));
       const hw = w.hw;
       return { w:w.w, hw, score:gone ? 0 : score, err:gone ? 'Omission' : score < 60 ? 'Mispronunciation' : 'None', ph:gone ? [] : ph, t0:w.t0, t1:w.t1, brk, syl:w.units.filter(u => u.vowel && u.t0 >= 0).length };
@@ -2571,7 +2620,8 @@ function viewTalkDone() {
   }
   if (rep && rep.phrases.length) h += '<details class="more"><summary>Полезные фразы: ' + rep.phrases.length + '</summary><div class="phr">' + rep.phrases.map(p => '<button class="phr-i" data-act="pron-say" data-w="' + esc(p.en) + '"><span lang="en">' + esc(p.en) + '</span>' + (p.ru ? '<small>' + esc(p.ru) + '</small>' : '') + '</button>').join('') + '</div></details>';
   if (T.msgs.length) h += '<details class="more"><summary>Расшифровка разговора</summary>' + talkChat(null) + '</details>';
-  h += '<div class="row" style="margin-top:18px"><button class="btn' + (pronSession().length ? '' : ' primary') + '" data-act="talk-new">Новый звонок</button>' + (T.msgs.length ? '<button class="btn" data-act="talk-copy">Скопировать расшифровку</button>' : '') + '</div><div class="hint" id="talk-copied" role="status"></div>';
+  h += pronTrainCta();
+  h += '<div class="row" style="margin-top:' + (pronSession().length ? 10 : 18) + 'px"><button class="btn' + (pronSession().length ? '' : ' primary') + '" data-act="talk-new">Новый звонок</button>' + (T.msgs.length ? '<button class="btn" data-act="talk-copy">Скопировать расшифровку</button>' : '') + '</div><div class="hint" id="talk-copied" role="status"></div>';
   if (T.msgs.length) h += callLogButtons();
   return h;
 }
@@ -2759,8 +2809,12 @@ function pronHero(rep, errs) {
   if (errs.length) chips.push('<span class="chip mid">' + errs.length + ' ' + plural(errs.length, 'ошибка', 'ошибки', 'ошибок') + ' в словах</span>');
   else if (rep) chips.push('<span class="chip good">слова без ошибок</span>');
   if (chips.length) h += '<div class="chips">' + chips.join('') + '</div>';
-  if (q.length) h += '<button class="btn primary wide big" data-act="pron-train" style="margin-top:16px">Тренировать по этому звонку</button><p class="hint" style="text-align:center;margin-top:8px">' + q.length + ' ' + plural(q.length, 'задание', 'задания', 'заданий') + ', около ' + Math.max(1, Math.round(q.length * 0.6)) + ' мин. Собрано из твоих ошибок.</p>';
   return h + '</div>';
+}
+/* главная кнопка разбора: стоит в самом низу, после всех ошибок — прочитал, что не так, и пошёл исправлять */
+function pronTrainCta() {
+  const q = pronSession(); if (!q.length) return '';
+  return '<div class="cta-end"><button class="btn primary wide big" data-act="pron-train">Тренировать по этому звонку</button><p class="hint" style="text-align:center;margin-top:8px">' + q.length + ' ' + plural(q.length, 'задание', 'задания', 'заданий') + ', около ' + Math.max(1, Math.round(q.length * 0.6)) + ' мин. Собрано из твоих ошибок.</p></div>';
 }
 /* слабые звуки карточками: название по-человечески, шкала, твои слова, одна строка «как исправить» */
 function pronSounds() {
@@ -3022,7 +3076,7 @@ const GAME_ACT = {
    Всё, что нужно, чтобы разобрать звонок без скриншотов: что услышало распознавание (со степенью уверенности по словам),
    что ответила модель целиком и что из этого прозвучало, какая была скрытая пометка, какие правки показаны и какие отброшены,
    задержки по шагам, замер звуков по кускам и сами куски речи ученика. Хранится только в памяти вкладки до её закрытия. */
-const BUILD = '2026-12-20 18:53 UTC';
+const BUILD = '2026-12-20 19:43 UTC';
 const CallLog = {
   ev:[], clips:[], t0:0, bytes:0, CAP:16000 * 2 * 60 * 8, full:false,     // звук: до 8 минут речи ученика
   start() { this.ev = []; this.clips = []; this.t0 = performance.now(); this.bytes = 0; this.full = false; },
@@ -3316,10 +3370,31 @@ async function sayCur(slow) {
 function warmCur() {
   if (!P || P.done) return;
   const t = sayText(cur());
-  if (sayByTutor(t)) { dgSample(t, talkVoice()).catch(() => {}); return; }
-  if (Clips.has(t, false)) { Clips.get(t, false).catch(() => {}); Clips.get(t, true).catch(() => {}); }
+  if (sayByTutor(t)) dgSample(t, talkVoice()).catch(() => {});
+  else if (Clips.has(t, false)) { Clips.get(t, false).catch(() => {}); Clips.get(t, true).catch(() => {}); }
   else if (S.nv) Voice.warm(t);
+  if (P.engine === 'own') Calib.warm(cur());
 }
+/* Образцовая запись задания → оценщику, чтобы он откалибровался на ней (см. Own.calibrate). Идёт в фоне, пока ученик слушает и говорит. */
+const Calib = {
+  jobs:new Map(),
+  async pcm(text) {
+    let url = null;
+    try { if (sayByTutor(text)) url = await dgSample(text, talkVoice()); else if ((S.nv && Voice.supported) || Clips.has(text, false)) url = await Voice.get(text, false); } catch (e) {}
+    if (!url) return null;
+    const ab = await (await fetch(url)).arrayBuffer(), C = window.OfflineAudioContext || window.webkitOfflineAudioContext, c = C ? new C(1, 1, 44100) : Out.ac();
+    if (!c) return null;
+    const b = await new Promise((res, rej) => { const p = c.decodeAudioData(ab, res, rej); if (p && p.then) p.then(res, rej); });
+    return resample(new Float32Array(b.getChannelData(0)), b.sampleRate, 16000);
+  },
+  warm(item) {
+    if (!item || Own.state !== 'ready' || item.kind === 'words' || item.kind === 'pair') return null;
+    const text = refText(item); if (Own.cal.has(text)) return null;
+    if (!this.jobs.has(text)) { const job = (async () => { try { const pcm = await this.pcm(sayText(item)); if (pcm && pcm.length > 3200) await Own.calibrate(item, pcm); } catch (e) {} })(); this.jobs.set(text, job); if (this.jobs.size > 300) this.jobs.delete(this.jobs.keys().next().value); }
+    return this.jobs.get(text);
+  },
+  ready(item, ms) { const j = this.warm(item); return j ? Promise.race([j, new Promise(r => setTimeout(r, ms))]) : Promise.resolve(); }
+};
 function playUrl(url) { stopSay(); Promise.resolve(Out.play(url)).catch(() => {}); }
 
 /* ---------- Базовый режим: распознавание браузера, проверка по словам ---------- */
@@ -3602,6 +3677,7 @@ async function micToggle() {
     let R;
     if (P.engine === 'own') {
       if (!take || take.dur < 0.4 || take.peak < 0.01) throw { code:'silent' };
+      await Own.ensure(); await Calib.ready(item, 2500);
       R = await Own.assess(take.pcm, item); P.pcm = take.pcm; P.mel = null;
       // Отдельные слова модель оценивает плохо даже у носителей (проверено на записях Speech Commands): оценку не ставим
       if (item.kind === 'pair' || item.kind === 'words') R.iso = true;
@@ -4074,7 +4150,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
   // просим браузер не чистить скачанные модели и образцы, когда места мало
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persisted().then(p => { if (!p) navigator.storage.persist().catch(() => {}); }); } catch (e) {}
 }
-window.AG = { CallLog, callLogExport, gameCard, duelLink, duelParse, addXp, get S() { return S; }, get P() { return P; }, Own, GOP, plain, markup, itemsOf, browserAssess, align, toks, splitText, ranked, buildSession, resample, wavBlob, mode, Rec, errText, Mel, Voice, say, enVoices, outState: () => Out.state(), IOS, Out, get T() { return T; }, Ears, Mouth, Pron, checkAch, pronSession, talkCall, claude, talkLeft, tipsFor, Words };
+window.AG = { Calib, CallLog, callLogExport, gameCard, duelLink, duelParse, addXp, get S() { return S; }, get P() { return P; }, Own, GOP, plain, markup, itemsOf, browserAssess, align, toks, splitText, ranked, buildSession, resample, wavBlob, mode, Rec, errText, Mel, Voice, say, enVoices, outState: () => Out.state(), IOS, Out, get T() { return T; }, Ears, Mouth, Pron, checkAch, pronSession, talkCall, claude, talkLeft, tipsFor, Words };
 if ((S.sv || 0) < 2) { if (S.ph) delete S.ph['ʌ']; S.sv = 2; save(); }   // до версии 2 гласный как в cup занижался по ошибке: старые замеры этого звука не в счёт
 talkRestore(); Pron.reset(); gameInit(); checkAch(true);
 render();
