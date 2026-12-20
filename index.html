@@ -880,7 +880,7 @@ const EQUIV = {
   'ə':['ə','ɐ','ᵻ','ɪ','ʌ'], 'ɐ':['ɐ','ə','ʌ'], 'ᵻ':['ᵻ','ɪ','ə','i'], 'ɪ':['ɪ','ᵻ','ɛ'], 'ʌ':['ʌ','ɐ','ə','a'],
   'ɛ':['ɛ','ɪ','æ'], 'i':['i','iː','ɪ'], 'iː':['iː','i','eɪ'], 'uː':['uː'], 'ʊ':['ʊ'], 'oʊ':['oʊ','aʊ'],
   'ɾ':['ɾ','t','d','r'], 't':['t','ɾ','ts'], 'd':['d','ɾ'], 'b':['b','v'], 's':['s','ts'], 'k':['k','ɡ'], 'p':['p','b'],
-  'ɔː':['ɔː','ɑː','ɔ'], 'ɔ':['ɔ','ɑː','ɔː'], 'ɑː':['ɑː','ɔ','ɑ','a','aː','aɪ'],
+  'ɔː':['ɔː','ɑː','ɔ'], 'ɔ':['ɔ','ɑː','ɔː'], 'ɑː':['ɑː','ɔ','ɑ','a','aː','aɪ','aʊ','æ'],
   'ɜː':['ɜː','ɚ','ʊɹ'], 'ɚ':['ɚ','ɜː'], 'ɔɪ':['ɔɪ','oɪ','oːɹ','ɔːɹ','ɔː']
 };
 /* Слова, где носители говорят не так, как пишет espeak, и омографы: модель знает оба чтения (live «лив» и «лайв»)
@@ -888,7 +888,7 @@ const EQUIV = {
 const HET = (a, b) => ({ [a]:[b], [b]:[a] });
 const WORD_ACC = {
   because:{ 'ʌ':['ɔ','ɔː','ɑː'] }, "don't":{ 'oʊ':['o','ɔ','ɔː','ɑː','ʌ','ə'] }, "won't":{ 'oʊ':['o','ɔ','ɔː','ʌ'] },
-  wednesday:{ 'z':['s'] }, today:{ 'ə':['uː','ʊ'] }, tomorrow:{ 'ə':['uː','ʊ'] }, tonight:{ 'ə':['uː','ʊ'] }, together:{ 'ə':['uː','ʊ'] },
+  wednesday:{ 'z':['s'] }, visa:{ 'z':['s'] }, birthday:{ 'θ':['t','d'] }, today:{ 'ə':['uː','ʊ'] }, tomorrow:{ 'ə':['uː','ʊ'] }, tonight:{ 'ə':['uː','ʊ'] }, together:{ 'ə':['uː','ʊ'] },
   gotta:{ 'ə':['uː','ʌ'] }, kinda:{ 'ə':['uː','ʌ'] }, wanna:{ 'ə':['uː','ʌ'] }, gonna:{ 'ə':['uː','ʌ'] },
   live:HET('ɪ','aɪ'), lived:HET('ɪ','aɪ'), lives:HET('ɪ','aɪ'), wind:HET('ɪ','aɪ'), read:{ 'iː':['ɛ'], 'ɛ':['iː','i'] }, lead:{ 'iː':['ɛ'], 'ɛ':['iː','i'] },
   close:HET('s','z'), use:HET('s','z'), house:HET('s','z'), bow:HET('oʊ','aʊ'), tear:{ 'ɪɹ':['ɛɹ'], 'ɛɹ':['ɪɹ'] }
@@ -993,6 +993,7 @@ async function prepare(text, phonemize, vocab) {
       let acc = [...(EQUIV[t.tok] || [t.tok]), ...weak], opt = false;
       const next = c.toks[k + 1];
       { const wa = parts.length === 1 && WORD_ACC[parts[0].replace(/[^a-z']/g, '')]; if (wa && wa[t.tok]) acc.push(...wa[t.tok]); }
+      if (t.tok === 'z' && next && next.tok === 'd') acc.push('s');                // Thursday, Tuesday, Wednesday
       if (t.tok === 'ɪ' && !t.stress) acc.push('i','iː');                          // everything, video: безударная «и» тянется
       if (t.tok === 'i' && !t.stress && next && !next.vowel) acc.push('ə');        // beautiful, easily
       if (t.tok === 'ə' && last) acc.push('ɚ');                                    // Stella, visa перед паузой: модель слышит призвук
@@ -1567,9 +1568,10 @@ const Own = {
         const pass = u.vague || calWord || (!!cal && cal.has(wi + ':' + pi)), sc0 = this.toScore(u.p);
         return { p:GOP.show(u.tok), score:pass ? Math.max(80, sc0) : sc0, alt:u.alt && u.p < 0.5 && !pass ? GOP.show(u.alt) : '', soft:neutral, raw:u.p, cand:u.cand, pass:pass && sc0 < 80 };
       });
-      const scored = ph.filter(p => !p.soft), xs = scored.map(p => p.score);
-      const gone = !calWord && scored.length >= 2 && scored.every(p => p.raw < 0.25 && !p.alt);
-      const score = !xs.length ? 100 : Math.round(0.5 * xs.reduce((a, b) => a + b, 0) / xs.length + 0.5 * Math.min(...xs));
+      // в оценку слова идут только звуки, которые удалось измерить
+      const real = ph.filter(p => !p.soft), scored = real.filter(p => !p.pass), xs = scored.map(p => p.score);
+      const gone = !calWord && real.length >= 2 && real.every(p => p.raw < 0.25 && !p.alt);
+      const score = !xs.length ? (real.length ? 90 : 100) : Math.round(0.5 * xs.reduce((a, b) => a + b, 0) / xs.length + 0.5 * Math.min(...xs));
       const hw = w.hw;
       return { w:w.w, hw, score:gone ? 0 : score, err:gone ? 'Omission' : score < 60 ? 'Mispronunciation' : 'None', ph:gone ? [] : ph, t0:w.t0, t1:w.t1, brk, syl:w.units.filter(u => u.vowel && u.t0 >= 0).length };
     });
@@ -2748,7 +2750,7 @@ const Pron = {
       const key = grp.map(g => pronKey(g.word)).join(' ');
       a.words++;
       w.ph.forEach(p => {
-        if (p.soft || p.p === 'ɾ') return;
+        if (p.soft || p.pass || p.p === 'ɾ') return;
         const x = a.ph[p.p] || (a.ph[p.p] = { n:0, sum:0, w:{} }); x.n++; x.sum += p.score; a.n++; a.sum += p.score;
         const y = x.w[key] || (x.w[key] = { n:0, sum:0, alt:{} }); y.n++; y.sum += p.score;
         if (p.score < 60 && p.alt) y.alt[p.alt] = (y.alt[p.alt] || 0) + 1;
@@ -3076,7 +3078,7 @@ const GAME_ACT = {
    Всё, что нужно, чтобы разобрать звонок без скриншотов: что услышало распознавание (со степенью уверенности по словам),
    что ответила модель целиком и что из этого прозвучало, какая была скрытая пометка, какие правки показаны и какие отброшены,
    задержки по шагам, замер звуков по кускам и сами куски речи ученика. Хранится только в памяти вкладки до её закрытия. */
-const BUILD = '2026-12-20 19:43 UTC';
+const BUILD = '2026-12-20 19:56 UTC';
 const CallLog = {
   ev:[], clips:[], t0:0, bytes:0, CAP:16000 * 2 * 60 * 8, full:false,     // звук: до 8 минут речи ученика
   start() { this.ev = []; this.clips = []; this.t0 = performance.now(); this.bytes = 0; this.full = false; },
@@ -3568,7 +3570,7 @@ function worstWord(R) {
 function commit(item, R) {
   S.reps++; S.days[day()] = (S.days[day()] || 0) + 1;
   if (R.iso) { if (P) { P.iso = P.iso || {}; P.iso[P.i] = true; } save(); return; }
-  if (R.engine !== 'browser') R.words.forEach(w => { if (w.err === 'Omission' || w.err === 'Insertion') return; w.ph.forEach(p => { if (p.soft || p.p === 'ɾ') return; bump(S.ph, p.p, p.score); if (P && P.scan) bump(P.agg, p.p, p.score); }); });
+  if (R.engine !== 'browser') R.words.forEach(w => { if (w.err === 'Omission' || w.err === 'Insertion') return; w.ph.forEach(p => { if (p.soft || p.pass || p.p === 'ɾ') return; bump(S.ph, p.p, p.score); if (P && P.scan) bump(P.agg, p.p, p.score); }); });
   let score = R.overall;
   if (item.lesson && L(item.lesson) && L(item.lesson).pro) { const xs = [R.overall, R.flu, R.pros].filter(x => x != null); score = Math.round(xs.reduce((a, b) => a + b, 0) / xs.length); }
   if (item.lesson) bump(S.lessons, item.lesson, score);
@@ -3629,7 +3631,7 @@ function logAdd(item, R, take) {
   const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   const l = item.lesson && L(item.lesson);
   LOG.push({ id, ts:new Date().toISOString(), text:refText(item), kind:item.kind, lesson:l ? l.name : '', test:!!(P && P.test), engine:R.engine, iso:!!R.iso, overall:R.overall, acc:R.acc, flu:R.flu, heard:R.heard || '', dur:take ? Math.round(take.dur * 10) / 10 : 0, audio:!!take,
-    words:R.words.map(w => ({ w:w.w, score:w.score, err:w.err, hw:w.hw || '', ph:(w.ph || []).map(p => ({ p:p.p, score:p.score, alt:p.alt || '', soft:!!p.soft, cand:p.cand || [] })) })), ins:R.ins || [] });
+    words:R.words.map(w => ({ w:w.w, score:w.score, err:w.err, hw:w.hw || '', ph:(w.ph || []).map(p => ({ p:p.p, score:p.score, alt:p.alt || '', soft:!!p.soft, pass:!!p.pass, cand:p.cand || [] })) })), ins:R.ins || [] });
   const gone = LOG.length > LOG_MAX ? LOG.splice(0, LOG.length - LOG_MAX) : [];
   logSave();
   caches.open(LOG_CACHE).then(c => { gone.forEach(g => c.delete(logUrl(g.id))); if (take && take.wav) return c.put(logUrl(id), new Response(take.wav, { headers:{ 'content-type':'audio/wav' } })); }).catch(() => { const e = LOG.find(x => x.id === id); if (e) { e.audio = false; logSave(); } });
@@ -3779,7 +3781,7 @@ function viewResult(item) {
     const w = R.words[P.sel >= 0 ? P.sel : -1];
     if (w && w.ph.length) {
       d += '<div class="strip-cap">Звуки в слове «' + esc(w.w) + '». Нажми на слово выше, чтобы разобрать другое.</div><div class="strip">'
-        + w.ph.map(p => p.soft ? '<div class="ph soft" title="В живой речи этот звук часто выпадает, не считается"><b>' + esc(p.p) + '</b><span>–</span></div>'
+        + w.ph.map(p => (p.soft || p.pass) ? '<div class="ph soft" title="В живой речи этот звук часто выпадает, не считается"><b>' + esc(p.p) + '</b><span>–</span></div>'
           : '<div class="ph ' + cls(p.score) + '"><b>' + esc(p.p) + '</b><span>' + p.score + '</span>' + (p.alt && p.score < 80 ? '<em>вышло ' + esc(p.alt) + '</em>' : '') + '</div>').join('') + '</div>';
       if (own) d += '<div class="think">' + (w.hw ? 'В этом слове модель услышала: <span class="ipa">' + esc(w.hw) + '</span>. ' : '') + w.ph.filter(p => !p.soft && p.cand && p.cand.length).map(p => '<span class="ipa">' + esc(p.p) + '</span> похоже на ' + p.cand.map(c => '<span class="ipa">' + esc(c[0]) + '</span> ' + c[1] + '%').join(', ')).join('; ') + '</div>';
     }
