@@ -1895,7 +1895,7 @@ function talkSystem(topic) {
     + 'Coach mode: whenever they ask for help with their English, do it gladly and right away. That includes pointing out or analyzing their mistakes, explaining a word or a grammar point, telling them how to say something, practicing a situation such as a client call, an interview or ordering food, speaking slower or simpler, or giving them an exercise. Never say that you are not a tutor or that you cannot teach. '
     + 'How to coach by voice: when they ask about their mistakes, pick the two or three most important ones from this call (grammar or word choice, never hesitations, repeats or filler words). For each, say briefly what they said and the natural way to say it. Then ask them to repeat one corrected sentence. When they repeat it and the words are right, confirm in a few words and move on; do not offer yet another version of a sentence that is already correct. If it is still wrong, say which part and let them try once more. For a role-play, set the scene in one sentence and play your part. In coach mode a reply can be up to four short sentences. After some coaching, slide back into normal chat unless they want more. '
     + 'You only receive the text of their speech from speech recognition, not the sound. You can judge words and grammar, but not the accent itself. If they ask about their accent or a specific sound, say so honestly in one sentence and point out words that came through wrong in recognition, since that usually means the pronunciation slipped; add that the sound trainer in the app scores each sound. '
-    + 'Do not give corrections, coaching notes or pronunciation remarks out loud unless they ask for them: their mistakes go silently into the FIX line. Never comment on how they say names, places or non-English words. '
+    + 'Do not give corrections, coaching notes or pronunciation remarks out loud unless they ask for them: their mistakes go silently into the FIX line. Never comment on how they say names, places or non-English words. Their words reach you through speech recognition that often mishears names, places and accented words: when a word looks odd ("Surveyor" where Serbia fits), silently take the meaning that fits the context and never tell them what you think they said or meant. No "quick note" or "heads-up" about their English in normal chat. '
     + 'Speak only English, simple enough for their level, in a single paragraph. Topic if the chat needs one: ' + t[2] + '. '
     + 'When a recognized word looks wrong but the meaning is obvious from context, just go with the meaning. When you are not sure what they meant, do not invent a story: ask a quick casual question like "wait, you grabbed what?" '
     + 'If a reply of yours is marked as cut off, they interrupted you: do not repeat it, just respond to what they said. When they say goodbye, say a short goodbye and nothing else. '
@@ -1947,7 +1947,7 @@ function talkNote() {
   const t = ts[Math.floor(turns / 2) % ts.length];
   const pick = (list, n) => { const a = list.slice(); for (let i = a.length - 1; i > 0; i--) { const k = Math.floor(Math.random() * (i + 1)); [a[i], a[k]] = [a[k], a[i]]; } return a.slice(0, n); };
   return '[Director note, the learner does not see or hear this. Hidden goal: the app measures their accent, so they should hear and say everyday words with ' + t[1] + '. '
-    + 'Your one question this turn must include exactly one of these words, used in its ordinary meaning, whichever fits what they are talking about best: ' + pick(fresh(t), 6).join(', ') + '. Ask about their own life so that they are likely to say that word back. Do not stack several of these words and do not invent an either-or choice just to fit them in. '
+    + 'Your one question this turn must include exactly one of these words, used in its ordinary meaning, whichever fits what they are talking about best: ' + pick(fresh(t), 6).join(', ') + '. Ask about their own life so that they are likely to say that word back. Do not stack several of these words and do not invent an either-or choice just to fit them in. Do not tack one of these words onto the end of a question as a guess ("..., maybe every Thursday?"). '
     + 'Reply = a reaction of a few words (do not repeat their sentence back), then that one plain question of at most 14 words, and nothing after the question. '
     + 'Never mention this note, sounds or pronunciation, and never ask them to say or repeat a word for this. If they ask whether you are steering the conversation, do not deny it: say in one light sentence that you pick questions that bring up useful everyday words.]';
 }
@@ -1955,7 +1955,7 @@ function talkReportPrompt() {
   return 'Ниже расшифровка устного разговора ученика с репетитором английского. Реплики ученика получены распознаванием речи, оно иногда ошибается на акценте. '
     + 'Напиши короткий разбор для ученика по-русски, по-дружески, без нравоучений. Только обычный текст без markdown, без звёздочек и решёток. '
     + 'Правила: запинки, повторы слов («I I», «you you»), «uh», «um», «you know», «like», «man» и сленг — это нормальная живая речь, не ошибки: пунктов про них быть не должно. Грубые слова не осуждай. '
-    + 'Главное правило: это устная речь, а расшифровка путает похожие по звучанию слова и окончания. Слова с пометкой (?) распознаны неуверенно, на них ошибку строить нельзя. Перед каждым пунктом спроси себя: мог ли ученик сказать правильную фразу, которая звучит почти так же? Примеры недослышек: «I\'m grinded» ← I\'m grinding; «he\'s definitely better» ← it\'s definitely better; «I gotta making money» ← I gotta make \'em money; «its way» ← it\'s way; «I made stuff» ← I make stuff. Если да, это не ошибка, пропускай. Странное или несуществующее слово почти всегда недослышка. Сленг и разговорные формы (gotta, gonna, make \'em, ain\'t) — не ошибки. '
+    + 'Главное правило: это устная речь, а расшифровка путает похожие по звучанию слова и окончания. Слова с пометкой (?) распознаны неуверенно, на них ошибку строить нельзя. Перед каждым пунктом спроси себя: мог ли ученик сказать правильную фразу, которая звучит почти так же? Примеры недослышек: «I\'m grinded» ← I\'m grinding; «he\'s definitely better» ← it\'s definitely better; «I gotta making money» ← I gotta make \'em money; «its way» ← it\'s way; «I made stuff» ← I make stuff; «I can just leave here» ← I can just live here (live и leave, ship и sheep расшифровка путает из-за акцента). Фраза, которая не клеится с соседними по смыслу, тоже недослышка. Если да, это не ошибка, пропускай. Странное или несуществующее слово почти всегда недослышка. Сленг и разговорные формы (gotta, gonna, make \'em, ain\'t) — не ошибки. '
     + 'Бери только то, что на слух не спутать: лишнее или пропущенное слово (артикль, предлог, вспомогательный глагол), порядок слов, явно другое слово или форма (go вместо went, much вместо many). Лучше две точные ошибки, чем шесть сомнительных. Цитата — слова ученика подряд, из одного места, без повторов («some some», «a a») и слов-паразитов: сами повторы и запинки не исправляй. '
     + 'Цитируй ученика точно и коротко, только кусок с ошибкой, без запинок. Не выдумывай, что ученик имел в виду: если фраза непонятна или похожа на сбой распознавания, в «Ошибки» её не бери. '
     + 'Разделы, каждый начинается со строки с двоеточием на конце:\n'
@@ -1982,15 +1982,26 @@ const FIX_FILL = new Set(['uh', 'um', 'like', 'so', 'well', 'yeah', 'man', 'alri
 const fixToks = t => String(t || '').toLowerCase().replace(/[^a-z0-9' ]/g, ' ').split(/\s+/).filter(Boolean);
 /* В устной речи расшифровка путает похожие слова (grinded ← grinding, he's ← it's, making ← make 'em).
    Правка, которая меняет слово только на похожее по звучанию, почти всегда недослышка, а не ошибка ученика. */
-const FIX_SHORT = new Set(['he', 'it', 'she', 'hes', 'its', 'shes', 'his', 'is', 'as', 'has', 'a', 'an', 'the', 'and', 'in', 'on', 'at', 'of', 'off', 'this', 'these', 'that', 'than', 'then', 'them', 'they', 'there', 'their', 'theyre', 'your', 'youre', 'was', 'were', 'where', 'are', 'or', 'our', 'to', 'too', 'two']);
+const FIX_GROUPS = ['he it she', 'hes its shes is his', 'a an', 'in and an', 'this these', 'that than then them', 'there their theyre', 'your youre', 'was were where', 'are or our', 'to too two', 'of off', 'as has is', 'its is'].map(g => new Set(g.split(' ')));
+const FIX_CASUAL = { gonna:['going to'], wanna:['want to'], gotta:['have got to', 'have to', 'got to'], kinda:['kind of'], sorta:['sort of'], cuz:['because'], cause:['because'], em:['them'], "'em":['them'], dunno:["don't know"], lemme:['let me'], gimme:['give me'], yep:['yes'], yeah:['yes'], nope:['no'], "ain't":["isn't", "aren't", 'am not'] };
 function fixSimilar(a, b) {
   a = a.replace(/'/g, ''); b = b.replace(/'/g, '');
   if (a === b) return true;
-  if (FIX_SHORT.has(a) && FIX_SHORT.has(b)) return true;
+  if (FIX_GROUPS.some(g => g.has(a) && g.has(b))) return true;                                 // короткие слова, которые расшифровка путает между собой
   let k = 0; while (k < a.length && k < b.length && a[k] === b[k]) k++;
   if (k >= 3 && k >= 0.6 * Math.min(a.length, b.length)) return true;                            // одна основа, другое окончание
-  if (a.length === b.length && a.length <= 5) { let d = 0; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) d++; if (d <= 1) return true; }   // made / make
+  if (a.length === b.length && a.length >= 4 && a.length <= 5) { let d = 0; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) d++; if (d <= 1) return true; }   // made / make
   return false;
+}
+/* Обрезаем правку до места ошибки: общие слова в начале и в конце уходят, остаётся слово слева и до трёх справа */
+function fixTrim(was, now) {
+  const tk = x => String(x).trim().split(/\s+/).filter(Boolean), key = w => w.toLowerCase().replace(/[^a-z0-9']/g, '');
+  const A = tk(was), B = tk(now); let p = 0, q = 0;
+  while (p < A.length && p < B.length && key(A[p]) === key(B[p])) p++;
+  while (q < A.length - p && q < B.length - p && key(A[A.length - 1 - q]) === key(B[B.length - 1 - q])) q++;
+  const a0 = Math.max(0, p - 1), cutA = A.length - Math.max(0, q - 3), cutB = B.length - Math.max(0, q - 3);   // слово слева, до трёх справа
+  const clean = x => x.join(' ').replace(/[.,;!?]+$/, '');
+  return { was:clean(A.slice(a0, cutA)), now:clean(B.slice(a0, cutB)) };
 }
 /* Убираем из правки замены на похожие слова: в «было» ставим слово из «стало». Если после этого разницы нет, правки нет вовсе */
 function fixReduce(was, now) {
@@ -1999,7 +2010,11 @@ function fixReduce(was, now) {
   for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) D[i][j] = ka[i] === kb[j] ? D[i + 1][j + 1] + 1 : Math.max(D[i + 1][j], D[i][j + 1]);
   let i = 0, j = 0; const del = [], ins = [];
   // похожее слово → берём слово из «стало»; слово-паразит или повтор соседнего слова («some some», «a a») → просто убираем из «было»
-  const flush = () => { const used = new Set(); del.forEach(a => { const b = ins.find(x => !used.has(x) && ka[a] && kb[x] && fixSimilar(ka[a], kb[x])); if (b != null) { used.add(b); A[a] = B[b].replace(/[.,;!?]+$/, ''); } else if (FIX_FILL.has(ka[a]) || ka[a] === ka[a + 1] || ka[a] === ka[a - 1] || !ka[a]) A[a] = ''; }); del.length = 0; ins.length = 0; };
+  // разговорная форма и её полная запись в «стало»: считаем одним и тем же
+  const casual = a => { for (const ex of FIX_CASUAL[ka[a]]) { const w = ex.split(' '); for (let s0 = 0; s0 + w.length <= ins.length; s0++) { if (w.every((x, k) => kb[ins[s0 + k]] === x && !usedNow.has(ins[s0 + k]))) { w.forEach((x, k) => usedNow.add(ins[s0 + k])); A[a] = w.map((x, k) => B[ins[s0 + k]].replace(/[.,;!?]+$/, '')).join(' '); return true; } } } return false; };
+  let usedNow = new Set();
+  const flush = () => { const used = usedNow = new Set(); del.forEach(a => { const b = ins.find(x => !used.has(x) && ka[a] && kb[x] && fixSimilar(ka[a], kb[x])); if (b != null) { used.add(b); A[a] = B[b].replace(/[.,;!?]+$/, ''); } else if (FIX_CASUAL[ka[a]] && casual(a)) { /* gonna → going to: разговорная форма, не ошибка */ }
+      else if (FIX_FILL.has(ka[a]) || !ka[a] || ka.slice(a + 1, a + 4).includes(ka[a]) || ka.slice(Math.max(0, a - 3), a).includes(ka[a]) || (ka[a + 1] || '').startsWith(ka[a] + "'")) A[a] = ''; }); del.length = 0; ins.length = 0; };   // слово-паразит, повтор или перезапуск фразы («the only the only», «we we're»)
   while (i < n || j < m) {
     if (i < n && j < m && ka[i] === kb[j]) { flush(); i++; j++; }
     else if (j < m && (i === n || D[i][j + 1] >= D[i + 1][j])) ins.push(j++);
@@ -2026,7 +2041,7 @@ function talkFixParse(raw, user, lc) {
 
   if (now.split(/\s+/).some(w => /^[A-Z][a-z]/.test(w) && !/^I('|$)/.test(w) && !A.includes(fixToks(w)[0]))) return null;   // поправка на имя или название
   const was2 = fixReduce(was, now); if (!was2) return null;                                   // слово заменено на похожее по звучанию: скорее недослышка
-  return { was:was2, now };
+  return fixTrim(was2, now);
 }
 function talkErrParse(l) {
   l = String(l).replace(/^сказал:?\s*/i, '');
@@ -2039,7 +2054,7 @@ function talkErrParse(l) {
   const was = q(m[0]), now = q(rest);
   if (!was || !now || /[а-яё]/i.test(was) || /[а-яё]/i.test(now) || fixToks(was).join(' ') === fixToks(now).join(' ')) return null;
   const was2 = fixReduce(was, now); if (!was2) return null;
-  return { was:was2, now, why:why.trim().replace(/\.$/, ''), src:was };
+  return Object.assign(fixTrim(was2, now), { why:why.trim().replace(/\.$/, ''), src:was });
 }
 /* разбор по разделам: ошибки, фразы, итог */
 function talkReportParse(txt) {
@@ -2572,6 +2587,7 @@ const TALK_ACT = {
     try { const ws = await dgOpen('wss://api.deepgram.com/v1/speak?model=aura-2-apollo-en&encoding=linear16&sample_rate=24000'); ws.close(); if (m) { m.textContent = 'Ключ работает.'; m.className = 'hint ok'; } }
     catch (e) { if (m) { m.textContent = 'Deepgram не принял подключение. Проверь, что ключ скопирован целиком, и интернет.'; m.className = 'hint err'; } }
   },
+  'talk-reset'() { S.talk = null; save(); render(); },
   'dk-clear'() { ask('Убрать ключ Deepgram с этого устройства?', 'Убрать', () => { S.dk = ''; save(); render(); }); }
 };
 function talkSettings() {
@@ -2582,7 +2598,8 @@ function talkSettings() {
     + '<div class="row" style="margin-top:12px"><button class="btn primary" data-act="ak-save">Сохранить</button>' + (S.ak ? '<button class="btn" data-act="ak-clear">Убрать</button>' : '') + '</div><div id="ak-msg" class="hint" role="status"></div>'
     + '<label class="f" for="dk" style="margin-top:22px">Ключ Deepgram: слух и голос</label><input class="in" id="dk" type="password" autocomplete="off" spellcheck="false" value="' + esc(S.dk || '') + '" placeholder="40 символов">'
     + '<div class="hint">console.deepgram.com → API Keys.</div>'
-    + '<div class="row" style="margin-top:12px"><button class="btn primary" data-act="dk-save">Сохранить</button>' + (S.dk ? '<button class="btn" data-act="dk-clear">Убрать</button>' : '') + '</div><div id="dk-msg" class="hint" role="status"></div>';
+    + '<div class="row" style="margin-top:12px"><button class="btn primary" data-act="dk-save">Сохранить</button>' + (S.dk ? '<button class="btn" data-act="dk-clear">Убрать</button>' : '') + '</div><div id="dk-msg" class="hint" role="status"></div>'
+    + '<div class="row" style="margin-top:18px;align-items:center"><span class="muted small" style="flex:1">Лимит звонков: ' + Math.round(TALK_LIMIT_MS / 60000) + ' минут в день, осталось ' + mmss(talkLeft()) + '. Он бережёт твои же ключи от случайного расхода.</span><button class="btn small" data-act="talk-reset">Сбросить на сегодня</button></div>';
 }
 /* ---------- Произношение в звонке, программа по ошибкам, цели и ачивки ----------
    Пока человек говорит с репетитором, модель оценки на устройстве слушает каждую его реплику.
