@@ -2012,6 +2012,7 @@ function talkReportPrompt() {
     + 'Правила: запинки, повторы слов («I I», «you you»), «uh», «um», «you know», «like», «man» и сленг — это нормальная живая речь, не ошибки: пунктов про них быть не должно. Грубые слова не осуждай. '
     + 'Главное правило: это устная речь, а расшифровка путает похожие по звучанию слова и окончания. Слова с пометкой (?) распознаны неуверенно, на них ошибку строить нельзя. Перед каждым пунктом спроси себя: мог ли ученик сказать правильную фразу, которая звучит почти так же? Примеры недослышек: «I\'m grinded» ← I\'m grinding; «he\'s definitely better» ← it\'s definitely better; «I gotta making money» ← I gotta make \'em money; «its way» ← it\'s way; «I made stuff» ← I make stuff; «I can just leave here» ← I can just live here (live и leave, ship и sheep расшифровка путает из-за акцента). Фраза, которая не клеится с соседними по смыслу, тоже недослышка. Если да, это не ошибка, пропускай. Странное или несуществующее слово почти всегда недослышка. Сленг и разговорные формы (gotta, gonna, make \'em, ain\'t) — не ошибки. '
     + 'Бери только то, что на слух не спутать: лишнее или пропущенное слово (артикль, предлог, вспомогательный глагол), порядок слов, явно другое слово или форма (go вместо went, much вместо many). Лучше две точные ошибки, чем шесть сомнительных. Цитата — слова ученика подряд, из одного места, без повторов («some some», «a a») и слов-паразитов: сами повторы и запинки не исправляй. '
+    + 'Не заменяй правильный вариант другим правильным (that bus → the bus, attend the gym → go to the gym): это не ошибки. Исправление должно быть грамотным и звучать естественно.\n'
     + 'Цитируй ученика точно и коротко, только кусок с ошибкой, без запинок. Не выдумывай, что ученик имел в виду: если фраза непонятна или похожа на сбой распознавания, в «Ошибки» её не бери. '
     + 'Разделы, каждый начинается со строки с двоеточием на конце:\n'
     + 'Ошибки:\n- <кусок с ошибкой точно как сказал ученик, до 8 слов> => <как правильно> | <причина по-русски в 2–5 словах: «нужен артикль», «не тот предлог», «время глагола»>. Строго этот формат, одна ошибка в строке, без кавычек и рассуждений. Только настоящие ошибки грамматики и выбора слов, до 6 строк, самые важные; сомневаешься — не включай. Про произношение не пиши: его меряет отдельная модель. Правильные фразы сюда не включай и не оценивай, насколько ответ подошёл к вопросу. Если ошибок нет, напиши одну строку: - нет\n'
@@ -2063,21 +2064,21 @@ function fixReduce(was, now) {
   const tk = x => String(x).trim().split(/\s+/).filter(Boolean), key = w => w.toLowerCase().replace(/[^a-z0-9']/g, '');
   const A = tk(was), B = tk(now), ka = A.map(key), kb = B.map(key), n = A.length, m = B.length, D = Array.from({ length:n + 1 }, () => new Array(m + 1).fill(0));
   for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) D[i][j] = ka[i] === kb[j] ? D[i + 1][j + 1] + 1 : Math.max(D[i + 1][j], D[i][j + 1]);
-  let i = 0, j = 0; const del = [], ins = [];
+  let i = 0, j = 0; const del = [], ins = [], C = A.slice();   // C — для сравнения (похожие слова уже заменены), A — для показа: только то, что ученик сказал
   // похожее слово → берём слово из «стало»; слово-паразит или повтор соседнего слова («some some», «a a») → просто убираем из «было»
   // разговорная форма и её полная запись в «стало»: считаем одним и тем же
-  const casual = a => { for (const ex of FIX_CASUAL[ka[a]]) { const w = ex.split(' '); for (let s0 = 0; s0 + w.length <= ins.length; s0++) { if (w.every((x, k) => kb[ins[s0 + k]] === x && !usedNow.has(ins[s0 + k]))) { w.forEach((x, k) => usedNow.add(ins[s0 + k])); A[a] = w.map((x, k) => B[ins[s0 + k]].replace(/[.,;!?]+$/, '')).join(' '); return true; } } } return false; };
+  const casual = a => { for (const ex of FIX_CASUAL[ka[a]]) { const w = ex.split(' '); for (let s0 = 0; s0 + w.length <= ins.length; s0++) { if (w.every((x, k) => kb[ins[s0 + k]] === x && !usedNow.has(ins[s0 + k]))) { w.forEach((x, k) => usedNow.add(ins[s0 + k])); C[a] = w.map((x, k) => B[ins[s0 + k]].replace(/[.,;!?]+$/, '')).join(' '); return true; } } } return false; };
   let usedNow = new Set();
-  const flush = () => { const used = usedNow = new Set(); del.forEach(a => { const b = ins.find(x => !used.has(x) && ka[a] && kb[x] && fixSimilar(ka[a], kb[x])); if (b != null) { used.add(b); A[a] = B[b].replace(/[.,;!?]+$/, ''); } else if (FIX_CASUAL[ka[a]] && casual(a)) { /* gonna → going to: разговорная форма, не ошибка */ }
-      else if (FIX_FILL.has(ka[a]) || !ka[a] || ka.slice(a + 1, a + 4).includes(ka[a]) || ka.slice(Math.max(0, a - 3), a).includes(ka[a]) || (ka[a + 1] || '').startsWith(ka[a] + "'")) A[a] = ''; }); del.length = 0; ins.length = 0; };   // слово-паразит, повтор или перезапуск фразы («the only the only», «we we're»)
+  const flush = () => { const used = usedNow = new Set(); del.forEach(a => { const b = ins.find(x => !used.has(x) && ka[a] && kb[x] && fixSimilar(ka[a], kb[x])); if (b != null) { used.add(b); C[a] = B[b].replace(/[.,;!?]+$/, ''); } else if (FIX_CASUAL[ka[a]] && casual(a)) { /* gonna → going to: разговорная форма, не ошибка */ }
+      else if (FIX_FILL.has(ka[a]) || !ka[a] || ka.slice(a + 1, a + 4).includes(ka[a]) || ka.slice(Math.max(0, a - 3), a).includes(ka[a]) || (ka[a + 1] || '').startsWith(ka[a] + "'")) { A[a] = ''; C[a] = ''; } }); del.length = 0; ins.length = 0; };   // слово-паразит, повтор или перезапуск фразы («the only the only», «we we're»)
   while (i < n || j < m) {
     if (i < n && j < m && ka[i] === kb[j]) { flush(); i++; j++; }
     else if (j < m && (i === n || D[i][j + 1] >= D[i + 1][j])) ins.push(j++);
     else del.push(i++);
   }
   flush();
-  const out = A.filter(Boolean).join(' ');
-  return tk(out).map(key).filter(Boolean).join(' ') === kb.filter(Boolean).join(' ') ? null : out;
+  const cmp = C.filter(Boolean).join(' ');
+  return tk(cmp).map(key).filter(Boolean).join(' ') === kb.filter(Boolean).join(' ') ? null : A.filter(Boolean).join(' ');
 }
 function talkFixParse(raw, user, lc) {
   if (!raw) return null;
@@ -2086,6 +2087,7 @@ function talkFixParse(raw, user, lc) {
   if (m.length !== 2) return null;
   const was = m[0].trim().replace(/[.,;]+$/, ''), now = m[1].trim().replace(/[.;]+$/, '');
   if (!was || !now || /[а-яё]/i.test(was + now)) return null;
+  if (/^(none|nothing|no change|no mistake|no error|n\/?a|same|correct|ok)\b/i.test(now)) return null;   // «=> none»: ошибки нет
   const A = fixToks(was), B = fixToks(now), U = fixToks(user);
   if (!A.length || !B.length || A.length > 12 || B.length > 14 || A.join(' ') === B.join(' ')) return null;
   let j = 0; for (const w of U) if (j < A.length && w === A[j]) j++;
@@ -2093,6 +2095,9 @@ function talkFixParse(raw, user, lc) {
   const gone = A.filter(w => !B.includes(w)), added = B.filter(w => !A.includes(w));
   if (gone.length && !added.length && gone.every(w => FIX_FILL.has(w))) return null;          // убрали только слова-паразиты
   if ((lc || []).some(w => gone.includes(w))) return null;                                    // распознавание само не уверено в этом слове
+  // сам поправился дальше в той же реплике: новые слова правки идут у него подряд после ошибки («spends spends in… spend the night»)
+  if (user != null && added.length >= 2) { let at = -1; for (let k = 0, q = 0; k < U.length && q < A.length; k++) if (U[k] === A[q]) { q++; at = k; }
+    for (let s0 = at + 1; s0 + added.length <= U.length; s0++) if (added.every((w, k) => U[s0 + k] === w || fixSimilar(U[s0 + k], w))) return null; }
 
   if (now.split(/\s+/).some(w => /^[A-Z][a-z]/.test(w) && !/^I('|$)/.test(w) && !A.includes(fixToks(w)[0]))) return null;   // поправка на имя или название
   const was2 = fixReduce(was, now); if (!was2) return null;                                   // слово заменено на похожее по звучанию: скорее недослышка
@@ -2190,7 +2195,7 @@ const TALK_DRILL = /\b(repeat after me|say it|try saying|try it again|try again|
 /* Правка под репликой: отдельный короткий запрос, чтобы репетитор сам об ошибках не думал и не говорил о них вслух */
 const TALK_FIX_SYS = 'You check one spoken message from a Russian-speaking learner of English. It was transcribed by speech recognition, which often mishears similar-sounding words and endings. Reply with exactly one line and nothing else. '
   + 'If the message has a clear grammar or word-choice mistake that cannot be a mishearing — a missing or extra word (article, preposition, auxiliary verb), wrong word order, or a clearly different wrong word or verb form (go for went, much for many) — reply in this format: <the wrong words exactly as said, at most 8 words> => <the corrected words>. Otherwise reply: none. '
-  + 'One mistake only, the most important. Reply none for hesitations, restarts, repeated words, fillers, slang, swearing, casual spoken forms (gonna, kinda, gotta, me and my friend), unfinished sentences, names, places, brands and style. If an odd word could be a mishearing of a similar-sounding correct word (grinded for grinding, leave for live, he\'s for it\'s), reply none. Never improve a sentence that is already correct. No explanations, no quotes.';
+  + 'One mistake only, the most important. Never swap one correct option for another (that/the/this, attend/go, a/one): it must be wrong as said. Reply none for hesitations, restarts, repeated words, fillers, slang, swearing, casual spoken forms (gonna, kinda, gotta, me and my friend), unfinished sentences, names, places, brands and style. If an odd word could be a mishearing of a similar-sounding correct word (grinded for grinding, leave for live, he\'s for it\'s), reply none. Never improve a sentence that is already correct. No explanations, no quotes.';
 async function talkFixCheck(msg, id) {
   try {
     if (!msg || msg.fix || fixToks(msg.text).length < 5) return;
@@ -3134,7 +3139,7 @@ const GAME_ACT = {
    Всё, что нужно, чтобы разобрать звонок без скриншотов: что услышало распознавание (со степенью уверенности по словам),
    что ответила модель целиком и что из этого прозвучало, какая была скрытая пометка, какие правки показаны и какие отброшены,
    задержки по шагам, замер звуков по кускам и сами куски речи ученика. Хранится только в памяти вкладки до её закрытия. */
-const BUILD = '2026-12-21 08:41 UTC';
+const BUILD = '2026-12-21 16:55 UTC';
 const CallLog = {
   ev:[], clips:[], t0:0, bytes:0, CAP:16000 * 2 * 60 * 8, full:false,     // звук: до 8 минут речи ученика
   start() { this.ev = []; this.clips = []; this.t0 = performance.now(); this.bytes = 0; this.full = false; },
