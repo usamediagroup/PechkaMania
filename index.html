@@ -2150,13 +2150,15 @@ function talkSplit(txt) {
   return { text:txt.slice(0, i).trim(), fix:txt.slice(i + 4).trim() };
 }
 /* то, что уже можно отдавать в голос: всё до первой новой строки (дальше идёт строка FIX) */
+/* настоящий вопрос собеседнику: обращён к нему или начинается с вопросительного слова. «Oh, and a whole month already?» не считается */
+const TALK_ASKS = /\b(you|your|you're|you've|you'd|you'll|ya)\b|^(what|where|when|why|how|who|which|whose|do|does|did|is|are|was|were|have|has|had|can|could|would|will|should|any|anything|ever)\b/i;
 function talkSpeakable(full, done, short) {
   const nl = full.indexOf('\n'); let s = nl >= 0 ? full.slice(0, nl) : full;
   const k = s.search(/\bFIX:/); if (k >= 0) s = s.slice(0, k);
   if (nl < 0 && !done) { const m = s.match(/\s*F?I?X?:?$/i); if (m && /F/i.test(m[0])) s = s.slice(0, m.index); }   // вдруг FIX пошёл без переноса
   // в обычной болтовне реплика кончается на первом настоящем вопросе: второй вопрос и приписки после него не звучат
   if (short) s = talkGuard(s, done);
-  if (short) { const re = /[^.!?]*\?/g; let m; while ((m = re.exec(s))) { if (m[0].trim().split(/\s+/).length >= 4) { s = s.slice(0, m.index + m[0].length); break; } } }
+  if (short) { const re = /[^.!?]*\?/g; let m; while ((m = re.exec(s))) { const q = m[0].trim(); if (q.split(/\s+/).length >= 4 && TALK_ASKS.test(q)) { s = s.slice(0, m.index + m[0].length); break; } } }
   return s.replace(/[*_#`~]+/g, '');
 }
 /* Страховка: в обычной болтовне фразы-разборы («Your last message had a slip…», «Quick heads-up…», «Want to try saying it again?») вырезаются до озвучки.
@@ -2257,7 +2259,7 @@ async function dgOpen(url) {
    Flux сам сообщает: человек начал говорить, похоже договорил (рано), точно договорил. */
 const EARS_WORKLET = "class P extends AudioWorkletProcessor{constructor(){super();this.n=Math.round(sampleRate*0.08);this.b=new Int16Array(this.n);this.i=0;this.e=0}process(x){const c=x[0][0];if(!c)return true;for(let k=0;k<c.length;k++){const v=Math.max(-1,Math.min(1,c[k]));this.e+=v*v;this.b[this.i++]=v<0?v*32768:v*32767;if(this.i===this.n){const o=this.b.buffer.slice(0);this.port.postMessage({pcm:o,rms:Math.sqrt(this.e/this.n)},[o]);this.i=0;this.e=0}}return true}}registerProcessor('pcm80',P);";
 const Ears = {
-  ws:null, ctx:null, node:null, stream:null, on:null, closing:false, level:0, sentAt:0, buf:[], off:0, rate:16000,
+  ws:null, ctx:null, node:null, stream:null, on:null, closing:false, level:0, sentAt:0, buf:[], off:0, rate:16000, zero:0, tries:0, hb:null, nSent:0, nMsg:0, lastMsg:0,
   async start(on, stream) {
     this.on = on; this.closing = false;
     this.stream = stream || await navigator.mediaDevices.getUserMedia({ audio:{ echoCancellation:true, noiseSuppression:true, autoGainControl:true, channelCount:1 } });
@@ -2265,12 +2267,14 @@ const Ears = {
     // на айфоне берём родную частоту микрофона: Safari с навязанной частотой может искажать звук; Deepgram примет любую
     if (IOS) this.ctx = new C(); else { try { this.ctx = new C({ sampleRate:16000 }); } catch (e) { this.ctx = new C(); } }
     if (this.ctx.state !== 'running') { try { await this.ctx.resume(); } catch (e) {} }
-    const rate = this.rate = this.ctx.sampleRate; this.buf = []; this.off = 0;
-    const ws = this.ws = await dgOpen('wss://api.deepgram.com/v2/listen?model=flux-general-en&encoding=linear16&sample_rate=' + rate + '&eot_threshold=0.7&eager_eot_threshold=0.45&eot_timeout_ms=4500');
-    ws.onmessage = e => { if (this.ws !== ws || typeof e.data !== 'string') return; let d; try { d = JSON.parse(e.data); } catch (er) { return; } this.msg(d); };
-    ws.onclose = () => { if (this.ws === ws && !this.closing && this.on && this.on.lost) this.on.lost(); };
+    const rate = this.rate = this.ctx.sampleRate; this.buf = []; this.off = 0; this.zero = 0; this.tries = 0;
+    this.ctx.onstatechange = () => CallLog.add('audio_ctx', { state:this.ctx ? this.ctx.state : 'closed' });
+    await this.connect();
+    // раз в 10 секунд в лог: сколько звука ушло и сколько ответов пришло. По этому видно, где рвётся связь
+    clearInterval(this.hb); this.nSent = 0; this.nMsg = 0;
+    this.hb = setInterval(() => { CallLog.add('hb', { sentKB:Math.round(this.nSent / 1024), msgs:this.nMsg, ws:this.ws ? this.ws.readyState : -1, ctx:this.ctx ? this.ctx.state : 'none', vis:document.visibilityState }); this.nSent = 0; this.nMsg = 0; }, 10000);
     const src = this.ctx.createMediaStreamSource(this.stream), mute = this.ctx.createGain(); mute.gain.value = 0; mute.connect(this.ctx.destination);
-    const feed = (pcm, rms) => { this.level = rms; if (this.ws && this.ws.readyState === 1) { this.ws.send(pcm); this.sentAt = Date.now(); const fr = new Int16Array(pcm); this.buf.push(fr); if (this.buf.length > 2400) this.off += this.buf.shift().length; } if (this.on && this.on.level) this.on.level(rms); };
+    const feed = (pcm, rms) => { this.level = rms; if (this.ws && this.ws.readyState === 1) { this.ws.send(pcm); this.sentAt = Date.now(); this.nSent += pcm.byteLength; const fr = new Int16Array(pcm); this.buf.push(fr); if (this.buf.length > 2400) this.off += this.buf.shift().length; } if (this.on && this.on.level) this.on.level(rms); };
     if (this.ctx.audioWorklet) {
       const u = URL.createObjectURL(new Blob([EARS_WORKLET], { type:'text/javascript' }));
       await this.ctx.audioWorklet.addModule(u); URL.revokeObjectURL(u);
@@ -2282,14 +2286,39 @@ const Ears = {
     }
     src.connect(this.node); this.node.connect(mute);
   },
-  msg(d) {
+  /* соединение с распознаванием. Время слов у Deepgram отсчитывается от начала соединения: запоминаем, с какого отсчёта оно началось */
+  async connect() {
+    const ws = await dgOpen('wss://api.deepgram.com/v2/listen?model=flux-general-en&encoding=linear16&sample_rate=' + this.rate + '&eot_threshold=0.7&eager_eot_threshold=0.45&eot_timeout_ms=4500');
+    if (this.closing) { try { ws.close(); } catch (e) {} return; }
+    ws.onmessage = e => { if (this.ws !== ws || typeof e.data !== 'string') return; this.nMsg++; this.lastMsg = Date.now(); let d; try { d = JSON.parse(e.data); } catch (er) { return; } this.msg(d, ws); };
+    ws.onclose = ev => this.closed(ws, ev);
+    this.zero = this.off + this.buf.reduce((n, f) => n + f.length, 0); this.lastMsg = Date.now();
+    this.ws = ws;
+  },
+  /* связь оборвалась посреди звонка: тихо переподключаемся (до 3 раз за звонок), трубку не кладём */
+  closed(ws, ev) {
+    if (this.ws !== ws || this.closing) return;
+    CallLog.add('dg_close', { side:'ears', code:ev && ev.code, reason:ev && ev.reason, clean:!!(ev && ev.wasClean), sinceMsg:Date.now() - this.lastMsg, sinceSend:Date.now() - this.sentAt, ctx:this.ctx ? this.ctx.state : 'none', vis:document.visibilityState, online:navigator.onLine });
+    this.ws = null; const on = this.on;
+    if (!on) return;
+    if (this.tries >= 3) { if (on.lost) on.lost(ev && ev.code); return; }
+    this.tries++; if (on.reconnecting) on.reconnecting();
+    const t0 = Date.now();
+    this.connect().then(() => { CallLog.add('dg_reconnect', { ok:true, n:this.tries, ms:Date.now() - t0 }); if (this.on && this.on.reconnected) this.on.reconnected(); },
+      e => { CallLog.add('dg_reconnect', { ok:false, n:this.tries, err:String((e && (e.code || e.message)) || e) }); if (this.on && this.on.lost) this.on.lost('reconnect'); });
+  },
+  msg(d, ws) {
     const on = this.on; if (!on) return;
     if (d.type === 'TurnInfo') on.turn(d.event, d.transcript || '', d.words || [], d);
-    else if (d.type === 'Error') { if (on.lost) on.lost(d.code || ''); }
+    else if (d.type === 'Error') {
+      // Deepgram после ошибки обычно сам закрывает соединение; если нет, закрываем сами, и сработает переподключение
+      CallLog.add('dg_error', { side:'ears', code:d.code || '', desc:String(d.description || d.message || '').slice(0, 200) });
+      setTimeout(() => { if (this.ws === ws && ws.readyState === 1) { try { ws.close(); } catch (e) {} } }, 1500);
+    }
   },
   /* кусок уже отправленного звука по времени потока (секунды), в 16 кГц для модели оценки */
   cut(t0, t1) {
-    let a = Math.round(t0 * this.rate), b = Math.round(t1 * this.rate), pos = this.off; if (a < pos) a = pos;
+    let a = this.zero + Math.round(t0 * this.rate), b = this.zero + Math.round(t1 * this.rate), pos = this.off; if (a < pos) a = pos;
     const end = pos + this.buf.reduce((n, f) => n + f.length, 0); if (b > end) b = end; if (b - a < 1) return null;
     const x = new Float32Array(b - a);
     for (const f of this.buf) { const s = Math.max(a, pos), e = Math.min(b, pos + f.length); for (let i = s; i < e; i++) x[i - a] = f[i - pos] / 32768; pos += f.length; if (pos >= b) break; }
@@ -2297,7 +2326,7 @@ const Ears = {
   },
   endTurn() { try { if (this.ws && this.ws.readyState === 1) this.ws.send(JSON.stringify({ type:'ForceEndTurn' })); } catch (e) {} },
   stop() {
-    this.closing = true;
+    this.closing = true; clearInterval(this.hb); this.hb = null;
     try { if (this.ws && this.ws.readyState === 1) this.ws.send(JSON.stringify({ type:'CloseStream' })); } catch (e) {}
     const ws = this.ws; this.ws = null; if (ws) { ws.onclose = null; ws.onmessage = null; try { ws.close(); } catch (e) {} }
     if (this.node) { try { this.node.disconnect(); } catch (e) {} this.node = null; }
@@ -2323,7 +2352,7 @@ const Mouth = {
       if (this.opening !== p) { try { ws.close(); } catch (e) {} throw { code:'dg-stale' }; }
       this.opening = null; this.ws = ws;
       ws.onmessage = e => { const t = this.turn; if (!t || t.ws !== ws) return; if (typeof e.data === 'string') { let d = {}; try { d = JSON.parse(e.data); } catch (er) {} t.note(d); } else t.audio(e.data); };
-      ws.onclose = () => { if (this.ws === ws) this.ws = null; const t = this.turn; if (t && t.ws === ws) t.lost(); };
+      ws.onclose = ev => { CallLog.add('dg_close', { side:'mouth', code:ev && ev.code, reason:ev && ev.reason, clean:!!(ev && ev.wasClean), busy:!!(this.turn && this.turn.ws === ws) }); if (this.ws === ws) this.ws = null; const t = this.turn; if (t && t.ws === ws) t.lost(); };
       return ws;
     }, e => { if (this.opening === p) this.opening = null; throw e; });
     return p;
@@ -2537,7 +2566,9 @@ function talkEars(id) {
         T.lastWords = words; talkCommit(transcript);
       }
     },
-    lost(code) { if (!alive()) return; T.err = 'Связь с Deepgram оборвалась' + (code ? ' (' + code + ')' : '') + '. Положи трубку и позвони снова.'; talkPaint(); }
+    reconnecting() { if (!alive()) return; if (T.state === 'listen') { T.live = ''; T.hearing = false; } talkPaint(); },
+    reconnected() {},
+    lost(code) { CallLog.add('lost', { code:code || '' }); if (!alive()) return; T.err = 'Связь с Deepgram оборвалась' + (code ? ' (' + code + ')' : '') + '. Положи трубку и позвони снова.'; talkPaint(); }
   };
 }
 /* хвост собственной фразы репетитора, пойманный микрофоном сразу после неё */
@@ -3093,7 +3124,7 @@ const GAME_ACT = {
    Всё, что нужно, чтобы разобрать звонок без скриншотов: что услышало распознавание (со степенью уверенности по словам),
    что ответила модель целиком и что из этого прозвучало, какая была скрытая пометка, какие правки показаны и какие отброшены,
    задержки по шагам, замер звуков по кускам и сами куски речи ученика. Хранится только в памяти вкладки до её закрытия. */
-const BUILD = '2026-12-20 20:35 UTC';
+const BUILD = '2026-12-21 08:36 UTC';
 const CallLog = {
   ev:[], clips:[], t0:0, bytes:0, CAP:16000 * 2 * 60 * 8, full:false,     // звук: до 8 минут речи ученика
   start() { this.ev = []; this.clips = []; this.t0 = performance.now(); this.bytes = 0; this.full = false; },
