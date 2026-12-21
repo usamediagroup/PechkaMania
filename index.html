@@ -2437,7 +2437,17 @@ const TALK_BACK = new Set(['yeah', 'yes', 'yep', 'yup', 'uh', 'huh', 'uhhuh', 'm
 const TALK_STOP = new Set(['stop', 'wait', 'hold', 'sorry', 'hey', 'no', 'nope', 'listen', 'enough']);
 const talkToks = s => String(s || '').toLowerCase().replace(/[^a-z' ]/g, ' ').split(/\s+/).filter(Boolean);
 /* эхо: большинство услышанных слов есть в том, что сейчас говорит репетитор */
-function talkEcho(toks, said) { if (!toks.length) return true; const mine = new Set(talkToks(said)); return toks.filter(x => mine.has(x)).length / toks.length >= 0.6; }
+/* Эхо повторяет репетитора кусками подряд, поэтому с трёх слов сравниваем ещё и пары соседних слов:
+   «Hey, Hannah. How are you?» после «Hey, it's Hannah! …where you are» — слова те же, а пар общих нет, значит это человек */
+function talkEcho(toks, said) {
+  if (!toks.length) return true;
+  const st = talkToks(said), mine = new Set(st);
+  if (toks.filter(x => mine.has(x)).length / toks.length < 0.6) return false;
+  if (toks.length < 3) return true;
+  const pairs = new Set(); for (let i = 1; i < st.length; i++) pairs.add(st[i - 1] + ' ' + st[i]);
+  let hit = 0; for (let i = 1; i < toks.length; i++) if (pairs.has(toks[i - 1] + ' ' + toks[i])) hit++;
+  return hit / (toks.length - 1) >= 0.5;
+}
 function talkWorthy(transcript, words, said) {
   const toks = talkToks(transcript); if (!toks.length) return false;
   if (words && words.length) { const c = words.reduce((a, w) => a + (w.confidence || 0), 0) / words.length; if (c < 0.5) return false; }
@@ -2788,7 +2798,7 @@ const Pron = {
       if (grp.length < parts.length || pronKey(grp[0].word) !== pronKey(parts[0])) break;      // разметка разошлась с текстом: дальше не доверяем
       if (w.err === 'Omission' || !w.ph.length) continue;
       if (parts.length > 1) continue;                                                             // склеенные служебные слова (for a, out of): границы звуков там ненадёжны
-      if (Math.min(...grp.map(g => g.confidence == null ? 1 : g.confidence)) < 0.6) continue;     // распознавание само не уверено в слове
+      if (Math.min(...grp.map(g => g.confidence == null ? 1 : g.confidence)) < 0.8) continue;     // распознавание само не уверено в слове (как в разборе ошибок)
       if (grp.some(g => PRON_SKIP.has(pronKey(g.word)))) continue;
       // имена и названия: с большой буквы не в начале фразы
       const idx = oi - parts.length;
@@ -3124,7 +3134,7 @@ const GAME_ACT = {
    Всё, что нужно, чтобы разобрать звонок без скриншотов: что услышало распознавание (со степенью уверенности по словам),
    что ответила модель целиком и что из этого прозвучало, какая была скрытая пометка, какие правки показаны и какие отброшены,
    задержки по шагам, замер звуков по кускам и сами куски речи ученика. Хранится только в памяти вкладки до её закрытия. */
-const BUILD = '2026-12-21 08:36 UTC';
+const BUILD = '2026-12-21 08:41 UTC';
 const CallLog = {
   ev:[], clips:[], t0:0, bytes:0, CAP:16000 * 2 * 60 * 8, full:false,     // звук: до 8 минут речи ученика
   start() { this.ev = []; this.clips = []; this.t0 = performance.now(); this.bytes = 0; this.full = false; },
