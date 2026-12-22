@@ -3235,7 +3235,7 @@ const GAME_ACT = {
    Всё, что нужно, чтобы разобрать звонок без скриншотов: что услышало распознавание (со степенью уверенности по словам),
    что ответила модель целиком и что из этого прозвучало, какая была скрытая пометка, какие правки показаны и какие отброшены,
    задержки по шагам, замер звуков по кускам и сами куски речи ученика. Хранится только в памяти вкладки до её закрытия. */
-const BUILD = '2026-12-22 15:53 UTC';
+const BUILD = '2026-12-22 15:55 UTC';
 const CallLog = {
   ev:[], clips:[], t0:0, bytes:0, CAP:16000 * 2 * 60 * 8, full:false,     // звук: до 8 минут речи ученика
   start() { this.ev = []; this.clips = []; this.t0 = performance.now(); this.bytes = 0; this.full = false; },
@@ -3430,9 +3430,19 @@ function memWhen(x, now) {
     return { en:on.en + ', not soon', ru:on.ru };
   }
   if (x.k !== 'event') return { en:'', ru:'' };
+  const o = { month:'long', day:'numeric' }, rg = String(x.d).split('/'), r1 = mParse(rg[0]), r2 = rg[1] ? mParse(rg[1]) : null;
+  if (r1 != null && r2 != null) {   // поездка на несколько дней: до начала, прямо сейчас, закончилась
+    const ru = mFmt(r1, 'ru-RU', o) + ' – ' + mFmt(r2, 'ru-RU', o), till = mFmt(r2, 'en-US', Object.assign({ weekday:'long' }, o));
+    if (now < r1) { const w = memWhen(Object.assign({}, x, { d:rg[0] }), now); return { d:w.d, en:w.en + ', it lasts until ' + till, ru }; }
+    if (now <= r2) return { d:0, en:'it is going on right now, until ' + till, ru:ru + ', сейчас' };
+    return { d:r2 - now, en:'it ended ' + (now - r2 === 1 ? 'yesterday' : now - r2 + ' days ago') + ', it has already happened', ru:ru + ', прошло' };
+  }
+  const se = String(x.d).match(/^(\d{4})-(spring|summer|fall)$/);
+  if (se) { const q = { spring:[2, 'весна'], summer:[5, 'лето'], fall:[8, 'осень'] }[se[2]], a = Date.UTC(+se[1], q[0], 1) / 86400000, z = Date.UTC(+se[1], q[0] + 3, 0) / 86400000, nm = se[2] + ' ' + se[1];
+    return { d:now > z ? z - now : now < a ? Math.max(4, a - now) : null, en:now > z ? 'planned for ' + nm + ', which has already passed' : now < a ? 'planned for ' + nm + ', not yet, no exact date' : 'planned for this ' + se[2] + ', you do not know if it has happened yet', ru:q[1] + ' ' + se[1] }; }
   const n = mParse(x.d);
   if (n != null) {
-    const d = n - now, o = { month:'long', day:'numeric' }, en = mFmt(n, 'en-US', Object.assign({ weekday:'long' }, o)), ru = mFmt(n, 'ru-RU', o);
+    const d = n - now, en = mFmt(n, 'en-US', Object.assign({ weekday:'long' }, o)), ru = mFmt(n, 'ru-RU', o);
     return { d, en:d === 0 ? 'it is today' : d === 1 ? en + ', tomorrow' : d > 1 ? en + ', in ' + d + ' days, not yet happened' : (d === -1 ? 'it was yesterday' : 'it was ' + -d + ' days ago') + ', it has already happened', ru:ru + (d === 0 ? ', сегодня' : d === 1 ? ', завтра' : d < 0 ? ', прошло' : '') };
   }
   const m = String(x.d).match(/^(\d{4})-(\d\d)$/);
@@ -3479,13 +3489,13 @@ function memCalendar(now) { const a = []; for (let i = -14; i <= 28; i++) a.push
 function memPrompt(now, list) {
   return 'You keep a short memory about one person for their English-speaking phone buddy. Below is the transcript of one call that took place TODAY. Lines "Me:" are the person, lines "Buddy:" are the buddy. Their speech went through speech recognition, words marked (?) are unreliable.\n'
     + 'Return ONLY JSON, no markdown: {"add":[{"k":"core|fact|event|bday","d":"","en":"","ru":"","q":""}],"upd":[{"n":1,"k":"","d":"","en":"","ru":"","q":""}],"del":[{"n":1,"q":""}]}\n'
-    + 'k: core = name, where they live, job, family; fact = lasting habits, tastes, projects; event = something that happens at a certain time (trip, exam, meeting, party); bday = their own birthday.\n'
-    + 'd: for event, YYYY-MM-DD if the day is clear, YYYY-MM if only the month is clear, otherwise "". For bday, MM-DD. For core and fact always "". Take days only from this calendar, do not calculate: ' + memCalendar(now) + '.\n'
+    + 'k: core = name (always its own line), where they live, job, family; fact = lasting habits, tastes, projects; event = something that happens at a certain time (trip, exam, meeting, party); bday = their own birthday.\n'
+    + 'd: for event, YYYY-MM-DD if the day is clear; YYYY-MM-DD/YYYY-MM-DD (first day/last day) if it lasts several days and both are clear; YYYY-MM if only the month is clear; YYYY-spring, YYYY-summer or YYYY-fall if only the season is clear; otherwise "". If they are not sure of the day (maybe, probably, I think) or the day can be read two ways ("next Friday" said earlier in the same week), d is "". For bday, MM-DD. For core and fact always "". Take days only from this calendar, do not calculate: ' + memCalendar(now) + '.\n'
     + 'en: one short English sentence about "they", up to 14 words. ru: the same in Russian in the second person ("Ходишь в зал по понедельникам"), up to 12 words. Never write relative time words such as tomorrow, next week or this summer in en or ru: the date goes into d.\n'
     + 'q: the exact words of the person that prove it, 3 to 10 words in a row.\n'
     + 'Take only what the PERSON said about their own life and what a friend would want to remember in a month, at most 8 of the most important. Skip small talk, moods, what they ate today, opinions about the call, and anything only the buddy said. Skip anything unclear or possibly misheard.\n'
     + 'Never save: health, money amounts, politics, religion, intimate life, crimes, documents, visas or legal status, addresses, phone numbers, or private matters of other people.\n'
-    + 'Already known (numbered). Do not add these again. If the person gave newer information, use upd. If something turned out to be over or untrue, or they asked to forget it, use del:\n' + (list.length ? list.map((x, i) => (i + 1) + '. [' + x.k + (x.d ? ' ' + x.d : '') + '] ' + x.en).join('\n') : '(nothing yet)') + '\nIf there is nothing new: {"add":[],"upd":[],"del":[]}';
+    + 'ALREADY KNOWN is numbered below. First go through it line by line and compare every line with what the person says in this call. If a plan was cancelled, moved or did not happen, or anything about it changed, that old line is now wrong: rewrite it with upd (new d, new text), or remove it with del. Never leave the old line and add a second one about the same thing. If something is no longer true or they ask to forget it, use del. Do not add known things again. An event that simply took place as planned stays as it is.\nALREADY KNOWN:\n' + (list.length ? list.map((x, i) => (i + 1) + '. [' + x.k + (x.d ? ' ' + x.d : '') + '] ' + x.en).join('\n') : '(nothing yet)') + '\nIf there is nothing new: {"add":[],"upd":[],"del":[]}';
 }
 /* ответ модели → проверенный список: цитата должна быть в словах человека, дата должна существовать, относительных слов нет */
 function memApply(raw, now, list, said) {
@@ -3497,6 +3507,8 @@ function memApply(raw, now, list, said) {
     let d = String(x.d || ''); const n = mParse(d);
     if (x.k === 'bday') { d = d.replace(/^\d{4}-/, ''); if (!/^\d\d-\d\d$/.test(d) || mParse('2024-' + d) == null) return null; }
     else if (x.k !== 'event') d = '';
+    else if (/\//.test(d)) { const [a, b] = d.split('/').map(mParse); d = a == null ? '' : b == null || b <= a || b - a > 120 ? d.split('/')[0] : d; const f = mParse(d.split('/')[0]); if (f == null || f < now - 60 || f > now + 500) d = ''; }
+    else if (/^\d{4}-(spring|summer|fall)$/.test(d)) { const y = +d.slice(0, 4) - +mIso(now).slice(0, 4); if (y < 0 || y > 2) d = ''; }
     else if (n != null ? n < now - 60 || n > now + 500 : !/^\d{4}-(0[1-9]|1[0-2])$/.test(d)) d = '';
     if (M_REL.test(en)) return null;
     return { k:x.k, d, en, ru, at };
