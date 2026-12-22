@@ -2047,6 +2047,7 @@ function talkNote() {
   return '[Director note, the learner does not see or hear this. Hidden goal: the app measures their accent, so they should hear and say everyday words with ' + t[1] + '. '
     + 'Your one question this turn must include exactly one of these words, used in its ordinary meaning, whichever fits what they are talking about best: ' + pick(fresh(t), 6).join(', ') + '. Ask about their own life so that they are likely to say that word back. Do not stack several of these words and do not invent an either-or choice just to fit them in. Do not tack one of these words onto the end of a question as a guess ("..., maybe every Thursday?"). '
     + 'Reply = a reaction of a few words (do not repeat their sentence back), then that one plain question of at most 14 words, and nothing after the question. '
+    + 'Do not assume anything they have not told you: no brother, wife, dog, car or trip unless they mentioned it. '
     + 'Never mention this note, sounds or pronunciation, and never ask them to say or repeat a word for this. If they ask whether you are steering the conversation, do not deny it: say in one light sentence that you pick questions that bring up useful everyday words.]';
 }
 function talkReportPrompt() {
@@ -2055,7 +2056,7 @@ function talkReportPrompt() {
     + 'Правила: запинки, повторы слов («I I», «you you»), «uh», «um», «you know», «like», «man» и сленг — это нормальная живая речь, не ошибки: пунктов про них быть не должно. Грубые слова не осуждай. '
     + 'Главное правило: это устная речь, а расшифровка путает похожие по звучанию слова и окончания. Слова с пометкой (?) распознаны неуверенно, на них ошибку строить нельзя. Перед каждым пунктом спроси себя: мог ли ученик сказать правильную фразу, которая звучит почти так же? Примеры недослышек: «I\'m grinded» ← I\'m grinding; «he\'s definitely better» ← it\'s definitely better; «I gotta making money» ← I gotta make \'em money; «its way» ← it\'s way; «I made stuff» ← I make stuff; «I can just leave here» ← I can just live here (live и leave, ship и sheep расшифровка путает из-за акцента). Фраза, которая не клеится с соседними по смыслу, тоже недослышка. Если да, это не ошибка, пропускай. Странное или несуществующее слово почти всегда недослышка. Сленг и разговорные формы (gotta, gonna, make \'em, ain\'t) — не ошибки. '
     + 'Бери только то, что на слух не спутать: лишнее или пропущенное слово (артикль, предлог, вспомогательный глагол), порядок слов, явно другое слово или форма (go вместо went, much вместо many). Лучше две точные ошибки, чем шесть сомнительных. Цитата — слова ученика подряд, из одного места, без повторов («some some», «a a») и слов-паразитов: сами повторы и запинки не исправляй. '
-    + 'Не заменяй правильный вариант другим правильным (that bus → the bus, attend the gym → go to the gym): это не ошибки. Исправление должно быть грамотным и звучать естественно.\n'
+    + 'Не заменяй правильный вариант другим правильным (that bus → the bus, attend the gym → go to the gym, I will not come back → I won\'t be coming back): это не ошибки, даже если второй вариант живее. Исправление должно быть грамотным и звучать естественно.\n'
     + 'Цитируй ученика точно и коротко, только кусок с ошибкой, без запинок. Не выдумывай, что ученик имел в виду: если фраза непонятна или похожа на сбой распознавания, в «Ошибки» её не бери. '
     + 'Разделы, каждый начинается со строки с двоеточием на конце:\n'
     + 'Ошибки:\n- <кусок с ошибкой точно как сказал ученик, до 8 слов> => <как правильно> | <причина по-русски в 2–5 словах: «нужен артикль», «не тот предлог», «время глагола»>. Строго этот формат, одна ошибка в строке, без кавычек и рассуждений. Только настоящие ошибки грамматики и выбора слов, до 6 строк, самые важные; сомневаешься — не включай. Про произношение не пиши: его меряет отдельная модель. Правильные фразы сюда не включай и не оценивай, насколько ответ подошёл к вопросу. Если ошибок нет, напиши одну строку: - нет\n'
@@ -2139,7 +2140,7 @@ function talkFixParse(raw, user, lc) {
   const gone = A.filter(w => !B.includes(w)), added = B.filter(w => !A.includes(w));
   if (user != null && U[0] === 'now' && A[0] === 'now') return null;                         // «No, it was…» записалось как «Now it was…»
   if (gone.length && !added.length && gone.every(w => FIX_FILL.has(w))) return null;          // убрали только слова-паразиты
-  if ((lc || []).some(w => gone.includes(w))) return null;                                    // распознавание само не уверено в этом слове
+  if ((lc || []).some(w => gone.includes(w) || (A.includes(w) && !/^(a|an|the|to|of|in|on|at)$/.test(w)))) return null;                                    // распознавание само не уверено в этом слове
   // сам поправился дальше в той же реплике: новые слова правки идут у него подряд после ошибки («spends spends in… spend the night»)
   if (user != null && added.length >= 2) { let at = -1; for (let k = 0, q = 0; k < U.length && q < A.length; k++) if (U[k] === A[q]) { q++; at = k; }
     for (let s0 = at + 1; s0 + added.length <= U.length; s0++) if (added.every((w, k) => U[s0 + k] === w || fixSimilar(U[s0 + k], w))) return null; }
@@ -2158,6 +2159,7 @@ function talkErrParse(l) {
   const q = x => { const y = x.match(/["«“]([^"»”]+)["»”]/); return (y ? y[1] : x).trim().replace(/[.;,]+$/, ''); };
   const was = q(m[0]), now = q(rest);
   if (!was || !now || /[а-яё]/i.test(was) || /[а-яё]/i.test(now) || fixToks(was).join(' ') === fixToks(now).join(' ')) return null;
+  if (/^лучше|естествен|живее|звучит|стиль|разговорн|книжн/i.test(why)) return null;                 // сказано верно, просто можно иначе: это не ошибка
   const was2 = fixReduce(was, now); if (!was2) return null;
   return Object.assign(fixTrim(was2, now), { why:why.trim().replace(/\.$/, ''), src:was });
 }
@@ -2845,6 +2847,37 @@ function pronMisheard(key, ph) {
   if ((key === 'want' || key === 'wanna') && ph.some(p => p.p === 'ɔ' && /^[ɛe]$/.test(p.alt || ''))) return true;   // сказал went, записалось want
   return false;
 }
+/* ---------- Второе мнение ----------
+   Оценка звука меряет «насколько это похоже на нужный звук» на отведённом ему куске, а замену подбирает по тому же куску: если граница чуть съехала,
+   замена получается из соседнего звука («how» → «тай»). Поэтому сверяемся со свободной расшифровкой всей фразы (R.heard): что модель услышала
+   на этом месте, ничего не зная о тексте. Ошибку оставляем, только если обе с ней согласны и так вообще ошибаются. */
+const PV = /^[aɑæɛeəɪiыʊuɔoʌɚɝё]/;
+const PN = { 'ə':'ʌ', 'ɝ':'ɚ', 'ɾ':'d', 'e':'ɛ', 'a':'ɑ', 'o':'ɔ', 'р':'r', 'л':'l', 'т':'t', 'д':'d', 'с':'s' }, pn = p => PN[p] || p;
+const PMERGE = { 'ɑ ɪ':'aɪ', 'a ɪ':'aɪ', 'ɑ i':'aɪ', 'ɛ ɪ':'eɪ', 'e ɪ':'eɪ', 'ɔ ʊ':'oʊ', 'o ʊ':'oʊ', 'ə ʊ':'oʊ', 'oʊ ʊ':'oʊ', 'ɑ ʊ':'aʊ', 'a ʊ':'aʊ', 'æ ʊ':'aʊ', 'ɔ ɪ':'ɔɪ', 'aɪ ɪ':'aɪ', 'eɪ ɪ':'eɪ', 'aɪ ə':'aɪ' };
+/* какие согласные на какие правда меняют; гласная на гласную возможна любая, кроме приставших «r» */
+const PSWAP = { 'ð':'d z t v θ', 'θ':'s t f z ð', 'w':'v b', 'v':'f w b', 'h':'х g k', 'r':'р l', 'l':'w', 'z':'s', 'ʒ':'ʃ z', 'b':'p', 'd':'t', 'g':'k', 't':'d ть', 'k':'g', 'p':'b', 'dʒ':'tʃ ʒ d ʃ', 'tʃ':'ʃ dʒ t', 'ŋ':'n g k', 's':'ʃ', 'ʃ':'s tʃ', 'f':'v', 'j':'dʒ' };
+const pronSwapOk = (p, got) => PV.test(p) ? PV.test(got) && /[rɚɝ]$/.test(p) === /[rɚɝ]$/.test(got) || (/[rɚɝ]$/.test(p) && PV.test(got)) : (PSWAP[p] || '').split(' ').includes(got);
+function pronHeard(words, heard) {
+  let H = Array.isArray(heard) ? heard.slice() : String(heard || '').split(/\s+/).filter(Boolean); if (!H.length) return words;
+  const M = []; for (let i = 0; i < H.length; i++) { const m = i + 1 < H.length && PMERGE[H[i] + ' ' + H[i + 1]]; if (m) { M.push(m); i++; } else M.push(H[i]); } H = M;
+  const E = []; words.forEach((w, wi) => w.ph.forEach((p, pi) => E.push({ p, wi, pi })));
+  const n = E.length, m = H.length; if (!n || n * m > 4e5) return words;
+  const cost = (p, h) => { if (pn(p) === pn(h)) return 0; const a = PV.test(p), b = PV.test(h); if (a !== b) return 1.7; return a ? 0.55 : pronSwapOk(p, h) ? 0.55 : 1; };
+  const D = Array.from({ length:n + 1 }, (_, i) => { const r = new Float32Array(m + 1); r[0] = i * 0.7; return r; }); for (let j = 1; j <= m; j++) D[0][j] = j * 0.7;
+  for (let i = 1; i <= n; i++) for (let j = 1; j <= m; j++) D[i][j] = Math.min(D[i - 1][j - 1] + cost(E[i - 1].p.p, H[j - 1]), D[i - 1][j] + (E[i - 1].p.soft ? 0.1 : 0.7), D[i][j - 1] + 0.7);
+  const got = new Array(n).fill('');
+  for (let i = n, j = m; i > 0;) { if (j > 0 && Math.abs(D[i][j] - (D[i - 1][j - 1] + cost(E[i - 1].p.p, H[j - 1]))) < 1e-4) { got[i - 1] = H[j - 1]; i--; j--; } else if (Math.abs(D[i][j] - (D[i - 1][j] + (E[i - 1].p.soft ? 0.1 : 0.7))) < 1e-4) i--; else if (j > 0) j--; else i--; }
+  let k = 0;
+  return words.map((w, wi) => Object.assign({}, w, { ph:w.ph.map((p, pi) => {
+    const g = got[k++]; if (p.soft || p.pass || p.score >= 60) return p;
+    const drop = () => Object.assign({}, p, { pass:true, alt:'', score:Math.max(80, p.score) });
+    if (!g || pn(g) === pn(p.p) || !pronSwapOk(p.p, g)) return drop();
+    if (p.p === 'aɪ' && /^(i|i'm|i'd|i've|i'll|my)$/.test(pronKey(w.w)) && /^[aɑæəʌ]$/.test(g)) return drop();       // I'm, I'd, my в беглой речи у всех короче
+    if (p.p === 'u' && /ually$/.test(pronKey(w.w))) return drop();                                                   // usually, actually: «южэли» говорят и носители
+    const next = words[wi + 1]; if (pi === w.ph.length - 1 && /^[vzdðbg]$/.test(p.p) && next && next.ph[0] && !w.brk && /^(p|t|k|f|s|θ|ʃ|tʃ|h)$/.test(next.ph[0].p)) return drop();   // love to, is how: перед глухим звонкий глохнет и у носителей
+    return Object.assign({}, p, { alt:g });
+  }) }));
+}
 const Pron = {
   q:[], busy:false, agg:null, waiters:[],
   reset() { this.q = []; this.busy = false; this.agg = { ph:{}, n:0, sum:0, words:0 }; },
@@ -2875,7 +2908,7 @@ const Pron = {
   },
   drain(ms) { return new Promise(res => { if (!this.busy && !this.q.length) return res(); this.waiters.push(res); setTimeout(res, ms || 90000); this.pump(); }); },
   take(fw, R) {
-    const a = this.agg; let oi = 0;
+    const a = this.agg; let oi = 0; R = Object.assign({}, R, { words:pronHeard(R.words, R.heard) });
     for (let wi = 0; wi < R.words.length; wi++) {
       const w = R.words[wi];
       const parts = w.w.split(' '), grp = fw.slice(oi, oi + parts.length); oi += parts.length;
@@ -3268,7 +3301,7 @@ const GAME_ACT = {
    Всё, что нужно, чтобы разобрать звонок без скриншотов: что услышало распознавание (со степенью уверенности по словам),
    что ответила модель целиком и что из этого прозвучало, какая была скрытая пометка, какие правки показаны и какие отброшены,
    задержки по шагам, замер звуков по кускам и сами куски речи ученика. Хранится только в памяти вкладки до её закрытия. */
-const BUILD = '2026-12-22 16:15 UTC';
+const BUILD = '2026-12-22 16:27 UTC';
 const CallLog = {
   ev:[], clips:[], t0:0, bytes:0, CAP:16000 * 2 * 60 * 8, full:false,     // звук: до 8 минут речи ученика
   start() { this.ev = []; this.clips = []; this.t0 = performance.now(); this.bytes = 0; this.full = false; },
@@ -3517,7 +3550,7 @@ function memBlock() {
   if (l.filter(x => x.k === 'core').length < 3) h += 'You barely know this person yet. During the first minutes get to know them like a new friend, one thing at a time and mixed with normal reactions: what to call them, where they live, what they do, what they are into. Skip what you already know from the list below. ';
   if (!l.length) return h;
   h += 'WHAT YOU REMEMBER ABOUT THEM from earlier calls' + (last > 0 ? ' (your last call was ' + (last === 1 ? 'yesterday' : last + ' days ago') + ')' : '') + ':\n' + l.map(x => { const w = memWhen(x, now); return '- ' + x.en + (w.en ? ' [' + w.en + ']' : ''); }).join('\n')
-    + '\nUse this the way a real friend does. Bring up at most one or two of these in the whole call, only where it fits, never as a list, and never to show off that you remember. The timing in square brackets is already worked out for today: trust it, never calculate dates yourself, and never wish luck for something that has already happened. If they say something different now, go with the new version without comment. Never ask for something this list already answers. Never mention notes, a memory, an app or a list. If they ask what you remember about them, tell them casually in a sentence or two. ';
+    + '\nUse this the way a real friend does. Bring up at most one or two of these in the whole call, only where it fits, never as a list, and never to show off that you remember. The timing in square brackets is already worked out for today: trust it, never calculate dates yourself, and never wish luck for something that has already happened. If they say something different now, go with the new version without comment. Never ask for something this list already answers, and never act as if you know anything about them that is not in this list or in this call. Never mention notes, a memory, an app or a list. If they ask what you remember about them, tell them casually in a sentence or two. ';
   return h;
 }
 /* ---------- После звонка: выписать новое ---------- */
@@ -3525,12 +3558,12 @@ function memCalendar(now) { const a = []; for (let i = -14; i <= 28; i++) a.push
 function memPrompt(now, list) {
   return 'You keep a short memory about one person for their English-speaking phone buddy. Below is the transcript of one call that took place TODAY. Lines "Me:" are the person, lines "Buddy:" are the buddy. Their speech went through speech recognition, words marked (?) are unreliable.\n'
     + 'Return ONLY JSON, no markdown: {"add":[{"k":"core|fact|event|bday","d":"","en":"","ru":"","q":""}],"upd":[{"n":1,"k":"","d":"","en":"","ru":"","q":""}],"del":[{"n":1,"q":""}]}\n'
-    + 'k: core = name (always its own line), where they live, job, family; fact = lasting habits, tastes, projects; event = something that happens at a certain time (trip, exam, meeting, party); bday = their own birthday.\n'
+    + 'k: core = name (always its own line), where they live, job or business, family; fact = lasting habits, tastes, side projects; event = something that happens at a certain time (trip, exam, meeting, party); bday = their own birthday.\n'
     + 'd: for event, YYYY-MM-DD if the day is clear; YYYY-MM-DD/YYYY-MM-DD (first day/last day) if it lasts several days and both are clear; YYYY-MM if only the month is clear; YYYY-spring, YYYY-summer or YYYY-fall if only the season is clear; otherwise "". If they are not sure of the day (maybe, probably, I think) or the day can be read two ways ("next Friday" said earlier in the same week), d is "". For bday, MM-DD. For core and fact always "". Take days only from this calendar, do not calculate: ' + memCalendar(now) + '.\n'
     + 'en: one short English sentence about "they", up to 14 words. ru: the same in Russian in the second person ("Ходишь в зал по понедельникам"), up to 12 words. Never write relative time words such as tomorrow, next week or this summer in en or ru: the date goes into d.\n'
     + 'q: the exact words of the person that prove it, 3 to 10 words in a row.\n'
     + 'Take only what the PERSON said about their own life and what a friend would want to remember in a month, at most 8 of the most important. Skip small talk, moods, what they ate today, opinions about the call, and anything only the buddy said. Skip anything unclear or possibly misheard.\n'
-    + 'Never save: health, money amounts, politics, religion, intimate life, crimes, documents, visas or legal status, addresses, phone numbers, or private matters of other people.\n'
+    + 'Never save: health, smoking, alcohol, drugs or other bad habits, money amounts, politics, religion, intimate life, crimes, documents, visas or legal status, addresses, phone numbers, or private matters of other people.\n'
     + 'ALREADY KNOWN is numbered below. First go through it line by line and compare every line with what the person says in this call. If a plan was cancelled, moved or did not happen, or anything about it changed, that old line is now wrong: rewrite it with upd (new d, new text), or remove it with del. Never leave the old line and add a second one about the same thing. Never store that something was cancelled: if they still plan it for another time, rewrite the line as the new plan ("They still want to go to X with friends", new d or ""); if they gave it up, use del. If something is no longer true or they ask to forget it, use del. Do not add known things again. An event that simply took place as planned stays as it is.\nALREADY KNOWN:\n' + (list.length ? list.map((x, i) => (i + 1) + '. [' + x.k + (x.d ? ' ' + x.d : '') + '] ' + x.en).join('\n') : '(nothing yet)') + '\nIf there is nothing new: {"add":[],"upd":[],"del":[]}';
 }
 /* ответ модели → проверенный список: цитата должна быть в словах человека, дата должна существовать, относительных слов нет */
@@ -3593,7 +3626,7 @@ function viewMem() {
   if (!l.length) h += '<div class="card"><p class="muted" style="margin:0">' + (memOn() ? 'Пока ничего. Позвони и расскажи о себе.' : 'Пусто.') + '</p></div>';
   G.forEach(([n, f]) => { const a = l.filter(f); if (a.length) h += '<h2>' + n + '</h2><div class="card mems">' + a.map(memRowHtml).join('') + '</div>'; });
   h += '<div class="row" style="margin-top:18px"><button class="btn" data-act="mem-toggle">' + (memOn() ? 'Выключить память' : 'Включить память') + '</button>' + (l.length ? '<button class="btn" data-act="mem-clear">Стереть всё</button>' : '') + '</div>';
-  h += '<p class="hint">' + (memOn() ? '' : 'Память выключена: в звонке он ничего о тебе не помнит и нового не пишет. ') + 'Здоровье, деньги, политику и документы он не запоминает. ' + (Tester.on() ? 'Список лежит на этом устройстве и на сервере разработчика, стирается в обоих местах. Записи тестовых звонков хранятся отдельно, их это не трогает.' : 'Список лежит только на этом устройстве.') + '</p>';
+  h += '<p class="hint">' + (memOn() ? '' : 'Память выключена: в звонке он ничего о тебе не помнит и нового не пишет. ') + 'Здоровье, вредные привычки, деньги, политику и документы он не запоминает. ' + (Tester.on() ? 'Список лежит на этом устройстве и на сервере разработчика, стирается в обоих местах. Записи тестовых звонков хранятся отдельно, их это не трогает.' : 'Список лежит только на этом устройстве.') + '</p>';
   return h;
 }
 const memLink = () => '<a class="item" href="#mem" style="margin-top:12px"><span class="sym" aria-hidden="true">✎</span><span><span class="t">Что он обо мне знает</span><br><span class="d">' + (!memOn() ? 'Память выключена' : memList().length ? memList().length + ' ' + plural(memList().length, 'факт', 'факта', 'фактов') + ', можно стереть' : 'Пока ничего, познакомьтесь') + '</span></span><span></span></a>';
