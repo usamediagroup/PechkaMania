@@ -2064,7 +2064,7 @@ function talkReportPrompt() {
     + 'Правила: запинки, повторы слов («I I», «you you»), «uh», «um», «you know», «like», «man» и сленг — это нормальная живая речь, не ошибки: пунктов про них быть не должно. Грубые слова не осуждай. '
     + 'Главное правило: это устная речь, а расшифровка путает похожие по звучанию слова и окончания. Слова с пометкой (?) распознаны неуверенно, на них ошибку строить нельзя. Перед каждым пунктом спроси себя: мог ли ученик сказать правильную фразу, которая звучит почти так же? Примеры недослышек: «I\'m grinded» ← I\'m grinding; «he\'s definitely better» ← it\'s definitely better; «I gotta making money» ← I gotta make \'em money; «its way» ← it\'s way; «I made stuff» ← I make stuff; «I can just leave here» ← I can just live here (live и leave, ship и sheep расшифровка путает из-за акцента). Фраза, которая не клеится с соседними по смыслу, тоже недослышка. Если да, это не ошибка, пропускай. Странное или несуществующее слово почти всегда недослышка. Сленг и разговорные формы (gotta, gonna, make \'em, ain\'t) — не ошибки. '
     + 'Бери только то, что на слух не спутать: лишнее или пропущенное слово (артикль, предлог, вспомогательный глагол), порядок слов, явно другое слово или форма (go вместо went, much вместо many). Лучше две точные ошибки, чем шесть сомнительных. Цитата — слова ученика подряд, из одного места, без повторов («some some», «a a») и слов-паразитов: сами повторы и запинки не исправляй. '
-    + 'Не заменяй правильный вариант другим правильным (that bus → the bus, attend the gym → go to the gym, I will not come back → I won\'t be coming back): это не ошибки, даже если второй вариант живее. Исправление должно быть грамотным и звучать естественно.\n'
+    + 'Не заменяй правильный вариант другим правильным (that bus → the bus, attend the gym → go to the gym, I will not come back → I won\'t be coming back, I told you already → I already told you, I got a business → I have a business, we\'re kinda getting → we kinda get): это не ошибки, даже если второй вариант живее. Исправление должно быть грамотным и звучать естественно.\n'
     + 'Цитируй ученика точно и коротко, только кусок с ошибкой, без запинок. Не выдумывай, что ученик имел в виду: если фраза непонятна или похожа на сбой распознавания, в «Ошибки» её не бери. '
     + 'Разделы, каждый начинается со строки с двоеточием на конце:\n'
     + 'Ошибки:\n- <кусок с ошибкой точно как сказал ученик, до 8 слов> => <как правильно> | <причина по-русски в 2–5 словах: «нужен артикль», «не тот предлог», «время глагола»>. Строго этот формат, одна ошибка в строке, без кавычек и рассуждений. Только настоящие ошибки грамматики и выбора слов, до 6 строк, самые важные; сомневаешься — не включай. Про произношение не пиши: его меряет отдельная модель. Правильные фразы сюда не включай и не оценивай, насколько ответ подошёл к вопросу. Если ошибок нет, напиши одну строку: - нет\n'
@@ -2154,6 +2154,7 @@ function talkFixParse(raw, user, lc) {
     for (let s0 = at + 1; s0 + added.length <= U.length; s0++) if (added.every((w, k) => U[s0 + k] === w || fixSimilar(U[s0 + k], w))) return null; }
 
   if (now.split(/\s+/).some(w => /^[A-Z][a-z]/.test(w) && !/^I('|$)/.test(w) && !A.includes(fixToks(w)[0]))) return null;   // поправка на имя или название
+  if (!gone.length && !added.length && /\balready\b/i.test(was)) return null;                   // «I told you already» тоже верно
   if (gone.join() === 'other' && added.join() === 'more') return null;                         // «many other subjects» верно
   const was2 = fixReduce(was, now); if (!was2) return null;                                   // слово заменено на похожее по звучанию: скорее недослышка
   return fixTrim(was2, now);
@@ -2169,6 +2170,7 @@ function talkErrParse(l) {
   const was = q(m[0]), now = q(rest);
   if (!was || !now || /[а-яё]/i.test(was) || /[а-яё]/i.test(now) || fixToks(was).join(' ') === fixToks(now).join(' ')) return null;
   if (/^лучше|естествен|живее|звучит|стиль|разговорн|книжн/i.test(why)) return null;                 // сказано верно, просто можно иначе: это не ошибка
+  if (/\balready\b/i.test(was) && fixToks(was).sort().join() === fixToks(now).sort().join()) return null;
   const was2 = fixReduce(was, now); if (!was2) return null;
   return Object.assign(fixTrim(was2, now), { why:why.trim().replace(/\.$/, ''), src:was });
 }
@@ -2273,7 +2275,7 @@ const TALK_DRILL = /\b(repeat after me|say it|try saying|try it again|try again|
 /* Правка под репликой: отдельный короткий запрос, чтобы репетитор сам об ошибках не думал и не говорил о них вслух */
 const TALK_FIX_SYS = 'You check one spoken message from a Russian-speaking learner of English. It was transcribed by speech recognition, which often mishears similar-sounding words and endings. Reply with exactly one line and nothing else. '
   + 'If the message has a clear grammar or word-choice mistake that cannot be a mishearing — a missing or extra word (article, preposition, auxiliary verb), wrong word order, or a clearly different wrong word or verb form (go for went, much for many) — reply in this format: <the wrong words exactly as said, at most 8 words> => <the corrected words>. Otherwise reply: none. '
-  + 'One mistake only, the most important. Never swap one correct option for another (that/the/this, attend/go, a/one): it must be wrong as said. Reply none for hesitations, restarts, repeated words, fillers, slang, swearing, casual spoken forms (gonna, kinda, gotta, me and my friend), unfinished sentences, names, places, brands and style. If an odd word could be a mishearing of a similar-sounding correct word (grinded for grinding, leave for live, he\'s for it\'s), reply none. "Now" at the start of an answer is usually a misheard "No": reply none about it. Never change a tense that fits the story they are telling. Never improve a sentence that is already correct. No explanations, no quotes.';
+  + 'One mistake only, the most important. Never swap one correct option for another (that/the/this, attend/go, a/one, a lot/much, I got/I have, already at the end or in the middle): it must be wrong as said. Reply none for hesitations, restarts, repeated words, fillers, slang, swearing, casual spoken forms (gonna, kinda, gotta, me and my friend), unfinished sentences, names, places, brands and style. If an odd word could be a mishearing of a similar-sounding correct word (grinded for grinding, leave for live, he\'s for it\'s), reply none. "Now" at the start of an answer is usually a misheard "No": reply none about it. Never change a tense that fits the story they are telling. Never improve a sentence that is already correct. No explanations, no quotes.';
 async function talkFixCheck(msg, id) {
   try {
     if (!msg || msg.fix || fixToks(msg.text).length < 5) return;
@@ -2614,11 +2616,12 @@ function talkReplyStart(user, draft) {
 /* Недосказанное: распознавание ставит точку в конце законченной мысли, а на «It's always» или «about our life, the» не ставит.
    В таких местах человек ищет слово: ждём ещё и приклеиваем продолжение к началу */
 const TALK_HOLD_MS = 2800;
-function talkUnfinished(t) { t = String(t || '').trim(); return !!t && (!/[.?!]["')]*$/.test(t) || /\.\.\.$/.test(t)) && !TALK_BYE.test(t); }
+function talkUnfinished(t) { t = String(t || '').trim(); return !!t && (!/[.?!]["')]*$/.test(t) || /\.\.\.$/.test(t)) && !TALK_BYE.test(t) && !talkToks(t).every(w => TALK_BACK.has(w) || /^(hey|hi|hello|there|no|nope|well|so)$/.test(w)); }
 function talkHold(text, words) {
   if (T.draft) { T.draft.cancel(); T.draft = null; }
   CallLog.add('hold', { text });
-  T.hold = { text, words:words || [], n:((T.hold && T.hold.n) || 0) + 1 }; T.live = text; T.hearing = false; clearTimeout(T.holdT); const id = T.id;
+  const cf = (words || []).filter(w => w.confidence != null), noise = cf.length > 0 && cf.length <= 4 && cf.reduce((a, w) => a + w.confidence, 0) / cf.length < 0.7;   // распознавание само не верит: к следующей фразе не приклеиваем
+  T.hold = { text, noise, words:words || [], n:((T.hold && T.hold.n) || 0) + 1 }; T.live = text; T.hearing = false; clearTimeout(T.holdT); const id = T.id;
   T.holdT = setTimeout(() => { if (T && T.id === id && T.state === 'listen') talkHoldEnd(); }, TALK_HOLD_MS); talkPaint();
 }
 function talkHoldEnd() { const h = T && T.hold; if (!h) return; T.hold = null; clearTimeout(T.holdT); T.lastWords = h.words; talkCommit(h.text); }
@@ -2651,7 +2654,9 @@ function talkEars(id) {
         // репетитор говорит или готовит ответ: перебиваем только настоящей речью
         if (ev === 'StartOfTurn' && T.state === 'speak') { Mouth.duck(true); clearTimeout(duckT); duckT = setTimeout(() => Mouth.duck(false), 2500); }
         if (ev === 'TurnResumed') return;
-        if (talkWorthy(transcript, words, said)) {
+        // пока репетитор здоровается, обрывки и «hey» в ответ его не сбивают: на старте в микрофон попадает и посторонний разговор
+        const opening = !T.msgs.some(x => x.who === 'me') && (T.state === 'think' || talkToks(transcript).length < 4);
+        if (!opening && talkWorthy(transcript, words, said)) {
           CallLog.add('barge', { ev, text:transcript, over:said.slice(0, 80) });
           clearTimeout(duckT); Mouth.duck(false);
           if (T.reply) T.reply.cancel(true);
@@ -2661,6 +2666,7 @@ function talkEars(id) {
         return;
       }
       // слушаем человека
+      if (T.hold && T.hold.noise && transcript.trim()) { CallLog.add('noise_drop', { text:T.hold.text }); T.hold = null; clearTimeout(T.holdT); }
       const held = T.hold, join = t => held ? held.text.replace(/\.\.\.$/, '') + ' ' + t : t;
       if (held && transcript.trim()) clearTimeout(T.holdT);                                    // продолжил: ждём, пока договорит
       if (ev === 'StartOfTurn' || ev === 'Update' || ev === 'TurnResumed') {
@@ -2731,7 +2737,10 @@ function talkOrb() {
 }
 async function talkFinish(byLimit) {
   if (!T || T.state === 'done') return;
-  if (T.hold) { T.msgs.push({ who:'me', text:T.hold.text }); Pron.add(T.hold.words); T.hold = null; } clearTimeout(T.holdT);
+  // повесил трубку на полуслове: сказанное всё равно попадает в разбор
+  if (T.hold && !T.hold.noise && !T.hearing) { T.msgs.push({ who:'me', text:T.hold.text }); Pron.add(T.hold.words); }
+  else if (T.state === 'listen' && T.hearing && talkToks(T.live || '').length >= 3) T.msgs.push({ who:'me', text:T.live.trim() });
+  T.hold = null; clearTimeout(T.holdT);
   if (T.reply) T.reply.cancel(); if (T.draft) T.draft.cancel();
   Ears.stop(); Mouth.stop(); clearInterval(talkTick); talkAwake(false);
   CallLog.add('finish', { byLimit:!!byLimit, ms:T.ms || 0 });
@@ -3362,7 +3371,7 @@ const GAME_ACT = {
    Всё, что нужно, чтобы разобрать звонок без скриншотов: что услышало распознавание (со степенью уверенности по словам),
    что ответила модель целиком и что из этого прозвучало, какая была скрытая пометка, какие правки показаны и какие отброшены,
    задержки по шагам, замер звуков по кускам и сами куски речи ученика. Хранится только в памяти вкладки до её закрытия. */
-const BUILD = '2026-12-22 18:01 UTC';
+const BUILD = '2026-12-22 18:25 UTC';
 const CallLog = {
   ev:[], clips:[], t0:0, bytes:0, CAP:16000 * 2 * 60 * 8, full:false,     // звук: до 8 минут речи ученика
   start() { this.ev = []; this.clips = []; this.t0 = performance.now(); this.bytes = 0; this.full = false; },
@@ -3539,6 +3548,9 @@ const mParse = s => { const m = String(s).match(/^(\d{4})-(\d\d)-(\d\d)$/); if (
 const mFmt = (n, loc, o) => new Date(n * 86400000).toLocaleDateString(loc, Object.assign({ timeZone:'UTC' }, o));
 const M_REL = /\b(tomorrow|today|tonight|yesterday|(next|last|this|coming) (week|weekend|month|year|summer|winter|spring|fall|autumn|monday|tuesday|wednesday|thursday|friday|saturday|sunday)|in (a|an|one|two|three|\d+) (day|week|month)s?|(day|week|month)s? ago)\b/i;
 const mIso = n => new Date(n * 86400000).toISOString().slice(0, 10);
+/* это не запоминаем, даже если модель прислала: вера, здоровье, вредные привычки, политика, деньги, документы */
+const M_PRIV = /\b(church|mosque|synagogue|temple|pray\w*|relig\w*|christian|orthodox|muslim|jewish|catholic|smok\w*|cigarette\w*|vap(e|ing)|alcohol\w*|drunk|drink(s|ing)? (beer|wine|vodka|whiskey)|beer|vodka|weed|marijuana|drugs?|illness|disease|diagnos\w*|therap\w*|depress\w*|medication|pills|surgery|sick|visa|passport|immigra\w*|salary|debt|politic\w*|vot(e|es|ed|ing))\b/i;
+const M_PRIV_RU = /церк|мечет|синагог|молиш|религи|верующ|курит|куриш|сигарет|вейп|алкогол|пьёшь пив|пиво|водк|наркот|болезн|болееш|диагноз|депресс|лекарств|таблетк|операци[яюи]|паспорт|зарплат|долг[иа]?\b|политик/i;
 const memList = () => S.mem || [];
 const memOn = () => !S.memOff;
 /* день рождения: сколько дней до ближайшего и сколько прошло с последнего */
@@ -3624,7 +3636,7 @@ function memPrompt(now, list) {
     + 'en: one short English sentence about "they", up to 14 words. ru: the same in Russian in the second person ("Ходишь в зал по понедельникам"), up to 12 words. Never write relative time words such as tomorrow, next week or this summer in en or ru: the date goes into d.\n'
     + 'q: the exact words of the person that prove it, 3 to 10 words in a row.\n'
     + 'Take only what the PERSON said about their own life and what a friend would want to remember in a month, at most 8 of the most important. Skip small talk, moods, what they ate today, opinions about the call, and anything only the buddy said. Skip anything unclear or possibly misheard.\n'
-    + 'Never save: health, smoking, alcohol, drugs or other bad habits, money amounts, politics, religion, intimate life, crimes, documents, visas or legal status, addresses, phone numbers, or private matters of other people.\n'
+    + 'Never save: anything about faith or going to church, health, smoking, alcohol, drugs or other bad habits, money amounts, politics, religion, intimate life, crimes, documents, visas or legal status, addresses, phone numbers, or private matters of other people.\n'
     + 'ALREADY KNOWN is numbered below. First go through it line by line and compare every line with what the person says in this call. If a plan was cancelled, moved or did not happen, or anything about it changed, that old line is now wrong: rewrite it with upd (new d, new text), or remove it with del. Never leave the old line and add a second one about the same thing. Never store that something was cancelled: if they still plan it for another time, rewrite the line as the new plan ("They still want to go to X with friends", new d or ""); if they gave it up, use del. If something is no longer true or they ask to forget it, use del. Do not add known things again. An event that simply took place as planned stays as it is.\nALREADY KNOWN:\n' + (list.length ? list.map((x, i) => (i + 1) + '. [' + x.k + (x.d ? ' ' + x.d : '') + '] ' + x.en).join('\n') : '(nothing yet)') + '\nIf there is nothing new: {"add":[],"upd":[],"del":[]}';
 }
 /* ответ модели → проверенный список: цитата должна быть в словах человека, дата должна существовать, относительных слов нет */
@@ -3640,7 +3652,7 @@ function memApply(raw, now, list, said) {
     else if (/\//.test(d)) { const [a, b] = d.split('/').map(mParse); d = a == null ? '' : b == null || b <= a || b - a > 120 ? d.split('/')[0] : d; const f = mParse(d.split('/')[0]); if (f == null || f < now - 60 || f > now + 500) d = ''; }
     else if (/^\d{4}-(spring|summer|fall)$/.test(d)) { const y = +d.slice(0, 4) - +mIso(now).slice(0, 4); if (y < 0 || y > 2) d = ''; }
     else if (n != null ? n < now - 60 || n > now + 500 : !/^\d{4}-(0[1-9]|1[0-2])$/.test(d)) d = '';
-    if (M_REL.test(en)) return null;
+    if (M_REL.test(en) || M_PRIV.test(en) || M_PRIV_RU.test(ru)) return null;
     return { k:x.k, d, en, ru, at };
   };
   (Array.isArray(j.del) ? j.del : []).forEach(x => { if (x && out[x.n - 1] && said(String(x.q || ''))) rm.add(x.n - 1); });
@@ -3690,7 +3702,7 @@ function viewMem() {
   if (!l.length) h += '<div class="card"><p class="muted" style="margin:0">' + (memOn() ? 'Пока ничего. Позвони и расскажи о себе.' : 'Пусто.') + '</p></div>';
   G.forEach(([n, f]) => { const a = l.filter(f); if (a.length) h += '<h2>' + n + '</h2><div class="card mems">' + a.map(memRowHtml).join('') + '</div>'; });
   h += '<div class="row" style="margin-top:18px"><button class="btn" data-act="mem-toggle">' + (memOn() ? 'Выключить память' : 'Включить память') + '</button>' + (l.length ? '<button class="btn" data-act="mem-clear">Стереть всё</button>' : '') + '</div>';
-  h += '<p class="hint">' + (memOn() ? '' : 'Память выключена: в звонке он ничего о тебе не помнит и нового не пишет. ') + 'Здоровье, вредные привычки, деньги, политику и документы он не запоминает. ' + (Tester.on() ? 'Список лежит на этом устройстве и на сервере разработчика, стирается в обоих местах. Записи тестовых звонков хранятся отдельно, их это не трогает.' : 'Список лежит только на этом устройстве.') + '</p>';
+  h += '<p class="hint">' + (memOn() ? '' : 'Память выключена: в звонке он ничего о тебе не помнит и нового не пишет. ') + 'Здоровье, веру, вредные привычки, деньги, политику и документы он не запоминает. ' + (Tester.on() ? 'Список лежит на этом устройстве и на сервере разработчика, стирается в обоих местах. Записи тестовых звонков хранятся отдельно, их это не трогает.' : 'Список лежит только на этом устройстве.') + '</p>';
   return h;
 }
 const memLink = () => '<a class="item" href="#mem" style="margin-top:12px"><span class="sym" aria-hidden="true">✎</span><span><span class="t">Что он обо мне знает</span><br><span class="d">' + (!memOn() ? 'Память выключена' : memList().length ? memList().length + ' ' + plural(memList().length, 'факт', 'факта', 'фактов') + ', можно стереть' : 'Пока ничего, познакомьтесь') + '</span></span><span></span></a>';
