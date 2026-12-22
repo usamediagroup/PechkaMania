@@ -1936,7 +1936,7 @@ function talkUsed() { return S.talk && S.talk.d === talkDay() ? S.talk.ms : 0; }
 function talkLeft() { return Math.max(0, TALK_LIMIT_MS - talkUsed()); }
 function talkAdd(ms) { const d = talkDay(); if (!S.talk || S.talk.d !== d) S.talk = { d, ms:0 }; S.talk.ms += ms; S.tms = (S.tms || 0) + ms; if (T) T.ms = (T.ms || 0) + ms; save(); }
 function mmss(ms) { const s = Math.ceil(ms / 1000); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
-function talkSave() { try { if (T) sessionStorage.setItem('ag.talk', JSON.stringify({ id:T.id, topic:T.topic, voice:T.voice, msgs:T.msgs, state:'done', report:T.report || '', memNew:T.memNew || [], pron:T.pron || null, game:T.game || null, cut:T.state !== 'done' })); else sessionStorage.removeItem('ag.talk'); } catch (e) {} }
+function talkSave() { try { if (T) sessionStorage.setItem('ag.talk', JSON.stringify({ id:T.id, topic:T.topic, voice:T.voice, msgs:T.msgs, state:'done', report:T.report || '', vdrop:T.vdrop || [], vdropNow:T.vdropNow || [], memNew:T.memNew || [], pron:T.pron || null, game:T.game || null, cut:T.state !== 'done' })); else sessionStorage.removeItem('ag.talk'); } catch (e) {} }
 function talkRestore() { try { const t = JSON.parse(sessionStorage.getItem('ag.talk') || 'null'); if (t && t.msgs && t.msgs.length) T = t; } catch (e) {} }
 
 /* ---------- Мозги: запрос к Claude прямо из браузера, ответ потоком ----------
@@ -2084,7 +2084,9 @@ function talkDrills() {
     const x = l.replace(/^[-•\d.)\s]+/, '').replace(/^["«“]|["»”]$/g, '').trim();
     if (/[a-z]/i.test(x) && !/[а-яё]/i.test(x) && x.split(' ').length >= 2) out.push(x);
   });
-  return out.slice(0, 8);
+  // фразы под поправки, которые второе мнение отклонило, тренировать незачем
+  const vn = (T && T.vdropNow) || [];
+  return out.filter(x => !vn.some(n => n && (' ' + fixKey(x) + ' ').includes(' ' + n + ' '))).slice(0, 8);
 }
 /* правка из звонка «было => стало»: пускаем только то, что точно из реплики и не похоже на сбой распознавания */
 const FIX_FILL = new Set(['uh', 'um', 'like', 'so', 'well', 'yeah', 'man', 'alright', 'okay', 'ok', 'just', 'actually', 'right', 'know', 'mean', 'kinda']);
@@ -2203,7 +2205,7 @@ function talkReportParse(txt) {
   return R;
 }
 /* все ошибки звонка: из итогового разбора и те, что показывались по ходу, без повторов */
-function talkErrs(rep) {
+function talkErrs(rep, all) {
   const mine = ((T && T.msgs) || []).filter(x => x.who === 'me');
   const shaky = e => { const A = fixToks(e.was), B = fixToks(e.now), gone = A.filter(w => !B.includes(w)); if (!gone.length) return false;
     const src = mine.find(x => { const U = fixToks(x.text); let j = 0; for (const w of U) if (j < A.length && w === A[j]) j++; return j === A.length; });
@@ -2217,7 +2219,8 @@ function talkErrs(rep) {
     const k = fixToks(f.was).join(' '); if (!k || seen.some(z => z.includes(k) || k.includes(z))) return;
     seen.push(k); out.push({ was:f.was, now:f.now, why:'' });
   });
-  return out.slice(0, 10);
+  const vd = (!all && T && T.vdrop) || [];
+  return out.filter(e => !vd.includes(fixKey(e.was))).slice(0, 10);
 }
 const fixHtml = f => { const d = diffHtml(f.was, f.now); return '<div class="gram"><div class="was"><span class="mk" aria-hidden="true">✕</span><span lang="en">' + d.was + '</span></div><div class="now"><span class="mk" aria-hidden="true">✓</span><span lang="en">' + d.now + '</span></div>' + (f.why ? '<div class="why">' + esc(f.why) + '</div>' : '') + '</div>'; };
 const talkClean = t => String(t || '').replace(/[*_#`~]+/g, '').replace(/\s+/g, ' ').trim();
@@ -2276,6 +2279,29 @@ const TALK_DRILL = /\b(repeat after me|say it|try saying|try it again|try again|
 const TALK_FIX_SYS = 'You check one spoken message from a Russian-speaking learner of English. It was transcribed by speech recognition, which often mishears similar-sounding words and endings. Reply with exactly one line and nothing else. '
   + 'If the message has a clear grammar or word-choice mistake that cannot be a mishearing — a missing or extra word (article, preposition, auxiliary verb), wrong word order, or a clearly different wrong word or verb form (go for went, much for many) — reply in this format: <the wrong words exactly as said, at most 8 words> => <the corrected words>. Otherwise reply: none. '
   + 'One mistake only, the most important. Never swap one correct option for another (that/the/this, attend/go, a/one, a lot/much, I got/I have, already at the end or in the middle): it must be wrong as said. Reply none for hesitations, restarts, repeated words, fillers, slang, swearing, casual spoken forms (gonna, kinda, gotta, me and my friend), unfinished sentences, names, places, brands and style. If an odd word could be a mishearing of a similar-sounding correct word (grinded for grinding, leave for live, he\'s for it\'s), reply none. "Now" at the start of an answer is usually a misheard "No": reply none about it. Never change a tense that fits the story they are telling. Never improve a sentence that is already correct. No explanations, no quotes.';
+/* ---------- Второе мнение о поправках ----------
+   Первая модель находит ошибку, вторая, строгая, решает, показывать ли её. На 40 прошлых поправках из звонков доля ложных упала с 35% до 12%.
+   Не ответила или сбой: показываем как раньше. */
+const TALK_VERIFY_SYS = 'You are a strict second reviewer of corrections that an app suggested to a Russian-speaking learner after a casual spoken conversation in American English. The text came from speech recognition, which sometimes mishears words. For each numbered item you get the learner\'s words in context, the quoted part and the suggested correction.\n'
+  + 'KEEP an item only if all three are true: (1) the quoted part is clearly ungrammatical or clearly the wrong word in casual spoken American English, something a native speaker would not say: a missing or extra article or preposition, a wrong preposition, a wrong verb form, a double comparative, a missing verb; (2) it is not likely a speech-recognition mishearing of a correct phrase that sounds almost the same; (3) the correction keeps the meaning and fixes only that error.\n'
+  + 'DROP an item if the original is acceptable in casual speech and the correction is only more polished or more formal; if it only changes one acceptable tense, word or word order for another (I told you already, I will not come back, seven, eight days, we\'re kinda getting, many other); if it is a restart, a filler or a self-correction; or if the sentence is so garbled that you cannot be sure what was said.\n'
+  + 'Reply with one line per item, in order: the number, a space, then KEEP or DROP. Nothing else.';
+/* кусок реплики вокруг цитаты: по девять слов с каждой стороны */
+function talkCtx(q, text) {
+  const A = fixToks(q); if (!A.length) return '';
+  const src = text != null ? [text] : ((T && T.msgs) || []).filter(x => x.who === 'me').map(x => x.text);
+  for (const t of src) { const W = t.split(/\s+/), L = W.map(w => fixToks(w)[0] || ''); for (let i = 0; i < L.length; i++) { if (L[i] !== A[0]) continue; let j = 1, k = i + 1; for (; k < L.length && k <= i + A.length + 4 && j < A.length; k++) if (L[k] === A[j]) j++; if (j === A.length) return W.slice(Math.max(0, i - 9), Math.min(W.length, k + 9)).join(' '); } }
+  return '';
+}
+async function talkVerify(items) {
+  if (!items.length) return [];
+  try {
+    const raw = await claude(TALK_VERIFY_SYS, [{ role:'user', content:items.map((x, i) => (i + 1) + '. Context: "' + (x.ctx || x.was) + '"\n   Quoted: "' + x.was + '" => Suggested: "' + x.now + '"').join('\n') }], 30 + items.length * 8, null, null, TALK_MODELS[0][0]);
+    const dec = {}; String(raw).split('\n').forEach(l => { const m = l.match(/^\s*(\d+)\W+(KEEP|DROP)/i); if (m) dec[m[1]] = /keep/i.test(m[2]); });
+    return items.map((x, i) => dec[i + 1] !== false);
+  } catch (e) { return null; }
+}
+const fixKey = t => fixToks(t).join(' ');
 async function talkFixCheck(msg, id) {
   try {
     if (!msg || msg.fix || fixToks(msg.text).length < 5) return;
@@ -2283,8 +2309,10 @@ async function talkFixCheck(msg, id) {
     const raw = talkClean(String(await claude(TALK_FIX_SYS, [{ role:'user', content:(prev ? 'Asked: ' + prev + '\n' : '') + 'Learner said: ' + msg.text }], 60, null, null, TALK_MODELS[0][0])).split('\n')[0]);
     if (!T || T.id !== id) return;
     const f = /^none\b/i.test(raw) ? null : talkFixParse(raw, msg.text, msg.lc);
-    CallLog.add('fix', { text:msg.text.slice(0, 160), raw, shown:f || null, lc:msg.lc || [] });
-    if (f) { msg.fix = f; talkSave(); renderTalk(); }
+    let v = null; if (f) { v = await talkVerify([{ was:f.was, now:f.now, ctx:talkCtx(f.was, msg.text) }]); if (!T || T.id !== id) return; }
+    const ok = f && !(v && v[0] === false);
+    CallLog.add('fix', { text:msg.text.slice(0, 160), raw, shown:ok ? f : null, verify:f ? (v ? (v[0] ? 'keep' : 'drop') : 'нет ответа') : undefined, lc:msg.lc || [] });
+    if (ok) { msg.fix = f; talkSave(); renderTalk(); }
   } catch (e) { CallLog.add('fix', { error:String((e && (e.code || e.message)) || e) }); }
 }
 function talkApiMessages(extraUser) {
@@ -2524,9 +2552,11 @@ const talkToks = s => String(s || '').toLowerCase().replace(/[^a-z' ]/g, ' ').sp
 /* эхо: большинство услышанных слов есть в том, что сейчас говорит репетитор */
 /* Эхо повторяет репетитора кусками подряд, поэтому с трёх слов сравниваем ещё и пары соседних слов:
    «Hey, Hannah. How are you?» после «Hey, it's Hannah! …where you are» — слова те же, а пар общих нет, значит это человек */
+/* слова сравниваем без хвостов: «it» это обрывок «it's», «work» это «working», которое микрофон поймал не целиком */
+const echoStem = w => w.replace(/'(s|re|ve|ll|d|m|t)$/, '').replace(/(ing|ed|es|s)$/, '');
 function talkEcho(toks, said) {
   if (!toks.length) return true;
-  const st = talkToks(said), mine = new Set(st);
+  toks = toks.map(echoStem); const st = talkToks(said).map(echoStem), mine = new Set(st);
   if (toks.filter(x => mine.has(x)).length / toks.length < 0.6) return false;
   if (toks.length < 3) return true;
   const pairs = new Set(); for (let i = 1; i < st.length; i++) pairs.add(st[i - 1] + ' ' + st[i]);
@@ -2692,7 +2722,7 @@ const TALK_ANS = /^(yeah|yes|yep|yup|no|nope|nah|right|exactly|sure|ok|okay|i|my
 function talkTailEcho(transcript) {
   if (!(T.spokeAt && Date.now() - T.spokeAt < 4000 && T.lastSaid)) return false;
   if (T.turnAt && T.turnAt - T.spokeAt > 950) return false;                                   // начал говорить, когда репетитор уже давно молчал
-  const k = talkToks(transcript), s = new Set(talkToks(T.lastSaid)); if (!talkEcho(k, T.lastSaid)) return false;
+  const k = talkToks(transcript).map(echoStem), s = new Set(talkToks(T.lastSaid).map(echoStem)); if (!talkEcho(k, T.lastSaid)) return false;
   // «Yeah, the Glencoe» в ответ на «the Glencoe, you mean?»: начинается с ответа, которого репетитор не говорил, или заметная часть слов новая. Это человек
   if (k.length && ((TALK_ANS.test(k[0]) && !s.has(k[0])) || k.filter(x => s.has(x)).length / k.length < 0.75)) return false;
   return true;
@@ -2762,6 +2792,10 @@ async function talkReport() {
     try { T.report = await claude(talkReportPrompt(), [{ role:'user', content:script }], 2500, null, null, 'claude-sonnet-5-5'); }
     catch (e) { if (e && e.code === 'api' && (e.status === 404 || e.status === 400 || e.status === 403)) T.report = await claude(talkReportPrompt(), [{ role:'user', content:script }], 2500); else throw e; }
     if (!T.report) T.reportErr = 'Разбор пришёл пустым. Попробуй ещё раз.';
+    else { const t = T, cand = talkErrs(talkReportParse(t.report), true).filter(e => e.why || e.src), keep = await talkVerify(cand.map(e => ({ was:e.src || e.was, now:e.now, ctx:talkCtx(e.src || e.was) })));
+      if (T !== t) return;
+      if (keep) { const bad = cand.filter((e, i) => !keep[i]); t.vdrop = bad.map(e => fixKey(e.was)); t.vdropNow = bad.map(e => fixKey(e.now)); }
+      CallLog.add('verify', { n:cand.length, drop:keep ? cand.filter((e, i) => !keep[i]).map(e => e.was + ' => ' + e.now) : 'нет ответа' }); }
   } catch (e) { T.reportErr = apiErrText(e); }
   CallLog.add('report', { ok:!!T.report, err:T.reportErr || '', sent:script.length });
   T.reporting = false; talkSave(); renderTalk();
@@ -2922,35 +2956,80 @@ function pronHeard(words, heard) {
     return Object.assign({}, p, { alt:g });
   }) }));
 }
-/* ---------- Индекс акцента ----------
-   Средняя оценка звуков для этого не годится: большинство согласных получаются у всех, и обычный русский акцент выходил на 93 из 100.
-   Поэтому сравниваем с живыми людьми: для каждого вида звука известно, как часто на нём ошибаются носители и как часто русскоязычные
-   (Speech Accent Archive, 45 и 31 человек, замер этим же кодом). Ищем силу акцента a: 0 = как носители, 1 = как средний русскоязычный.
-   Заодно учитывается, насколько трудные звуки попались: простыми словами индекс не поднять. */
-const PRON_REF = {"*":[.005,.04],"p":[0,.004],"l":[0,.002],"i":[.008,.133],"z#":[.004,.098],"k":[0,.002],"ɔ":[.027,.166],"æ":[.013,.053],"s":[0,.002],"ɝ0":[.016,.147],"t":[.005,.01],"ə0":[0,.014],"b":[.006,.053],"ɪ":[.007,.054],"ŋ":[.014,.062],"ð":[.016,.052],"i0":[0,.186],"θ":[.006,.107],"w":[0,.013],"ɪ0":[0,.004],"ð#":[.001,.016],"r":[0,.002],"u":[.014,.045],"n":[0,.002],"ʌ0":[.001,.022],"v#":[.001,.006],"f":[.006,.004],"ɛ":[.011,.008],"ʃ":[0,.015],"oʊ":[.001,.037],"aɪ":[.018,.035],"tʃ":[.001,.013],"æ0":[0,.01],"d#":[0,.004],"m":[.001,.006],"eɪ":[.016,.041],"ɔ0":[.001,.013],"ʌ":[.035,.154],"ɚ0":[.001,.014],"oʊ0":[.01,.047],"g#":[.001,.009],"ɔɪ":[.001,.035],"ɑ":[.018,.241],"d":[.001,.015],"ʊ0":[.001,.035],"g":[.02,.088],"h":[.001,.006]};
+/* ---------- Индекс акцента (версия 3) ----------
+   Проверка на живых диалогах (EdAcc: видеозвонки, 5 носителей США и 8 человек со славянским акцентом; плюс чтение, Speech Accent Archive, 45 и 31)
+   показала: в разговоре носители «мажут» ударные гласные так же часто, как иностранцы (9–15%), поэтому счёт любых промахов акцент не меряет:
+   носители получали 32–54 из 100. Акцент выдают только типичные замены: «и» вместо короткого ɪ, «оу» вместо «оо», глухой конец слова и т.п.
+   Считаем только их. PRON_REF: как часто такая замена встречается у носителей и у людей с акцентом. Сила акцента: 0 = как носители, 1 = средний акцент. */
+const PRON_MARK = { 'ɪ':'i', 'ʊ':'u', 'ɔ':'oʊ o', 'ɑ':'oʊ o ɔ', 'ɝ':'ɔ ɔr i o oʊ', 'ŋ':'k g', 'h':'k х x', 'd#':'t', 'g':'k', 'g#':'k', 'b':'p', 'b#':'p', 'v#':'f', 'z#':'s', 'r':'р', 'θ':'s t f' };
+const PRON_REF = {"z#":[.0167,.1419],"ɝ":[.0088,.0929],"b":[.0072,.0188],"ɪ":[.003,.014],"ŋ":[.0004,.0214],"ɔ":[.0089,.0293],"r":[.0002,.0004],"v#":[.0006,.0019],"θ":[.0599,.222],"d#":[.0046,.0244],"g#":[.0013,.0076],"ɑ":[.0365,.0773],"g":[.0133,.0362],"h":[.0006,.0295],"ʊ":[.0025,.0317],"b#":[.0071,.0709]};
 const PRON_FIN = /^(z|d|g|b|v|ð|ʒ|dʒ)$/;
-const pronType = (p, last) => p.p + (last && PRON_FIN.test(p.p) ? '#' : '') + (PV.test(p.p) && !p.st ? '0' : '');
+const PRON_FUNC = new Set("a an the to of in on at and or but for from with as is are was were be been am i you he she it we they me him her us them my your his our their this that these those there do does did don't didn't doesn't have has had can can't could will would not no so if because 'cause just like well it's i'm that's he's she's i've i'd i'll you're we're they're what when where how who which then than about up out some any got get gotta gonna wanna kinda really think thing things something anything nothing everything without into onto should would could".split(' '));
+/* вид звука, если на нём вообще бывает типичная замена; иначе пусто. В служебных словах th и конечное z носители сами глотают, перед l «оо» у всех слышится как «оу» */
+function pronType(p, last, key) {
+  const b = p.p + (last && PRON_FIN.test(p.p) ? '#' : ''); if (!PRON_MARK[b]) return '';
+  if ((b === 'z#' || b === 'θ' || b === 'ʊ') && PRON_FUNC.has(key)) return '';
+  if (b === 'ɔ' && /al|aul|awl/.test(key)) return '';
+  return b;
+}
+const pronMark = (t, p) => p.score < 60 && !!p.alt && PRON_MARK[t].split(' ').includes(p.alt);
 function pronStrength(it) {
   let best = 0, bl = -1e9;
   for (let a = -0.3; a <= 5; a += 0.02) {
     let l = -((a - 0.9) ** 2) / (2 * 0.64);                                                     // мало слов: держимся ближе к середине
-    for (const t in it) { const [n, r0] = PRON_REF[t] || PRON_REF['*'], r = Math.max(r0, n + 0.005), p = Math.min(0.95, Math.max(0.002, n + a * (r - n))); l += it[t][1] * Math.log(p) + (it[t][0] - it[t][1]) * Math.log(1 - p); }
+    for (const t in it) { const ref = PRON_REF[t]; if (!ref) continue; const n = ref[0], r = Math.max(ref[1], n + 0.004), p = Math.min(0.95, Math.max(0.001, n + a * (r - n))); l += it[t][1] * Math.log(p) + (it[t][0] - it[t][1]) * Math.log(1 - p); }
     if (l > bl) { bl = l; best = a; }
   }
   return best;
 }
 const pronIdx = a => Math.round(100 * Math.exp(-0.5 * Math.max(0, a)));
-const pronIdxWord = i => i >= 85 ? 'почти как носитель' : i >= 72 ? 'лёгкий акцент' : i >= 52 ? 'обычный русский акцент' : i >= 36 ? 'заметный акцент' : 'сильный акцент';
-const idxCls = i => i >= 72 ? 'good' : i >= 45 ? 'mid' : 'bad';
-/* старые звонки: точных замеров нет, только средние по звукам. Переводим на новую шкалу приблизительно */
+const pronIdxWord = i => i >= 85 ? 'почти как носитель' : i >= 70 ? 'лёгкий акцент' : i >= 50 ? 'заметный акцент' : 'сильный акцент';
+const idxCls = i => i >= 70 ? 'good' : i >= 45 ? 'mid' : 'bad';
+/* Один звонок меряет неточно: половины одного и того же звонка расходятся на 6–20 пунктов. Показываем честный разброс по числу слов */
+const pronErr = words => Math.max(4, Math.min(15, Math.round(7 * Math.sqrt(250 / Math.max(30, words)))));
+/* Уровень: последние звонки вместе, пока не наберётся около 800 слов. Он скачет заметно меньше одного звонка */
+function pronLevel() {
+  const c = (S.calls || []).filter(x => x.v === 3 && x.it && !x.old && !x.aq), it = {}; let w = 0, n = 0;
+  for (let i = c.length - 1; i >= 0 && w < 800 && n < 6; i--) { for (const t in c[i].it) { const k = it[t] || (it[t] = [0, 0]); k[0] += c[i].it[t][0]; k[1] += c[i].it[t][1]; } w += c[i].words; n++; }
+  return n ? { idx:pronIdx(pronStrength(it)), words:w, calls:n } : null;
+}
+/* старые звонки (до версии 3): точного счёта замен в них нет, есть только средние по звукам. Переводим приблизительно:
+   доля промахов из средней оценки, из них типичных замен столько, сколько было в записанных звонках */
+const PRON_OLD = { 'ɪ':0.75, 'ʊ':0.9, 'ɔ':0.7, 'ɑ':0.25, 'ɝ':0.9, 'ŋ':0.9, 'h':0.5, 'θ':0.6, 'z':0.35, 'g':0.3, 'b':0.3 };
 function pronMigrate() {
-  const c = S.calls || []; if (!c.some(x => x.v !== 2)) return;
-  c.forEach(x => { if (x.v === 2) return; const it = {}; (x.ph || []).forEach(([p, avg, n]) => { it[p] = [n, n * Math.min(1, Math.max(0, (100 - avg) / 175))]; }); x.idx = pronIdx(pronStrength(it)); x.v = 2; });
+  const c = S.calls || []; if (!c.some(x => x.v !== 3)) return;
+  c.forEach(x => { if (x.v === 3) return; const it = {}; (x.ph || []).forEach(([p, avg, n]) => { const f = PRON_OLD[p], t = p === 'z' ? 'z#' : p; if (f == null) return; const m = p === 'z' ? n * 0.4 : n; it[t] = [m, Math.min(m, n * Math.min(1, Math.max(0, (100 - avg) / 175)) * f)]; });
+    x.idx = pronIdx(pronStrength(it)); x.it = it; x.v = 3; x.old = 1; });
   if (S.rec) S.rec.idx = bestIdx(); S.bestUp = c.reduce((m, x, i) => i ? Math.max(m, x.idx - c[i - 1].idx) : m, 0); save();
 }
+/* ---------- Качество записи ----------
+   На чистых записях носителей проверено: эхо комнаты (затухание около секунды) роняет индекс со 100 до 57, сильный шум до 81; перегруз и тихий звук не мешают.
+   Эхо оцениваем вслепую: в гулкой комнате звук после слова не может стихнуть быстро. Берём самые крутые спады громкости и по ним время затухания.
+   Шум: разница между громкими и тихими местами. В плохой записи индекс показываем с оговоркой и в уровень не берём. */
+function pronAqClip(x) {
+  const fr = 160, n = Math.floor(x.length / fr); if (n < 100) return null;
+  const e = new Float32Array(n); for (let i = 0; i < n; i++) { let q = 0; for (let k = i * fr; k < (i + 1) * fr; k++) q += x[k] * x[k]; e[i] = 10 * Math.log10(q / fr + 1e-12); }
+  const so = Float32Array.from(e).sort(), top = so[Math.floor(n * 0.95)], floor = so[Math.floor(n * 0.1)], W = 12, sl = []; let den = 0; for (let k = 0; k < W; k++) den += ((k - (W - 1) / 2) * 0.01) ** 2;
+  for (let i = 0; i + W < n; i++) {
+    if (e[i] < top - 12 || e[i] < floor + 14 || e[i] - e[i + W - 1] < 5) continue;
+    let my = 0; for (let k = 0; k < W; k++) my += e[i + k]; my /= W;
+    let num = 0, syy = 0; for (let k = 0; k < W; k++) { const d = e[i + k] - my; num += d * (k - (W - 1) / 2) * 0.01; syy += d * d; }
+    const b = num / den; if (b >= 0) continue;
+    let res = 0; for (let k = 0; k < W; k++) { const d = e[i + k] - (my + b * (k - (W - 1) / 2) * 0.01); res += d * d; }
+    if (1 - res / (syy + 1e-9) >= 0.9) sl.push(b);
+  }
+  return { sl, snr:top - floor };
+}
+function pronAqSum(list) {
+  const a = list.filter(Boolean); if (!a.length) return null;
+  const sl = a.flatMap(x => x.sl).sort((u, v) => u - v), snr = a.map(x => x.snr).sort((u, v) => u - v)[Math.floor(a.length / 2)];
+  const rt = sl.length < 8 ? null : +(-60 / sl[Math.floor(sl.length * 0.15)]).toFixed(2);
+  return { rt, snr:Math.round(snr), bad:snr < 20 ? 'noise' : (rt != null && rt > 0.4) || (rt == null && snr < 26) ? 'echo' : '' };
+}
+const AQ_TEXT = { echo:'Запись гулкая: похоже на комнату с сильным эхом. В таком звуке замер занижается, поэтому этот звонок в общий уровень не идёт.', noise:'В записи много шума. Замер в таком звуке занижается, поэтому этот звонок в общий уровень не идёт.' };
 const Pron = {
   q:[], busy:false, agg:null, waiters:[],
-  reset() { this.q = []; this.busy = false; this.agg = { ph:{}, it:{}, n:0, sum:0, words:0 }; },
+  reset() { this.q = []; this.busy = false; this.agg = { ph:{}, it:{}, aq:[], n:0, sum:0, words:0 }; },
   /* подтверждённая реплика: режем на куски до ~18 с по концам фраз и паузам */
   add(words) {
     if (!S.own || !Own.supported || !this.agg || !words || words.length < 3 || words[0].start == null) return;
@@ -2973,7 +3052,7 @@ const Pron = {
     if (!this.q.length) { this.waiters.splice(0).forEach(f => f()); return; }
     if (T && T.state !== 'done' && T.state !== 'listen') return;
     this.busy = true; const j = this.q.shift();
-    try { const R = await Own.assess(j.pcm, { kind:'custom', text:j.words.map(w => w.word).join(' ') }); CallLog.clip(j.pcm, j.words, R); this.take(j.words, R); } catch (e) { CallLog.clip(j.pcm, j.words, null, String((e && (e.code || e.message)) || e)); }
+    try { const R = await Own.assess(j.pcm, { kind:'custom', text:j.words.map(w => w.word).join(' ') }); CallLog.clip(j.pcm, j.words, R); try { this.agg.aq.push(pronAqClip(j.pcm)); } catch (e) {} this.take(j.words, R); } catch (e) { CallLog.clip(j.pcm, j.words, null, String((e && (e.code || e.message)) || e)); }
     this.busy = false; setTimeout(() => this.pump(), 20);
   },
   drain(ms) { return new Promise(res => { if (!this.busy && !this.q.length) return res(); this.waiters.push(res); setTimeout(res, ms || 90000); this.pump(); }); },
@@ -2996,29 +3075,32 @@ const Pron = {
       a.words++;
       w.ph.forEach((p, pi) => {
         if (p.soft || p.pass || p.p === 'ɾ') return;
-        { const t = pronType(p, pi === w.ph.length - 1), k = a.it[t] || (a.it[t] = [0, 0]); k[0]++; if (p.score < 60) k[1]++; }
-        const x = a.ph[p.p] || (a.ph[p.p] = { n:0, e:0, sum:0, w:{} }); x.n++; x.sum += p.score; if (p.score < 60) x.e++; a.n++; a.sum += p.score;
-        const y = x.w[key] || (x.w[key] = { n:0, sum:0, alt:{} }); y.n++; y.sum += p.score;
-        if (p.score < 60 && p.alt) { y.alt[p.alt] = (y.alt[p.alt] || 0) + 1; if (!y.low || p.score < y.low.s) y.low = { s:p.score, ph:w.ph.map(q => ({ p:q.p, st:q.st ? 1 : 0, alt:(q === p ? q.score < 60 : q.score < 40) && !q.soft && !q.pass ? q.alt || '' : '' })) }; }
+        const t = pronType(p, pi === w.ph.length - 1, key), mk = !!t && pronMark(t, p);
+        if (t) { const k = a.it[t] || (a.it[t] = [0, 0]); k[0]++; if (mk) k[1]++; }
+        const x = a.ph[p.p] || (a.ph[p.p] = { n:0, m:0, e:0, sum:0, w:{} }); x.n++; x.sum += p.score; if (t) x.m++; if (mk) x.e++; a.n++; a.sum += p.score;
+        const y = x.w[key] || (x.w[key] = { n:0, e:0, sum:0, alt:{} }); y.n++; y.sum += p.score; if (mk) y.e++;
+        if (mk) { y.alt[p.alt] = (y.alt[p.alt] || 0) + 1; if (!y.low || p.score < y.low.s) y.low = { s:p.score, ph:w.ph.map(q => ({ p:q.p, st:q.st ? 1 : 0, alt:(q === p ? q.score < 60 : q.score < 40) && !q.soft && !q.pass ? q.alt || '' : '' })) }; }
       });
     }
   },
   /* итог звонка */
   sum() {
     const a = this.agg; if (!a || a.words < 12 || !a.n) return null;
-    const ph = Object.entries(a.ph).filter(([, x]) => x.n >= 3).map(([p, x]) => ({ p, n:x.n, e:x.e, avg:Math.round(x.sum / x.n),
-      words:Object.entries(x.w).map(([w, y]) => ({ w, avg:Math.round(y.sum / y.n), alt:(Object.entries(y.alt).sort((u, v) => v[1] - u[1])[0] || [''])[0], low:y.low ? y.low.ph : undefined })).sort((u, v) => u.avg - v.avg).slice(0, 6) }))
+    const ph = Object.entries(a.ph).filter(([, x]) => x.n >= 3).map(([p, x]) => ({ p, n:x.n, m:x.m, e:x.e, avg:Math.round(x.sum / x.n),
+      words:Object.entries(x.w).map(([w, y]) => ({ w, e:y.e, avg:Math.round(y.sum / y.n), alt:(Object.entries(y.alt).sort((u, v) => v[1] - u[1])[0] || [''])[0], low:y.low ? y.low.ph : undefined })).sort((u, v) => (v.e - u.e) || (u.avg - v.avg)).slice(0, 6) }))
       .sort((u, v) => u.avg - v.avg);
     if (!ph.length) return null;
     const idx = pronIdx(pronStrength(a.it));
-    return { idx, words:a.words, ph };
+    return { idx, words:a.words, ph, it:a.it, aq:pronAqSum(a.aq || []) };
   }
 };
 const pronLesson = p => LESSONS.find(l => !l.pack && l.ph.includes(p));
 /* слабый звук: мимо хотя бы дважды и не реже раза на 12. Носители на том же замере мажут примерно раз на 50, поэтому это уже слышно.
    Средний балл тут обманывает: 5 промахов из 45 дают 88, а в речи это заметный акцент. У старых звонков счёта промахов нет, там мерка прежняя */
-const pronRate = x => x.e / x.n;
-const pronWeak = s => s.ph.some(x => x.e != null) ? s.ph.filter(x => x.e >= 2 && pronRate(x) >= 1 / 12).sort((a, b) => pronRate(b) - pronRate(a)).slice(0, 4)
+/* как часто такая замена бывает у носителей: звук считается слабым, только если у человека она вчетверо чаще */
+const pronNat = p => Math.max((PRON_REF[p] || [0])[0], (PRON_REF[p + '#'] || [0])[0]);
+const pronRate = x => x.e / Math.max(1, x.m || x.n);
+const pronWeak = s => s.ph.some(x => x.m != null) ? s.ph.filter(x => { const n0 = pronNat(x.p); return x.e >= (n0 > 0.03 ? 3 : 2) && pronRate(x) >= Math.max(0.02, 4 * n0); }).sort((a, b) => pronRate(b) - pronRate(a)).slice(0, 4)
   : s.ph.filter(x => x.avg < 80 && (x.avg < 65 || x.words.filter(w => w.avg < 70).length >= 2)).slice(0, 4);
 
 /* после звонка: дождаться оценки оставшихся реплик, сохранить итог */
@@ -3032,7 +3114,7 @@ async function talkPron() {
   if (s) {
     const prev = (S.calls || []).slice(-1)[0];
     s.prev = prev ? prev.idx : null; T.pron = s;
-    S.calls = (S.calls || []).concat([{ t:Date.now(), v:2, idx:s.idx, words:s.words, ph:s.ph.map(x => [x.p, x.avg, x.n]) }]).slice(-40);
+    S.calls = (S.calls || []).concat([{ t:Date.now(), v:3, idx:s.idx, it:s.it, aq:(s.aq && s.aq.bad) || undefined, words:s.words, ph:s.ph.map(x => [x.p, x.avg, x.n]) }]).slice(-40);
     if (prev) S.bestUp = Math.max(S.bestUp || 0, s.idx - prev.idx);
     // слабые места из живой речи идут в общий план: «Сегодня качаем» перестраивается под них
     s.ph.forEach(x => { bump(S.ph, x.p, x.avg); if (x.n >= 8) bump(S.ph, x.p, x.avg); });
@@ -3046,9 +3128,9 @@ function pronHero(rep, errs) {
   const s = T.pron, weak = s ? pronWeak(s) : [], q = pronSession();
   let h = '<div class="card hero2">';
   if (s) {
-    const d = s.prev == null ? null : s.idx - s.prev;
+    const lv = pronLevel();
     h += '<div class="scorerow"><div class="score ' + idxCls(s.idx) + '">' + s.idx + '</div><div><div class="verdict">Индекс акцента: ' + pronIdxWord(s.idx) + '</div>'
-      + '<div class="muted small">' + (d == null ? 'первый замер' : d > 0 ? '<span class="up">+' + d + '</span> к прошлому звонку' : d < 0 ? '<span class="down">' + d + '</span> к прошлому звонку' : 'как в прошлом звонке') + ' · ' + s.words + ' ' + plural(s.words, 'слово', 'слова', 'слов') + '</div></div></div>';
+      + '<div class="muted small">' + 'этот звонок: ±' + pronErr(s.words) + ' · ' + s.words + ' ' + plural(s.words, 'слово', 'слова', 'слов') + (lv && lv.calls > 1 ? '<br>уровень по ' + lv.calls + ' ' + plural(lv.calls, 'звонку', 'звонкам', 'звонкам') + ': <b>' + lv.idx + '</b>' : '') + '</div></div></div>' + (s.aq && s.aq.bad ? '<div class="note" style="margin-top:10px">' + AQ_TEXT[s.aq.bad] + '</div>' : '');
   } else if (T.measuring) h += '<p class="muted" style="margin:0">Досчитываю звуки из разговора…</p>';
   else if (!S.own && Own.supported) h += '<b>Звуки в этом звонке не замерялись</b><p class="muted small" style="margin:6px 0 10px">Включи модель оценки, и после звонка будет видно, какие звуки проседают в живой речи. Она слушает твои реплики прямо на устройстве.</p><div id="own-box">' + ownBox() + '</div>';
   else h += '<b>Мало речи для замера звуков</b><p class="muted small" style="margin:6px 0 0">Нужно хотя бы пару десятков слов. Поговори подольше.</p>';
@@ -3069,7 +3151,7 @@ function pronTrainCta() {
 /* слабые звуки карточками: название по-человечески, шкала, твои слова, одна строка «как исправить» */
 /* слова с этим звуком: целиком русскими буквами, как вышло и как надо; где буквами не показать, остаётся кнопка со словом */
 function pronWords(x, keys) {
-  const L4 = x.words.filter(w => w.avg < 80).slice(0, 4), rows = [], rest = [];
+  const L4 = (x.words.some(w => w.e != null) ? x.words.filter(w => w.e > 0) : x.words.filter(w => w.avg < 80)).slice(0, 4), rows = [], rest = [];
   L4.forEach(w => { const bad = (w.low || []).map((p, i) => p.alt ? i : -1).filter(i => i >= 0), r = bad.length ? ruWord(w.low, bad) : null; if (r) { keys.push(r.key); rows.push('<div class="sndrow"><button class="miss-w" data-act="pron-say" data-w="' + esc(w.w) + '" lang="en" aria-label="Послушать образец: ' + esc(w.w) + '">' + PLAY_SVG + '<span>' + esc(w.w) + '</span></button>' + ruRows(r) + '</div>'); } else rest.push(w); });
   return rows.join('') + (rest.length ? '<div class="words">' + rest.map(w => { const g = w.alt && sndGot(w.alt); return '<button class="w ' + cls(w.avg) + '" data-act="pron-say" data-w="' + esc(w.w) + '" lang="en" aria-label="Послушать образец: ' + esc(w.w) + '">' + esc(w.w) + (g ? ' <small lang="ru">вышло ' + esc(g) + '</small>' : '') + '</button>'; }).join('') + '</div>' : '');
 }
@@ -3077,11 +3159,11 @@ function pronSounds() {
   const s = T.pron; if (!s) return '';
   const weak = pronWeak(s);
   let h = '<h2>Звуки</h2>'; const keys = [];
-  if (!weak.length) h += '<div class="card ok-card"><b>Ни один звук не проседает</b><p class="muted small" style="margin:4px 0 0">' + (s.idx >= 85 ? 'Держи планку в следующем звонке.' : 'Промахи есть, но по одному в разных звуках. Поговори подольше, тогда станет видно, какой повторяется.') + '</p></div>';
+  if (!weak.length) h += '<div class="card ok-card"><b>Ни один звук не проседает</b><p class="muted small" style="margin:4px 0 0">' + (s.idx >= 85 ? 'Держи планку в следующем звонке.' : 'Типичных для акцента замен почти нет, или они по одной в разных звуках. Поговори подольше, тогда станет видно, какая повторяется.') + '</p></div>';
   else h += '<div class="ecards">' + weak.map(x => {
     const tip = PH_TIP[x.p] || (x.p.length > 1 && x.p.endsWith('r') ? PH_TIP.r : '');
     const c = x.e == null ? cls(x.avg) : pronRate(x) >= 0.25 ? 'bad' : 'mid', ok = x.e == null ? x.avg : Math.round(100 * (1 - pronRate(x)));
-    return '<div class="scard"><div class="scard-top"><div class="scard-t">' + esc(sndName(x.p)) + '</div><span class="pill ' + c + '">' + (x.e == null ? x.avg : 'мимо ' + x.e + ' из ' + x.n) + '</span></div>'
+    return '<div class="scard"><div class="scard-top"><div class="scard-t">' + esc(sndName(x.p)) + '</div><span class="pill ' + c + '">' + (x.e == null ? x.avg : 'мимо ' + x.e + ' из ' + (x.m || x.n)) + '</span></div>'
       + '<div class="meter"><i class="' + c + '" style="width:' + Math.max(6, ok) + '%"></i></div>'
       + pronWords(x, keys)
       + (tip ? '<p class="how">' + esc(tip) + '</p>' : '') + '</div>';
@@ -3094,7 +3176,7 @@ function pronSounds() {
 function pronSession() {
   const s = T && T.pron, q = [];
   if (s) pronWeak(s).slice(0, 3).forEach(x => {
-    const l = pronLesson(x.p), mine = x.words.filter(w => w.avg < 80 && !/ /.test(w.w)).slice(0, 4).map(w => w.w);
+    const l = pronLesson(x.p), mine = x.words.filter(w => (w.e != null ? w.e > 0 : w.avg < 80) && !/ /.test(w.w)).slice(0, 4).map(w => w.w);
     if (mine.length >= 2) q.push(l ? { kind:'words', lesson:l.id, text:mine.join(', '), mk:mine.join(', ') } : { kind:'custom', text:mine.join(', ') });
     if (l) { const it = itemsOf(l), off = seen(l); q.push(...rot(it.words, 1, off), ...rot(it.pairs, 1, off), ...rot(it.phrases, 2, off)); }
   });
@@ -3107,7 +3189,7 @@ function pronSession() {
 const soundLessons = () => LESSONS.filter(l => !l.pack && !l.pro && l.ph && l.ph.length);
 /* звук закрыт, когда оценка 85+ держится хотя бы на 40 замерах: три удачные фразы ещё не результат */
 const closedSounds = () => soundLessons().filter(l => { const v = lessonScore(l), n = l.ph.reduce((a, p) => a + ((S.ph[p] || {}).n || 0), 0); return v != null && v >= 85 && n >= 40; }).length;
-const bestIdx = () => (S.calls || []).reduce((m, c) => Math.max(m, c.idx), 0);
+const bestIdx = () => (S.calls || []).reduce((m, c) => (c.words || 0) >= 150 && !c.aq ? Math.max(m, c.idx) : m, 0);   // короткие звонки рекорд не ставят: в них число слишком случайное
 const ACH = [
   { id:'first', n:'Первый подход', d:'Записать первую фразу', g:() => [S.reps, 1] },
   { id:'scan', n:'Разведка', d:'Пройти диагностику', g:() => [S.scans.length, 1] },
@@ -3154,8 +3236,10 @@ function sparkSvg(vals) {
 }
 function progressTop() {
   const calls = S.calls || [], last = calls[calls.length - 1], tot = soundLessons().length, cl = closedSounds();
-  let h = gameCard() + '<div class="card idxcard"><div class="scorerow"><div class="score ' + (last ? idxCls(last.idx) : '') + '">' + (last ? last.idx : '—') + '</div><div><div class="verdict">Индекс акцента</div><div class="muted small">'
-    + (last ? 'последний звонок' + (calls.length > 1 ? ', лучший ' + bestIdx() : '') : 'Появится после звонка репетитору: модель замерит звуки в живой речи.') + '</div></div></div>' + sparkSvg(calls.map(c => c.idx)) + (last ? '<p class="hint" style="margin:8px 0 0">100 = как у американца, около 65 = обычный русский акцент. От звонка к звонку гуляет, смотри на линию, а не на одну цифру.</p>' : '')
+  const lv = pronLevel(), top = lv ? lv.idx : last ? last.idx : null;
+  let h = gameCard() + '<div class="card idxcard"><div class="scorerow"><div class="score ' + (top != null ? idxCls(top) : '') + '">' + (top != null ? top : '—') + '</div><div><div class="verdict">Индекс акцента' + (top != null ? ': ' + pronIdxWord(top) : '') + '</div><div class="muted small">'
+    + (lv ? 'уровень по ' + (lv.calls > 1 ? lv.calls + ' последним звонкам' : 'одному звонку') + ', ' + lv.words + ' ' + plural(lv.words, 'слово', 'слова', 'слов') + (last ? ' · последний звонок ' + last.idx : '') : last ? 'последний звонок' : 'Появится после звонка репетитору: модель замерит звуки в живой речи.') + '</div></div></div>' + sparkSvg(calls.map(c => c.idx))
+    + (last ? '<p class="hint" style="margin:8px 0 0">100 = как американец в живом разговоре. Считаются только замены, которые выдают русский акцент: «и» вместо короткого i (gym как «джиим»), «оу» вместо «оо», глухой конец слова, th как с или т. Один звонок меряет с разбросом около ±7, поэтому главное число здесь собрано по нескольким звонкам.</p>' : '')
     + '<div class="goal-row"><span>Звуков закрыто</span><b>' + cl + ' из ' + tot + '</b></div><div class="bar"><i style="width:' + Math.round(100 * cl / Math.max(1, tot)) + '%"></i></div><div class="muted small" style="margin-top:6px">Звук закрыт, когда его оценка держится на 85 и выше.</div></div>';
   const got = ACH.filter(a => (S.ach || {})[a.id]).length;
   h += '<h2>Ачивки <span class="muted" style="font-size:.7em">' + got + ' из ' + ACH.length + '</span></h2><div class="achs">' + ACH.map(a => { const on = !!(S.ach || {})[a.id], [v, goal] = a.g();
@@ -3307,7 +3391,8 @@ function gameOnResult(item, R) {
 function gameOnCall(min, s) {
   gameInit(); const bonus = dayBonus(); let n = addXp(Math.min(120, min * 4));
   let rec = false, gap = 0;
-  if (s) { n += addXp(Math.round(s.idx / 4)); const best = S.rec.idx || 0; if (s.idx > best) { if (best) { rec = true; n += addXp(50); } S.rec.idx = s.idx; } else gap = best - s.idx; }
+  if (s) { n += addXp(Math.round(s.idx / 4)); const best = S.rec.idx || 0, fair = (s.words || 0) >= 150 && !(s.aq && s.aq.bad);   // короткий или гулкий звонок рекорд не ставит
+    if (!fair) gap = 0; else if (s.idx > best) { if (best) { rec = true; n += addXp(50); } S.rec.idx = s.idx; } else gap = best - s.idx; }
   if (min >= 3) questBump('call3', 3, true);
   return { n:n + bonus, rec, gap, best:S.rec.idx || 0 };
 }
@@ -3375,7 +3460,7 @@ const GAME_ACT = {
    Всё, что нужно, чтобы разобрать звонок без скриншотов: что услышало распознавание (со степенью уверенности по словам),
    что ответила модель целиком и что из этого прозвучало, какая была скрытая пометка, какие правки показаны и какие отброшены,
    задержки по шагам, замер звуков по кускам и сами куски речи ученика. Хранится только в памяти вкладки до её закрытия. */
-const BUILD = '2026-12-22 18:34 UTC';
+const BUILD = '2026-12-22 19:28 UTC';
 const CallLog = {
   ev:[], clips:[], t0:0, bytes:0, CAP:16000 * 2 * 60 * 8, full:false,     // звук: до 8 минут речи ученика
   start() { this.ev = []; this.clips = []; this.t0 = performance.now(); this.bytes = 0; this.full = false; },
