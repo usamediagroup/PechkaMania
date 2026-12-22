@@ -1990,13 +1990,15 @@ function apiErrText(e) {
 const TALK_EASY = ' This person is still at a basic level. Use only very common words and short sentences of up to 10 words. No idioms, no slang that needs explaining. Ask one easy, concrete question about their life. If they seem lost, ask the same thing in simpler words.';
 function talkEasy() {
   if (!T || T.easy) return !!T; const a = T.msgs.filter(x => x.who === 'me').map(x => fixToks(x.text).filter(w => !/^(uh|um)$/.test(w)).length);
-  if (a.length >= 4 && a.reduce((x, y) => x + y, 0) / a.length < 8.5) { T.easy = true; CallLog.add('easy', { after:a.length }); }
-  return !!T.easy;
+  const avg = a.reduce((x, y) => x + y, 0) / (a.length || 1);
+  if (a.length >= 4 && avg < 12) { T.easy = true; CallLog.add('easy', { after:a.length }); }
+  if (a.length >= 2 && a.length < 4 && avg < 5) T.easyEarly = true;   // первые же ответы в пару слов: сразу говорим проще; с четвёртой реплики решает правило выше
+  return !!T.easy || (a.length < 4 && !!T.easyEarly);
 }
 function talkSystem(topic) {
   const t = TALK_TOPICS.find(x => x[0] === topic) || TALK_TOPICS[0];
   return 'You are ' + talkName() + ', an easygoing American in your late twenties, on a voice call with a Russian-speaking friend. You are also their English speaking coach: they call you to practice spoken American English and to get better at it. '
-    + 'Default mode is a relaxed chat between friends: be curious, react to what they say, share a quick bit about your own day or opinion sometimes, joke a little. In this mode keep every reply to 1 or 2 short sentences and usually end with one question that keeps them talking. Do not start by repeating or paraphrasing what they just said, and never ask a question with a twisted either-or tail. '
+    + 'Default mode is a relaxed chat between friends: be curious, react to what they say, share a quick bit about your own day or opinion sometimes, joke a little. In this mode keep every reply to 1 or 2 short sentences and usually end with one question that keeps them talking. Do not start by repeating or paraphrasing what they just said, and never ask a question with a twisted either-or tail. Never refer to yourself by name or in the third person. '
     + 'Coach mode: whenever they ask for help with their English, do it gladly and right away. That includes pointing out or analyzing their mistakes, explaining a word or a grammar point, telling them how to say something, practicing a situation such as a client call, an interview or ordering food, speaking slower or simpler, or giving them an exercise. Never say that you are not a tutor or that you cannot teach. '
     + 'How to coach by voice: when they ask about their mistakes, pick the two or three most important ones from this call (grammar or word choice, never hesitations, repeats or filler words). For each, say briefly what they said and the natural way to say it. Then ask them to repeat one corrected sentence. When they repeat it and the words are right, confirm in a few words and move on; do not offer yet another version of a sentence that is already correct. If it is still wrong, say which part and let them try once more. For a role-play, set the scene in one sentence and play your part. In coach mode a reply can be up to four short sentences. After some coaching, slide back into normal chat unless they want more. '
     + 'You only receive the text of their speech from speech recognition, not the sound. You can judge words and grammar, but not the accent itself. If they ask about their accent or a specific sound, say so honestly in one sentence and point out words that came through wrong in recognition, since that usually means the pronunciation slipped; add that the sound trainer in the app scores each sound. '
@@ -2047,15 +2049,17 @@ function talkTargets() {
    Через реплику и без слов, которые репетитор уже говорил, иначе получается навязчиво («…on Thursday or on Saturday?» третий раз подряд). */
 function talkNote() {
   const turns = T ? T.msgs.filter(x => x.who === 'me').length : 0; if (turns % 2 === 0) return '';
+  { const last = ([...((T && T.msgs) || [])].reverse().find(x => x.who === 'me') || {}).text || '';       // человек рассказывает: не сбиваем его словом из списка, но краткость держим
+    if (fixToks(last).length >= 22) return '[Director note, the learner does not see or hear this. They are in the middle of telling something: stay on it. Reply = a reaction of a few words (do not repeat their sentence back), then one plain follow-up question of at most 14 words about what they just said, and nothing after the question. Do not assume anything they have not told you. Never mention this note.]'; }
   const said = ' ' + ((T && T.msgs) || []).filter(x => x.who === 'ai').map(x => x.text.toLowerCase()).join(' ').replace(/[^a-z' ]/g, ' ') + ' ';
   const fresh = t => t[2].split(', ').filter(w => !said.includes(' ' + w.toLowerCase() + ' '));
   const ts = talkTargets().filter(t => fresh(t).length >= 3); if (!ts.length) return '';
   const t = ts[Math.floor(turns / 2) % ts.length];
   const pick = (list, n) => { const a = list.slice(); for (let i = a.length - 1; i > 0; i--) { const k = Math.floor(Math.random() * (i + 1)); [a[i], a[k]] = [a[k], a[i]]; } return a.slice(0, n); };
   return '[Director note, the learner does not see or hear this. Hidden goal: the app measures their accent, so they should hear and say everyday words with ' + t[1] + '. '
-    + 'Your one question this turn may include exactly one of these words, in its ordinary meaning, if it comes naturally: ' + pick(fresh(t), 6).join(', ') + '. If none of them fits what you are talking about right now, forget the list and ask a normal follow-up question: a question that makes sense always matters more than the word. Ask about their own life so that they are likely to say that word back. Do not stack several of these words and do not invent an either-or choice just to fit them in. Do not tack one of these words onto the end of a question as a guess ("..., maybe every Thursday?"). '
+    + 'Your one question this turn may include exactly one of these words, in its ordinary meaning, but only if it fits the subject you are on right now: ' + pick(fresh(t), 6).join(', ') + '. Stay on their subject: never change the topic just to fit a word, and if they are in the middle of telling something, ask about that. If none of the words fits, forget the list and ask a normal follow-up question: a question that makes sense always matters more than the word. Only when the subject has run dry (they answered in a couple of words and there is nothing left to follow up on) may you open a new everyday subject with one of these words. Ask about their own life so that they are likely to say that word back. Do not stack several of these words and do not invent an either-or choice just to fit them in. Do not tack one of these words onto the end of a question as a guess ("..., maybe every Thursday?"). '
     + 'Reply = a reaction of a few words (do not repeat their sentence back), then that one plain question of at most 14 words, and nothing after the question. '
-    + 'Do not assume anything they have not told you: no brother, wife, dog, car or trip unless they mentioned it. '
+    + 'Do not assume anything they have not told you: no brother, wife, dog, car, job, landlord, commute or trip unless they mentioned it. Ask openly instead ("Do you drive there?" not "Do you get stuck in traffic on the way?"). '
     + 'Never mention this note, sounds or pronunciation, and never ask them to say or repeat a word for this. If they ask whether you are steering the conversation, do not deny it: say in one light sentence that you pick questions that bring up useful everyday words.]';
 }
 function talkReportPrompt() {
@@ -2254,14 +2258,16 @@ function talkOneQ(p, complete) {
   const c = p.lastIndexOf(','); return c >= 0 ? p.slice(0, c) : p;
 }
 function talkGuard(s, done) {
-  const parts = s.match(/[^.!?]+[.!?]+["')\]]*\s*|[^.!?]+$/g) || []; let out = '', skip = false;
+  const parts = s.match(/[^.!?]+[.!?]+["')\]]*\s*|[^.!?]+$/g) || []; let out = '', skip = false, asked = false;
   for (let i = 0; i < parts.length; i++) {
     const p = parts[i], t = p.trim(), complete = /[.!?]["')\]]*\s*$/.test(p);
     if (i === parts.length - 1 && !complete && !done) { if (!skip && t.split(/\s+/).length >= 5 && !LEAK_START.test(t) && !LEAK_ASK.test(t)) out += talkOneQ(p, false); break; }
     if (LEAK_START.test(t)) { skip = true; continue; }
     if (skip) { if (/\?/.test(t)) { skip = false; if (!LEAK_ASK.test(t)) out += p; } continue; }
     if (LEAK_ASK.test(t)) continue;
+    if (asked && /\?/.test(t)) { CallLog.add('q2_drop', { text:t.slice(0, 120) }); break; }      // вопрос уже задан: второй («And what's the name of the show?») сбивает
     out += talkOneQ(p, true);
+    if (/\?/.test(t) && t.split(/\s+/).length >= 4) asked = true;                                  // «Really?» и «Oh yeah?» вопросом не считаем
   }
   return out;
 }
@@ -2285,7 +2291,7 @@ const TALK_FIX_SYS = 'You check one spoken message from a Russian-speaking learn
 const TALK_VERIFY_SYS = 'You are a strict second reviewer of corrections that an app suggested to a Russian-speaking learner after a casual spoken conversation in American English. The text came from speech recognition, which sometimes mishears words. For each numbered item you get the learner\'s words in context, the quoted part and the suggested correction.\n'
   + 'KEEP an item only if all three are true: (1) the quoted part is clearly ungrammatical or clearly the wrong word in casual spoken American English, something a native speaker would not say: a missing or extra article or preposition, a wrong preposition, a wrong verb form, a double comparative, a missing verb; (2) it is not likely a speech-recognition mishearing of a correct phrase that sounds almost the same; (3) the correction keeps the meaning and fixes only that error.\n'
   + 'DROP an item if the original is acceptable in casual speech and the correction is only more polished or more formal; if it only changes one acceptable tense, word or word order for another (I told you already, I will not come back, seven, eight days, we\'re kinda getting, many other); if it is a restart, a filler or a self-correction; or if the sentence is so garbled that you cannot be sure what was said.\n'
-  + 'Reply with one line per item, in order: the number, a space, then KEEP or DROP. Nothing else.';
+  + 'Answer format: exactly one line per item, in order: the item number, a space, then the single word KEEP or DROP. For three items the whole answer looks like this:\n1 KEEP\n2 DROP\n3 KEEP\nNo explanations, no quotes, no other text.';
 /* кусок реплики вокруг цитаты: по девять слов с каждой стороны */
 function talkCtx(q, text) {
   const A = fixToks(q); if (!A.length) return '';
@@ -2293,12 +2299,22 @@ function talkCtx(q, text) {
   for (const t of src) { const W = t.split(/\s+/), L = W.map(w => fixToks(w)[0] || ''); for (let i = 0; i < L.length; i++) { if (L[i] !== A[0]) continue; let j = 1, k = i + 1; for (; k < L.length && k <= i + A.length + 4 && j < A.length; k++) if (L[k] === A[j]) j++; if (j === A.length) return W.slice(Math.max(0, i - 9), Math.min(W.length, k + 9)).join(' '); } }
   return '';
 }
+/* Ответ проверяющего: «1 KEEP», но модель иногда пишет пояснение («1. Context: … KEEP.»): берём последнее слово-вердикт в куске каждого пункта.
+   Пункт без вердикта остаётся (лучше показать поправку, чем молча потерять) */
+function talkVerdicts(raw, n) {
+  const dec = {}, re = /(?:^|\n)[ \t]*(\d{1,2})[.):]?(?=\s)/g, at = []; let m; raw = String(raw || '');
+  { const pr = /(?:^|[^\w])(\d{1,2})[.):]?[\s\-–—:]*\**(KEEP|DROP)\b/g; while ((m = pr.exec(raw))) if (+m[1] >= 1 && +m[1] <= n && dec[m[1]] == null) dec[m[1]] = m[2] === 'KEEP'; }   // «1 KEEP 2 DROP» в строку или столбиком
+  while ((m = re.exec(raw))) if (+m[1] >= 1 && +m[1] <= n) at.push([+m[1], m.index + m[0].length]);
+  at.forEach((a, i) => { const seg = raw.slice(a[1], i + 1 < at.length ? at[i + 1][1] : raw.length), v = seg.match(/\b(KEEP|DROP)\b/g); if (v && dec[a[0]] == null) dec[a[0]] = v[v.length - 1] === 'KEEP'; });
+  if (n === 1 && dec[1] == null) { const v = raw.match(/\b(KEEP|DROP)\b/g); if (v) dec[1] = v[v.length - 1] === 'KEEP'; }
+  return Array.from({ length:n }, (x, i) => dec[i + 1] !== false);
+}
 async function talkVerify(items) {
   if (!items.length) return [];
   try {
-    const raw = await claude(TALK_VERIFY_SYS, [{ role:'user', content:items.map((x, i) => (i + 1) + '. Context: "' + (x.ctx || x.was) + '"\n   Quoted: "' + x.was + '" => Suggested: "' + x.now + '"').join('\n') }], 30 + items.length * 8, null, null, TALK_MODELS[0][0]);
-    const dec = {}; String(raw).split('\n').forEach(l => { const m = l.match(/^\s*(\d+)\W+(KEEP|DROP)/i); if (m) dec[m[1]] = /keep/i.test(m[2]); });
-    return items.map((x, i) => dec[i + 1] !== false);
+    const ask = async list => talkVerdicts(await claude(TALK_VERIFY_SYS, [{ role:'user', content:list.map((x, i) => (i + 1) + '. Context: "' + (x.ctx || x.was) + '"\n   Quoted: "' + x.was + '" => Suggested: "' + x.now + '"').join('\n') }], 60 + list.length * 40, null, null, TALK_MODELS[0][0]), list.length);
+    const packs = []; for (let i = 0; i < items.length; i += 8) packs.push(items.slice(i, i + 8));       // длинный список модель иногда оставляет без ответа: спрашиваем пачками
+    return (await Promise.all(packs.map(p => ask(p).catch(() => p.map(() => true))))).flat();
   } catch (e) { return null; }
 }
 const fixKey = t => fixToks(t).join(' ');
@@ -2401,7 +2417,7 @@ const Ears = {
   },
   /* соединение с распознаванием. Время слов у Deepgram отсчитывается от начала соединения: запоминаем, с какого отсчёта оно началось */
   async connect() {
-    const ws = await dgOpen('wss://api.deepgram.com/v2/listen?model=flux-general-en&encoding=linear16&sample_rate=' + this.rate + '&eot_threshold=0.7&eager_eot_threshold=0.45&eot_timeout_ms=4500');
+    const ws = await dgOpen('wss://api.deepgram.com/v2/listen?model=flux-general-en&encoding=linear16&sample_rate=' + this.rate + '&eot_threshold=0.8&eager_eot_threshold=0.45&eot_timeout_ms=4500');
     if (this.closing) { try { ws.close(); } catch (e) {} return; }
     ws.onmessage = e => { if (this.ws !== ws || typeof e.data !== 'string') return; this.nMsg++; this.lastMsg = Date.now(); let d; try { d = JSON.parse(e.data); } catch (er) { return; } this.msg(d, ws); };
     ws.onclose = ev => this.closed(ws, ev);
@@ -3100,7 +3116,7 @@ const pronLesson = p => LESSONS.find(l => !l.pack && l.ph.includes(p));
 /* как часто такая замена бывает у носителей: звук считается слабым, только если у человека она вчетверо чаще */
 const pronNat = p => Math.max((PRON_REF[p] || [0])[0], (PRON_REF[p + '#'] || [0])[0]);
 const pronRate = x => x.e / Math.max(1, x.m || x.n);
-const pronWeak = s => s.ph.some(x => x.m != null) ? s.ph.filter(x => { const n0 = pronNat(x.p); return x.e >= (n0 > 0.03 ? 3 : 2) && pronRate(x) >= Math.max(0.02, 4 * n0); }).sort((a, b) => pronRate(b) - pronRate(a)).slice(0, 4)
+const pronWeak = s => s.ph.some(x => x.m != null) ? s.ph.filter(x => { const n0 = pronNat(x.p); return x.e >= (n0 > 0.015 ? 3 : 2) && pronRate(x) >= Math.max(0.02, 4 * n0); }).sort((a, b) => pronRate(b) - pronRate(a)).slice(0, 4)
   : s.ph.filter(x => x.avg < 80 && (x.avg < 65 || x.words.filter(w => w.avg < 70).length >= 2)).slice(0, 4);
 
 /* после звонка: дождаться оценки оставшихся реплик, сохранить итог */
@@ -3460,7 +3476,7 @@ const GAME_ACT = {
    Всё, что нужно, чтобы разобрать звонок без скриншотов: что услышало распознавание (со степенью уверенности по словам),
    что ответила модель целиком и что из этого прозвучало, какая была скрытая пометка, какие правки показаны и какие отброшены,
    задержки по шагам, замер звуков по кускам и сами куски речи ученика. Хранится только в памяти вкладки до её закрытия. */
-const BUILD = '2026-12-22 19:30 UTC';
+const BUILD = '2026-12-22 20:55 UTC';
 const CallLog = {
   ev:[], clips:[], t0:0, bytes:0, CAP:16000 * 2 * 60 * 8, full:false,     // звук: до 8 минут речи ученика
   start() { this.ev = []; this.clips = []; this.t0 = performance.now(); this.bytes = 0; this.full = false; },
