@@ -909,6 +909,7 @@ const HET = (a, b) => ({ [a]:[b], [b]:[a] });
 const WORD_ACC = {
   because:{ 'ʌ':['ɔ','ɔː','ɑː'] }, "don't":{ 'oʊ':['o','ɔ','ɔː','ɑː','ʌ','ə'] }, "won't":{ 'oʊ':['o','ɔ','ɔː','ʌ'] },
   wednesday:{ 'z':['s'] }, visa:{ 'z':['s'] }, birthday:{ 'θ':['t','d'] }, today:{ 'ə':['uː','ʊ'] }, tomorrow:{ 'ə':['uː','ʊ'] }, tonight:{ 'ə':['uː','ʊ'] }, together:{ 'ə':['uː','ʊ'] },
+  "wasn't":{ 'ʌ':['ɑː','ɑ'] }, was:{ 'ʌ':['ɑː','ɑ'] }, what:{ 'ʌ':['ɑː','ɑ'] },
   gotta:{ 'ə':['uː','ʌ'] }, kinda:{ 'ə':['uː','ʌ'] }, wanna:{ 'ə':['uː','ʌ'] }, gonna:{ 'ə':['uː','ʌ'] },
   live:HET('ɪ','aɪ'), lived:HET('ɪ','aɪ'), lives:HET('ɪ','aɪ'), wind:HET('ɪ','aɪ'), read:{ 'iː':['ɛ'], 'ɛ':['iː','i'] }, lead:{ 'iː':['ɛ'], 'ɛ':['iː','i'] },
   close:HET('s','z'), use:HET('s','z'), house:HET('s','z'), bow:HET('oʊ','aʊ'), tear:{ 'ɪɹ':['ɛɹ'], 'ɛɹ':['ɪɹ'] }
@@ -974,25 +975,36 @@ async function prepare(text, phonemize, vocab) {
   const tokenize = makeTokenizer(vocab);
   const clean = text.replace(/[“”]/g, '"').replace(/[’‘]/g, "'");
   const words = clean.split(/\s+/).map(w => w.replace(/^[^A-Za-z0-9']+|[^A-Za-z0-9']+$/g, '')).filter(Boolean);
-  const chunks = (await phonemize(clean)).join(' ').split(/\s+/).filter(Boolean).map(c => ({ ipa:c, toks:tokenize(c) })).filter(c => c.toks.length);
+  const cut = async t => (await phonemize(t)).join(' ').split(/\s+/).filter(Boolean).map(c => ({ ipa:c, toks:tokenize(c) })).filter(c => c.toks.length);
+  let chunks = await cut(clean);
   let groups; // groups[j] = слова текста, попавшие в j-й кусок espeak
-  if (chunks.length === words.length) groups = words.map(w => [w]);
+  // espeak и склеивает слова (out of → aʊɾəv), и делит одно слово на несколько (TikTok → tɪk tɑk, 25 → twenty five).
+  // Если число кусков не сошлось или в тексте есть слова, которые он может поделить, раскладываем по числу звуков.
+  if (chunks.length === words.length && !/[$€£%#&]/.test(clean) && !words.some(w => /\d|[a-z][A-Z]|[A-Z]{2}|[-.&]/.test(w))) groups = words.map(w => [w]);
   else {
-    // espeak иногда склеивает слова (out of → aʊɾəv). Делим слова по кускам по числу звуков.
     const iso = [];
-    for (const w of words) { const p = (await phonemize(w)).join(' ').replace(/\s+/g, ''); iso.push(Math.max(1, tokenize(p).length)); }
-    const n = words.length, m = chunks.length, INF = 1e9;
-    const pre = [0]; for (const c of iso) pre.push(pre[pre.length - 1] + c);
-    const dp = Array.from({ length:m + 1 }, () => new Array(n + 1).fill(INF)), bk = Array.from({ length:m + 1 }, () => new Array(n + 1).fill(-1));
+    // «$50» espeak читает вместе со значком, поэтому звуки слова считаем по исходной записи
+    const rawW = clean.split(/\s+/).filter(w => w.replace(/^[^A-Za-z0-9']+|[^A-Za-z0-9']+$/g, ''));
+    for (let i = 0; i < words.length; i++) iso.push(await cut(/[$€£%#]/.test(rawW[i]) ? rawW[i] : words[i]));
+    const n = words.length, m = chunks.length, INF = 1e9, len = iso.map(c => Math.max(1, c.reduce((a, x) => a + x.toks.length, 0)));
+    const pre = [0]; for (const c of len) pre.push(pre[pre.length - 1] + c);
+    const dp = Array.from({ length:m + 1 }, () => new Array(n + 1).fill(INF)), bk = Array.from({ length:m + 1 }, () => new Array(n + 1).fill(null));
     dp[0][0] = 0;
-    for (let j = 1; j <= m; j++) for (let i = j; i <= n; i++) for (let k = j - 1; k < i; k++) {
-      if (dp[j - 1][k] >= INF) continue;
-      const cost = dp[j - 1][k] + Math.abs((pre[i] - pre[k]) - chunks[j - 1].toks.length);
-      if (cost < dp[j][i]) { dp[j][i] = cost; bk[j][i] = k; }
+    const step = (j, i, c, k) => { // c кусков ↔ k слов
+      if (j < c || i < k || dp[j - c][i - k] >= INF) return;
+      let t = 0; for (let q = j - c; q < j; q++) t += chunks[q].toks.length;
+      const cost = dp[j - c][i - k] + Math.abs(pre[i] - pre[i - k] - t) + (c > 1 || k > 1 ? 0.1 : 0);
+      if (cost < dp[j][i]) { dp[j][i] = cost; bk[j][i] = [c, k]; }
+    };
+    for (let j = 1; j <= m; j++) for (let i = 1; i <= n; i++) { for (let k = 1; k <= Math.min(i, 5); k++) step(j, i, 1, k); for (let c = 2; c <= iso[i - 1].length; c++) step(j, i, c, 1); }
+    if (dp[m][n] < INF) {
+      const out = []; groups = [];
+      for (let j = m, i = n; j > 0;) { const [c, k] = bk[j][i], cs = chunks.slice(j - c, j); out.unshift({ ipa:cs.map(x => x.ipa).join(''), toks:cs.flatMap(x => x.toks) }); groups.unshift(words.slice(i - k, i)); j -= c; i -= k; }
+      chunks = out;
+    } else { // не разложилось: берём каждое слово отдельно, так звуки точно останутся у своих слов
+      chunks = []; groups = [];
+      words.forEach((w, i) => { if (iso[i].length) { chunks.push({ ipa:iso[i].map(x => x.ipa).join(''), toks:iso[i].flatMap(x => x.toks) }); groups.push([w]); } else if (groups.length) groups[groups.length - 1].push(w); });
     }
-    groups = new Array(m); let i = n;
-    if (m > n || dp[m][n] >= INF) groups = chunks.map((c, j) => [words[Math.min(j, n - 1)] || c.ipa]);
-    else for (let j = m; j >= 1; j--) { const k = bk[j][i]; groups[j - 1] = words.slice(k, i); i = k; }
   }
   const units = [], outWords = [];
   const inV = xs => xs.filter(x => x in vocab);
@@ -1016,6 +1028,7 @@ async function prepare(text, phonemize, vocab) {
       if (t.tok === 'z' && next && next.tok === 'd') acc.push('s');                // Thursday, Tuesday, Wednesday
       if (t.tok === 'ɪ' && !t.stress) acc.push('i','iː');                          // everything, video: безударная «и» тянется
       if (t.tok === 'i' && !t.stress && next && !next.vowel) acc.push('ə');        // beautiful, easily
+      if ((t.tok === 'u' || t.tok === 'uː' || t.tok === 'ʊ') && !t.stress && next && /^(ə|əl|ɐ)$/.test(next.tok)) acc.push('ə','w');   // actually, usually: «экчэли»
       if (t.tok === 'ə' && last) acc.push('ɚ');                                    // Stella, visa перед паузой: модель слышит призвук
       if (t.tok === 'ə' && !t.stress && next && next.tok === 'n') acc.push('n̩');   // garden, station: гласная уходит в n
       if (t.tok === 'ə' && !t.stress && next && next.tok === 'l') acc.push('əl');
@@ -2124,6 +2137,7 @@ function talkFixParse(raw, user, lc) {
   let j = 0; for (const w of U) if (j < A.length && w === A[j]) j++;
   if (user != null && j < A.length) return null;                                             // цитаты нет в реплике
   const gone = A.filter(w => !B.includes(w)), added = B.filter(w => !A.includes(w));
+  if (user != null && U[0] === 'now' && A[0] === 'now') return null;                         // «No, it was…» записалось как «Now it was…»
   if (gone.length && !added.length && gone.every(w => FIX_FILL.has(w))) return null;          // убрали только слова-паразиты
   if ((lc || []).some(w => gone.includes(w))) return null;                                    // распознавание само не уверено в этом слове
   // сам поправился дальше в той же реплике: новые слова правки идут у него подряд после ошибки («spends spends in… spend the night»)
@@ -2240,7 +2254,7 @@ const TALK_DRILL = /\b(repeat after me|say it|try saying|try it again|try again|
 /* Правка под репликой: отдельный короткий запрос, чтобы репетитор сам об ошибках не думал и не говорил о них вслух */
 const TALK_FIX_SYS = 'You check one spoken message from a Russian-speaking learner of English. It was transcribed by speech recognition, which often mishears similar-sounding words and endings. Reply with exactly one line and nothing else. '
   + 'If the message has a clear grammar or word-choice mistake that cannot be a mishearing — a missing or extra word (article, preposition, auxiliary verb), wrong word order, or a clearly different wrong word or verb form (go for went, much for many) — reply in this format: <the wrong words exactly as said, at most 8 words> => <the corrected words>. Otherwise reply: none. '
-  + 'One mistake only, the most important. Never swap one correct option for another (that/the/this, attend/go, a/one): it must be wrong as said. Reply none for hesitations, restarts, repeated words, fillers, slang, swearing, casual spoken forms (gonna, kinda, gotta, me and my friend), unfinished sentences, names, places, brands and style. If an odd word could be a mishearing of a similar-sounding correct word (grinded for grinding, leave for live, he\'s for it\'s), reply none. Never improve a sentence that is already correct. No explanations, no quotes.';
+  + 'One mistake only, the most important. Never swap one correct option for another (that/the/this, attend/go, a/one): it must be wrong as said. Reply none for hesitations, restarts, repeated words, fillers, slang, swearing, casual spoken forms (gonna, kinda, gotta, me and my friend), unfinished sentences, names, places, brands and style. If an odd word could be a mishearing of a similar-sounding correct word (grinded for grinding, leave for live, he\'s for it\'s), reply none. "Now" at the start of an answer is usually a misheard "No": reply none about it. Never change a tense that fits the story they are telling. Never improve a sentence that is already correct. No explanations, no quotes.';
 async function talkFixCheck(msg, id) {
   try {
     if (!msg || msg.fix || fixToks(msg.text).length < 5) return;
@@ -2601,7 +2615,7 @@ function talkEars(id) {
         words:ev === 'EndOfTurn' ? (words || []).map(w => [w.word, w.confidence == null ? null : +(+w.confidence).toFixed(2), +(+w.start).toFixed(2), +(+w.end).toFixed(2)]) : undefined });
       const busy = T.state === 'speak' || T.state === 'think';
       const said = T.reply && T.reply.ai ? T.reply.ai.text : (T.reply ? talkSpeakable(T.reply.full, true) : '');
-      if (ev === 'StartOfTurn') Mouth.ready(T.voice).catch(() => {});
+      if (ev === 'StartOfTurn') { T.turnAt = Date.now(); Mouth.ready(T.voice).catch(() => {}); }
       if (busy) {
         // репетитор говорит или готовит ответ: перебиваем только настоящей речью
         if (ev === 'StartOfTurn' && T.state === 'speak') { Mouth.duck(true); clearTimeout(duckT); duckT = setTimeout(() => Mouth.duck(false), 2500); }
@@ -2622,7 +2636,7 @@ function talkEars(id) {
       } else if (ev === 'EagerEndOfTurn') {
         if (transcript && !T.draft && !talkTailEcho(transcript)) T.draft = talkReplyStart(transcript, true);
       } else if (ev === 'EndOfTurn') {
-        if (!transcript.trim() || talkTailEcho(transcript)) { if (T.draft) { T.draft.cancel(); T.draft = null; } T.hearing = false; T.live = ''; talkPaint(); return; }
+        if (!transcript.trim() || talkTailEcho(transcript)) { CallLog.add('echo_drop', { text:transcript, said:(T.lastSaid || '').slice(-120) }); if (T.draft) { T.draft.cancel(); T.draft = null; } T.hearing = false; T.live = ''; talkPaint(); return; }
         T.lastWords = words; talkCommit(transcript);
       }
     },
@@ -2632,7 +2646,15 @@ function talkEars(id) {
   };
 }
 /* хвост собственной фразы репетитора, пойманный микрофоном сразу после неё */
-function talkTailEcho(transcript) { return !!(T.spokeAt && Date.now() - T.spokeAt < 4000 && T.lastSaid && talkEcho(talkToks(transcript), T.lastSaid)); }
+const TALK_ANS = /^(yeah|yes|yep|yup|no|nope|nah|right|exactly|sure|ok|okay|i|my|we|well|uh|um)$/;
+function talkTailEcho(transcript) {
+  if (!(T.spokeAt && Date.now() - T.spokeAt < 4000 && T.lastSaid)) return false;
+  if (T.turnAt && T.turnAt - T.spokeAt > 950) return false;                                   // начал говорить, когда репетитор уже давно молчал
+  const k = talkToks(transcript), s = new Set(talkToks(T.lastSaid)); if (!talkEcho(k, T.lastSaid)) return false;
+  // «Yeah, the Glencoe» в ответ на «the Glencoe, you mean?»: начинается с ответа, которого репетитор не говорил, или заметная часть слов новая. Это человек
+  if (k.length && ((TALK_ANS.test(k[0]) && !s.has(k[0])) || k.filter(x => s.has(x)).length / k.length < 0.75)) return false;
+  return true;
+}
 
 /* Экран не гаснет, пока идёт звонок (Wake Lock: Safari 16.4+, Chrome). После сворачивания замок слетает: берём заново. */
 let talkLock = null;
@@ -2650,7 +2672,7 @@ async function talkCall() {
   const sel = $('#talk-topic'); S.tt = sel ? sel.value : (S.tt || 'free'); const vs = $('#talk-voice'); if (vs) S.dvv = vs.value; save();
   const id = Date.now();
   T = { id, topic:S.tt, voice:talkVoice(), msgs:[], state:'connecting', err:'', live:'', hearing:false, reply:null, draft:null, opener:TALK_OPENERS[Math.floor(Math.random() * TALK_OPENERS.length)], memTxt:memBlock() };
-  const ma = memOn() ? memOpener(mDay(new Date(id))) : null; if (ma) T.memAsk = ma.x.id;
+  const ma = memOn() ? memOpener(mDay(new Date(id))) : null; if (ma) T.memAsk = ma.x.id; else if (memNoName()) { T.memName = true; S.memNameN = (S.memNameN || 0) + 1; save(); }
   renderTalk();
   talkAwake(true);
   try { await Promise.all([Ears.start(talkEars(id), talkCall.stream), Mouth.ready(T.voice)]); }
@@ -2815,6 +2837,14 @@ function talkSettings() {
    Итог звонка: индекс акцента и слабые звуки с примерами из его же слов. По ним строится тренировка. */
 const PRON_SKIP = new Set(['uh', 'um', 'uhm', 'hmm', 'hm', 'mhmm', 'mhm', 'mm', 'ah', 'oh', 'er', 'erm', 'huh', 'yeah', 'yep', 'yup', 'nope', 'nah', 'okay', 'ok', 'hey', 'wow', 'oops', 'gonna', 'wanna', 'gotta', 'kinda']);
 const pronKey = w => String(w || '').toLowerCase().replace(/[^a-z']/g, '');
+/* Слово, где не сошлось почти всё, это не акцент: распознавание услышало не то слово или границы съехали */
+function pronMisheard(key, ph) {
+  const real = ph.filter(p => !p.soft), bad = real.filter(p => !p.pass && p.score < 60);
+  if (bad.length >= 3 && bad.length / real.length >= 0.4) return true;
+  if (key === 'because' && ph[0] && ph[0].p === 'b' && ph[0].score < 60) return true;             // «’cause»: так говорят и сами американцы
+  if ((key === 'want' || key === 'wanna') && ph.some(p => p.p === 'ɔ' && /^[ɛe]$/.test(p.alt || ''))) return true;   // сказал went, записалось want
+  return false;
+}
 const Pron = {
   q:[], busy:false, agg:null, waiters:[],
   reset() { this.q = []; this.busy = false; this.agg = { ph:{}, n:0, sum:0, words:0 }; },
@@ -2846,23 +2876,26 @@ const Pron = {
   drain(ms) { return new Promise(res => { if (!this.busy && !this.q.length) return res(); this.waiters.push(res); setTimeout(res, ms || 90000); this.pump(); }); },
   take(fw, R) {
     const a = this.agg; let oi = 0;
-    for (const w of R.words) {
+    for (let wi = 0; wi < R.words.length; wi++) {
+      const w = R.words[wi];
       const parts = w.w.split(' '), grp = fw.slice(oi, oi + parts.length); oi += parts.length;
       if (grp.length < parts.length || pronKey(grp[0].word) !== pronKey(parts[0])) break;      // разметка разошлась с текстом: дальше не доверяем
       if (w.err === 'Omission' || !w.ph.length) continue;
       if (parts.length > 1) continue;                                                             // склеенные служебные слова (for a, out of): границы звуков там ненадёжны
       if (Math.min(...grp.map(g => g.confidence == null ? 1 : g.confidence)) < 0.8) continue;     // распознавание само не уверено в слове (как в разборе ошибок)
-      if (grp.some(g => PRON_SKIP.has(pronKey(g.word)))) continue;
+      if (grp.some(g => PRON_SKIP.has(pronKey(g.word)) || /\d/.test(g.word))) continue;          // числа: неизвестно, как именно он их прочитал
       // имена и названия: с большой буквы не в начале фразы
       const idx = oi - parts.length;
       if (grp.some((g, k) => /^[A-Z]/.test(g.word) && !/^I\b|^I'/.test(g.word) && (idx + k > 0) && !/[.!?]$/.test(fw[idx + k - 1].word))) continue;
       const key = grp.map(g => pronKey(g.word)).join(' ');
+      if (fw[oi] && pronKey(fw[oi].word) === key) continue;                                       // «I I I»: запинка, первый обрывок не судим
+      if (pronMisheard(key, w.ph)) continue;
       a.words++;
       w.ph.forEach(p => {
         if (p.soft || p.pass || p.p === 'ɾ') return;
         const x = a.ph[p.p] || (a.ph[p.p] = { n:0, sum:0, w:{} }); x.n++; x.sum += p.score; a.n++; a.sum += p.score;
         const y = x.w[key] || (x.w[key] = { n:0, sum:0, alt:{} }); y.n++; y.sum += p.score;
-        if (p.score < 60 && p.alt) { y.alt[p.alt] = (y.alt[p.alt] || 0) + 1; if (!y.low || p.score < y.low.s) y.low = { s:p.score, ph:w.ph.map(q => ({ p:q.p, st:q.st ? 1 : 0, alt:q.score < 60 && !q.soft && !q.pass ? q.alt || '' : '' })) }; }
+        if (p.score < 60 && p.alt) { y.alt[p.alt] = (y.alt[p.alt] || 0) + 1; if (!y.low || p.score < y.low.s) y.low = { s:p.score, ph:w.ph.map(q => ({ p:q.p, st:q.st ? 1 : 0, alt:(q === p ? q.score < 60 : q.score < 40) && !q.soft && !q.pass ? q.alt || '' : '' })) }; }
       });
     }
   },
@@ -3235,7 +3268,7 @@ const GAME_ACT = {
    Всё, что нужно, чтобы разобрать звонок без скриншотов: что услышало распознавание (со степенью уверенности по словам),
    что ответила модель целиком и что из этого прозвучало, какая была скрытая пометка, какие правки показаны и какие отброшены,
    задержки по шагам, замер звуков по кускам и сами куски речи ученика. Хранится только в памяти вкладки до её закрытия. */
-const BUILD = '2026-12-22 15:57 UTC';
+const BUILD = '2026-12-22 16:15 UTC';
 const CallLog = {
   ev:[], clips:[], t0:0, bytes:0, CAP:16000 * 2 * 60 * 8, full:false,     // звук: до 8 минут речи ученика
   start() { this.ev = []; this.clips = []; this.t0 = performance.now(); this.bytes = 0; this.full = false; },
@@ -3468,11 +3501,14 @@ function memOpener(now) {
 function memHello(opener) {
   const x = T && T.memAsk && memList().find(y => y.id === T.memAsk);
   const hi = '(The call just connected. Say hi like a friend calling them, a few words only' + (memOn() && memList().length ? ', do not introduce yourself, you already know each other' : ', and say your name') + ', then right away ask';
+  if (!x && T && T.memName) return hi + (memList().length ? ' their name: you have talked before but somehow never got it, joke about that in a few words. One short question, your own casual wording.)' : ' what to call them. One short question, your own casual wording.)');
   if (!x) return hi + ': ' + opener + '? Use your own casual wording.)';
   const w = memWhen(x, mDay(new Date(T.id)));
   if (x.k === 'bday') return hi + ' ' + (w.d === 0 ? 'about their birthday: it is today, so wish them a happy birthday and ask how they are celebrating' : w.d > 0 ? 'what they are doing for their birthday, it is ' + w.en.replace(/^[^,]*, /, '') : 'how their birthday was, ' + w.en) + '. One short question, your own casual wording.)';
   return hi + ' about this thing you remember: "' + x.en + '" [' + w.en + ']. ' + (w.d == null ? 'Ask how it is going with that or whether it has happened yet.' : w.d < 0 ? 'It is over, so ask how it went.' : w.d === 0 ? 'It is today and you do not know if it is over, so ask how it is going.' : 'It has not happened yet, so ask if they are ready or how they feel about it.') + ' One short question, your own casual wording, no exact dates.)';
 }
+/* имени ещё нет в памяти: спросить первым делом, но не больше двух звонков подряд */
+const memNoName = () => memOn() && !memList().some(x => x.k === 'core' && /\bname\b|\bcalled\b/i.test(x.en)) && (S.memNameN || 0) < 2;
 /* то, что репетитор получает перед звонком. Собирается один раз на звонок */
 function memBlock() {
   const now = mDay(new Date()), l = memTrim(memList(), now), last = (S.memCall && now - mParse(S.memCall));
