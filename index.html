@@ -341,6 +341,7 @@ body.incall #app{padding-bottom:0}
 .street{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px 16px;display:grid;gap:9px;justify-items:start}
 .st-w{font-size:14px;color:var(--muted)} .st-w span{font:400 17px/1.3 var(--ipa)}
 .st-n{display:flex;gap:9px;align-items:center;text-align:left;background:none;border:0;padding:4px 0;min-height:44px;color:var(--ink);font:400 24px/1.2 var(--ipa)} .st-n svg{width:18px;height:18px;flex:none;color:var(--accent)}
+.mems{padding:4px 6px 4px 16px} .memr{display:flex;gap:8px;align-items:center;min-height:48px} .memr+.memr{border-top:1px solid var(--line)} .memr span{flex:1;min-width:0;line-height:1.35;padding:9px 0} .memr small{display:block;font-size:13px;color:var(--muted)} .memr .x{flex:none;width:44px;height:44px;border:0;background:none;color:var(--muted);font-size:22px;cursor:pointer}
 .ba{margin-top:12px} .ba-t{font:400 20px/1.3 var(--ipa);margin:0 0 12px} .ba .btn{display:inline-flex;gap:7px;align-items:center} .ba .btn svg{width:14px;height:14px}
 .ba-s{display:flex;gap:8px;align-items:center;margin-top:12px} .ba-s i{font-style:normal;color:var(--muted)} .ba-w{margin:8px 0 0;font-size:14px;color:var(--muted)} .ba-w.ok{color:var(--good)} .ba-w span{font:400 17px/1.3 var(--ipa)}
 .ru-leg{margin:10px 2px 0;font-size:13px;line-height:1.45;color:var(--muted)} .ru-leg b{color:var(--ink);font-weight:600}
@@ -1922,7 +1923,7 @@ function talkUsed() { return S.talk && S.talk.d === talkDay() ? S.talk.ms : 0; }
 function talkLeft() { return Math.max(0, TALK_LIMIT_MS - talkUsed()); }
 function talkAdd(ms) { const d = talkDay(); if (!S.talk || S.talk.d !== d) S.talk = { d, ms:0 }; S.talk.ms += ms; S.tms = (S.tms || 0) + ms; if (T) T.ms = (T.ms || 0) + ms; save(); }
 function mmss(ms) { const s = Math.ceil(ms / 1000); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
-function talkSave() { try { if (T) sessionStorage.setItem('ag.talk', JSON.stringify({ id:T.id, topic:T.topic, voice:T.voice, msgs:T.msgs, state:'done', report:T.report || '', pron:T.pron || null, game:T.game || null, cut:T.state !== 'done' })); else sessionStorage.removeItem('ag.talk'); } catch (e) {} }
+function talkSave() { try { if (T) sessionStorage.setItem('ag.talk', JSON.stringify({ id:T.id, topic:T.topic, voice:T.voice, msgs:T.msgs, state:'done', report:T.report || '', memNew:T.memNew || [], pron:T.pron || null, game:T.game || null, cut:T.state !== 'done' })); else sessionStorage.removeItem('ag.talk'); } catch (e) {} }
 function talkRestore() { try { const t = JSON.parse(sessionStorage.getItem('ag.talk') || 'null'); if (t && t.msgs && t.msgs.length) T = t; } catch (e) {} }
 
 /* ---------- Мозги: запрос к Claude прямо из браузера, ответ потоком ----------
@@ -2252,7 +2253,7 @@ async function talkFixCheck(msg, id) {
   } catch (e) { CallLog.add('fix', { error:String((e && (e.code || e.message)) || e) }); }
 }
 function talkApiMessages(extraUser) {
-  const m = [{ role:'user', content:'(The call just connected. Say hi like a friend calling them, a few words only, and say your name, then right away ask: ' + (T.opener || TALK_OPENERS[0]) + '? Use your own casual wording.)' }];
+  const m = [{ role:'user', content:memHello(T.opener || TALK_OPENERS[0]) }];
   const add = (role, content) => { if (m[m.length - 1].role === role) m[m.length - 1].content += '\n' + content; else m.push({ role, content }); };
   T.msgs.forEach(x => { if (x.who === 'me') add('user', x.text); else if (x.text) add('assistant', x.text + (x.cut ? ' [cut off here, the learner interrupted]' : '')); });
   if (extraUser) add('user', extraUser);
@@ -2553,7 +2554,7 @@ function talkReplyStart(user, draft) {
     try {
       const api = talkApiMessages(R.user), tail = api[api.length - 1].content, nm = tail.match(/words with (.+?)\. Your one question this turn[^:]*: ([^.]+)\./);
       CallLog.add('reply_start', { rid:R.rid, draft:R.draft, short:R.short, to:(R.user || ([...T.msgs].reverse().find(x => x.who === 'me') || {}).text || '').slice(0, 200), note:nm ? { sound:nm[1], words:nm[2] } : null, model:S.am || TALK_MODELS[0][0] });
-      await claude(talkSystem(T.topic), api, 600, (d, full) => { if (!R.tok) { R.tok = true; CallLog.add('first_token', { rid:R.rid }); } if (R.dead) return; R.full = full; feed(); }, R.ac.signal);
+      await claude(talkSystem(T.topic) + (T.memTxt || ''), api, 600, (d, full) => { if (!R.tok) { R.tok = true; CallLog.add('first_token', { rid:R.rid }); } if (R.dead) return; R.full = full; feed(); }, R.ac.signal);
       if (R.dead) return;
       R.done = true; feed();
       let { text, fix } = talkSplit(R.full);
@@ -2648,7 +2649,8 @@ async function talkCall() {
   Out.wake(); Mouth.out();
   const sel = $('#talk-topic'); S.tt = sel ? sel.value : (S.tt || 'free'); const vs = $('#talk-voice'); if (vs) S.dvv = vs.value; save();
   const id = Date.now();
-  T = { id, topic:S.tt, voice:talkVoice(), msgs:[], state:'connecting', err:'', live:'', hearing:false, reply:null, draft:null, opener:TALK_OPENERS[Math.floor(Math.random() * TALK_OPENERS.length)] };
+  T = { id, topic:S.tt, voice:talkVoice(), msgs:[], state:'connecting', err:'', live:'', hearing:false, reply:null, draft:null, opener:TALK_OPENERS[Math.floor(Math.random() * TALK_OPENERS.length)], memTxt:memBlock() };
+  const ma = memOn() ? memOpener(mDay(new Date(id))) : null; if (ma) T.memAsk = ma.x.id;
   renderTalk();
   talkAwake(true);
   try { await Promise.all([Ears.start(talkEars(id), talkCall.stream), Mouth.ready(T.voice)]); }
@@ -2660,7 +2662,7 @@ async function talkCall() {
   if (!T || T.id !== id) { Ears.stop(); Mouth.stop(); return; }
   talkCall.err = ''; talkStartTick(); T.state = 'think'; renderTalk();
   Pron.reset(); if (S.own && Own.supported) Own.ensure().catch(() => {});
-  CallLog.start(); CallLog.add('start', { build:BUILD, voice:T.voice, model:S.am || TALK_MODELS[0][0], topic:T.topic, own:!!S.own, opener:T.opener });
+  CallLog.start(); CallLog.add('start', { build:BUILD, voice:T.voice, model:S.am || TALK_MODELS[0][0], topic:T.topic, own:!!S.own, opener:T.opener, mem:T.memTxt, memAsk:T.memAsk || '' });
   T.reply = talkReplyStart(null, false);
 }
 /* кнопка-шар: пока репетитор говорит — перебить; пока слушаем — «я договорил» */
@@ -2676,10 +2678,10 @@ async function talkFinish(byLimit) {
   CallLog.add('finish', { byLimit:!!byLimit, ms:T.ms || 0 });
   T.state = 'done'; T.byLimit = !!byLimit; T.cut = false;
   T.msgs = T.msgs.filter(x => x.text);
-  const pp = talkPron();
-  if (T.msgs.filter(x => x.who === 'me').length < 2) { T.report = ''; talkSave(); renderTalk(); if (T.msgs.some(x => x.who === 'me')) testerAfterCall([pp]); return; }
+  const pp = talkPron(), mp = memAfterCall();
+  if (T.msgs.filter(x => x.who === 'me').length < 2) { T.report = ''; talkSave(); renderTalk(); if (T.msgs.some(x => x.who === 'me')) testerAfterCall([pp, mp]); return; }
   S.days[day()] = (S.days[day()] || 0) + 1; save();
-  testerAfterCall([pp, talkReport()]);
+  testerAfterCall([pp, mp, talkReport()]);
 }
 async function talkReport() {
   if (!T) return;
@@ -2727,6 +2729,7 @@ function viewTalkDone() {
   }
   if (rep && rep.street.length) h += '<h2>Как сказали бы свои</h2><div class="ecards">' + rep.street.slice(0, 3).map(streetHtml).join('') + '</div><p class="hint">Это не ошибки: ты сказал правильно, но так говорят живее.</p>';
   if (rep && rep.phrases.length) h += '<details class="more"><summary>Полезные фразы: ' + rep.phrases.length + '</summary><div class="phr">' + rep.phrases.map(p => '<button class="phr-i" data-act="pron-say" data-w="' + esc(p.en) + '"><span lang="en">' + esc(p.en) + '</span>' + (p.ru ? '<small>' + esc(p.ru) + '</small>' : '') + '</button>').join('') + '</div></details>';
+  h += memDone();
   if (T.msgs.length) h += '<details class="more"><summary>Расшифровка разговора</summary>' + talkChat(null) + '</details>';
   h += pronTrainCta();
   h += '<div class="row" style="margin-top:' + (pronSession().length ? 10 : 18) + 'px"><button class="btn' + (pronSession().length ? '' : ' primary') + '" data-act="talk-new">Новый звонок</button>' + (T.msgs.length ? '<button class="btn" data-act="talk-copy">Скопировать расшифровку</button>' : '') + '</div><div class="hint" id="talk-copied" role="status"></div>';
@@ -2746,7 +2749,7 @@ function viewTalk() {
       + '<label class="f" for="talk-voice">Голос</label><div class="row" style="flex-wrap:nowrap"><select class="in" id="talk-voice" style="flex:1;min-width:0">' + TALK_VOICES.map(v => '<option value="' + v[0] + '"' + (v[0] === talkVoice() ? ' selected' : '') + '>' + esc(v[1]) + '</option>').join('') + '</select><button class="btn" data-act="talk-hear" style="flex:none">Послушать</button></div>'
       + '<div class="hint err" id="talk-msg" role="status">' + esc(talkCall.err || '') + '</div>'
       + '<button class="btn primary wide big" data-act="talk-start" style="margin-top:16px"' + (left <= 0 ? ' disabled' : '') + '>' + (left <= 0 ? 'Лимит на сегодня закончился' : 'Позвонить') + '</button>'
-      + '<p class="hint" style="text-align:center">Лучше в наушниках: так репетитор не слышит сам себя.</p>' + (Tester.on() && !S.ak ? testerNotice() : '');
+      + '<p class="hint" style="text-align:center">Лучше в наушниках: так репетитор не слышит сам себя.</p>' + memLink() + (Tester.on() && !S.ak ? testerNotice() : '');
   }
   if (T.state === 'done') return viewTalkDone();
   const live = T.reply && T.reply.ai && !T.reply.dead ? T.reply.ai : null;
@@ -3232,7 +3235,7 @@ const GAME_ACT = {
    Всё, что нужно, чтобы разобрать звонок без скриншотов: что услышало распознавание (со степенью уверенности по словам),
    что ответила модель целиком и что из этого прозвучало, какая была скрытая пометка, какие правки показаны и какие отброшены,
    задержки по шагам, замер звуков по кускам и сами куски речи ученика. Хранится только в памяти вкладки до её закрытия. */
-const BUILD = '2026-12-22 15:39 UTC';
+const BUILD = '2026-12-22 15:53 UTC';
 const CallLog = {
   ev:[], clips:[], t0:0, bytes:0, CAP:16000 * 2 * 60 * 8, full:false,     // звук: до 8 минут речи ученика
   start() { this.ev = []; this.clips = []; this.t0 = performance.now(); this.bytes = 0; this.full = false; },
@@ -3400,6 +3403,159 @@ const BA_ACT = {
     if (await baPlay(a.id, +d.i)) setTimeout(() => { if (tok === baTok && location.hash === '#ba') baPlay(b.id, +d.i); }, 1000 * (a.items[+d.i].d + 0.4));
   }
 };
+/* ---------- Память репетитора: что он знает о человеке между звонками ----------
+   Факты короткие, не больше 40. Относительные слова («завтра») не храним: сразу после звонка они превращаются в число,
+   а перед следующим звонком код сам считает «6 дней назад». Claude с датами ничего не вычисляет. */
+const MEM_MAX = 40, MEM_K = ['core', 'fact', 'event', 'bday'];
+const mDay = d => Math.round(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000);           // номер дня по местному календарю
+const mParse = s => { const m = String(s).match(/^(\d{4})-(\d\d)-(\d\d)$/); if (!m) return null; const u = Date.UTC(+m[1], m[2] - 1, +m[3]), d = new Date(u); return d.getUTCMonth() === m[2] - 1 && d.getUTCDate() === +m[3] ? u / 86400000 : null; };
+const mFmt = (n, loc, o) => new Date(n * 86400000).toLocaleDateString(loc, Object.assign({ timeZone:'UTC' }, o));
+const M_REL = /\b(tomorrow|today|tonight|yesterday|(next|last|this|coming) (week|weekend|month|year|summer|winter|spring|fall|autumn|monday|tuesday|wednesday|thursday|friday|saturday|sunday)|in (a|an|one|two|three|\d+) (day|week|month)s?|(day|week|month)s? ago)\b/i;
+const mIso = n => new Date(n * 86400000).toISOString().slice(0, 10);
+const memList = () => S.mem || [];
+const memOn = () => !S.memOff;
+/* день рождения: сколько дней до ближайшего и сколько прошло с последнего */
+function memBday(md, now) {
+  const m = String(md).match(/^(\d\d)-(\d\d)$/); if (!m) return null; const y = +mFmt(now, 'en-US', { year:'numeric' });
+  const at = Y => { const n = mParse(Y + '-' + m[0]); return n == null ? Date.UTC(Y, 1, 28) / 86400000 : n; };
+  const a = [at(y - 1), at(y), at(y + 1)]; return { next:Math.min(...a.filter(n => n >= now)) - now, past:now - Math.max(...a.filter(n => n <= now)), n:Math.min(...a.filter(n => n >= now)) };
+}
+/* когда это относительно сегодня: готовые слова для репетитора и для экрана */
+function memWhen(x, now) {
+  if (x.k === 'bday') {
+    const b = memBday(x.d, now); if (!b) return { en:'', ru:'' }; const on = { en:mFmt(b.n, 'en-US', { month:'long', day:'numeric' }), ru:mFmt(b.n, 'ru-RU', { month:'long', day:'numeric' }) };
+    if (b.next === 0) return { en:'it is TODAY', ru:on.ru + ', сегодня', d:0 };
+    if (b.past <= 21) return { en:'it was ' + (b.past === 1 ? 'yesterday' : b.past + ' days ago') + ', it has already passed', ru:on.ru, d:-b.past };
+    if (b.next <= 21) return { en:on.en + ', ' + (b.next === 1 ? 'tomorrow' : 'in ' + b.next + ' days'), ru:on.ru + (b.next === 1 ? ', завтра' : ', через ' + b.next + ' ' + plural(b.next, 'день', 'дня', 'дней')), d:b.next };
+    return { en:on.en + ', not soon', ru:on.ru };
+  }
+  if (x.k !== 'event') return { en:'', ru:'' };
+  const n = mParse(x.d);
+  if (n != null) {
+    const d = n - now, o = { month:'long', day:'numeric' }, en = mFmt(n, 'en-US', Object.assign({ weekday:'long' }, o)), ru = mFmt(n, 'ru-RU', o);
+    return { d, en:d === 0 ? 'it is today' : d === 1 ? en + ', tomorrow' : d > 1 ? en + ', in ' + d + ' days, not yet happened' : (d === -1 ? 'it was yesterday' : 'it was ' + -d + ' days ago') + ', it has already happened', ru:ru + (d === 0 ? ', сегодня' : d === 1 ? ', завтра' : d < 0 ? ', прошло' : '') };
+  }
+  const m = String(x.d).match(/^(\d{4})-(\d\d)$/);
+  if (m) { const k = (+m[1]) * 12 + (+m[2]) - 1, y = +mFmt(now, 'en-US', { year:'numeric' }), c = y * 12 + (+mFmt(now, 'en-US', { month:'numeric' })) - 1, a = Date.UTC(+m[1], m[2] - 1, 1) / 86400000;
+    return { d:k < c ? Date.UTC(+m[1], +m[2], 0) / 86400000 - now : k > c ? Math.max(3, a - now) : null, en:k < c ? 'planned for ' + mFmt(a, 'en-US', { month:'long' }) + ', which has already passed' : k === c ? 'planned for this month, you do not know if it has happened yet' : 'planned for ' + mFmt(a, 'en-US', { month:'long', year:'numeric' }) + ', not yet', ru:mFmt(a, 'ru-RU', { month:'long', year:'numeric' }) }; }
+  const ago = now - (mParse(x.at) || now);
+  return { d:null, en:ago < 1 ? 'mentioned today, no exact date' : 'mentioned ' + (ago === 1 ? 'yesterday' : ago + ' days ago') + ' without an exact date, you do not know whether it has happened yet', ru:'без даты' };
+}
+/* прошедшее давно и лишнее убираем: события через 30 дней после даты, без даты через 60, дальше самое старое и неважное */
+function memTrim(list, now) {
+  let l = list.filter(x => { if (x.k !== 'event') return true; const w = memWhen(x, now); return w.d != null ? w.d >= -30 : now - (mParse(x.at) || now) <= 60; });
+  while (l.length > MEM_MAX) { const rank = x => ({ event:0, fact:1, core:2, bday:3 })[x.k] * 1e6 + (mParse(x.at) || 0); let k = 0; l.forEach((x, i) => { if (rank(x) < rank(l[k])) k = i; }); l.splice(k, 1); }
+  return l;
+}
+/* о чём спросить в начале звонка: сначала то, что недавно случилось, потом то, что вот-вот, потом повисшее без даты */
+function memOpener(now) {
+  const c = memList().map(x => ({ x, w:memWhen(x, now) })).filter(({ x }) => x.k === 'event' || x.k === 'bday').filter(({ x, w }) => { const as = mParse(x.asked); return as == null || (w.d != null && w.d <= 0 && now + w.d >= as) || (x.k === 'bday' && now - as > 60); });
+  const past = c.filter(o => o.w.d != null && o.w.d <= 0 && o.w.d >= -21).sort((a, b) => b.w.d - a.w.d)[0], soon = c.filter(o => o.w.d > 0 && o.w.d <= 3).sort((a, b) => a.w.d - b.w.d)[0];
+  const open = c.filter(o => o.x.k === 'event' && o.w.d == null && now - (mParse(o.x.at) || now) >= 4)[0];
+  return past || soon || open || null;
+}
+/* первая реплика звонка: незнакомцу представляется, знакомому нет; если есть о чём спросить, спрашивает об этом */
+function memHello(opener) {
+  const x = T && T.memAsk && memList().find(y => y.id === T.memAsk);
+  const hi = '(The call just connected. Say hi like a friend calling them, a few words only' + (memOn() && memList().length ? ', do not introduce yourself, you already know each other' : ', and say your name') + ', then right away ask';
+  if (!x) return hi + ': ' + opener + '? Use your own casual wording.)';
+  const w = memWhen(x, mDay(new Date(T.id)));
+  if (x.k === 'bday') return hi + ' ' + (w.d === 0 ? 'about their birthday: it is today, so wish them a happy birthday and ask how they are celebrating' : w.d > 0 ? 'what they are doing for their birthday, it is ' + w.en.replace(/^[^,]*, /, '') : 'how their birthday was, ' + w.en) + '. One short question, your own casual wording.)';
+  return hi + ' about this thing you remember: "' + x.en + '" [' + w.en + ']. ' + (w.d == null ? 'Ask how it is going with that or whether it has happened yet.' : w.d < 0 ? 'It is over, so ask how it went.' : w.d === 0 ? 'It is today and you do not know if it is over, so ask how it is going.' : 'It has not happened yet, so ask if they are ready or how they feel about it.') + ' One short question, your own casual wording, no exact dates.)';
+}
+/* то, что репетитор получает перед звонком. Собирается один раз на звонок */
+function memBlock() {
+  const now = mDay(new Date()), l = memTrim(memList(), now), last = (S.memCall && now - mParse(S.memCall));
+  let h = ' Today is ' + mFmt(now, 'en-US', { weekday:'long', month:'long', day:'numeric', year:'numeric' }) + '. ';
+  if (!memOn()) return h;
+  if (l.filter(x => x.k === 'core').length < 3) h += 'You barely know this person yet. During the first minutes get to know them like a new friend, one thing at a time and mixed with normal reactions: what to call them, where they live, what they do, what they are into. Skip what you already know from the list below. ';
+  if (!l.length) return h;
+  h += 'WHAT YOU REMEMBER ABOUT THEM from earlier calls' + (last > 0 ? ' (your last call was ' + (last === 1 ? 'yesterday' : last + ' days ago') + ')' : '') + ':\n' + l.map(x => { const w = memWhen(x, now); return '- ' + x.en + (w.en ? ' [' + w.en + ']' : ''); }).join('\n')
+    + '\nUse this the way a real friend does. Bring up at most one or two of these in the whole call, only where it fits, never as a list, and never to show off that you remember. The timing in square brackets is already worked out for today: trust it, never calculate dates yourself, and never wish luck for something that has already happened. If they say something different now, go with the new version without comment. Never ask for something this list already answers. Never mention notes, a memory, an app or a list. If they ask what you remember about them, tell them casually in a sentence or two. ';
+  return h;
+}
+/* ---------- После звонка: выписать новое ---------- */
+function memCalendar(now) { const a = []; for (let i = -14; i <= 28; i++) a.push(mIso(now + i) + ' ' + mFmt(now + i, 'en-US', { weekday:'short' }) + (i === 0 ? ' = TODAY' : i === 1 ? ' = tomorrow' : i === -1 ? ' = yesterday' : '')); return a.join(', '); }
+function memPrompt(now, list) {
+  return 'You keep a short memory about one person for their English-speaking phone buddy. Below is the transcript of one call that took place TODAY. Lines "Me:" are the person, lines "Buddy:" are the buddy. Their speech went through speech recognition, words marked (?) are unreliable.\n'
+    + 'Return ONLY JSON, no markdown: {"add":[{"k":"core|fact|event|bday","d":"","en":"","ru":"","q":""}],"upd":[{"n":1,"k":"","d":"","en":"","ru":"","q":""}],"del":[{"n":1,"q":""}]}\n'
+    + 'k: core = name, where they live, job, family; fact = lasting habits, tastes, projects; event = something that happens at a certain time (trip, exam, meeting, party); bday = their own birthday.\n'
+    + 'd: for event, YYYY-MM-DD if the day is clear, YYYY-MM if only the month is clear, otherwise "". For bday, MM-DD. For core and fact always "". Take days only from this calendar, do not calculate: ' + memCalendar(now) + '.\n'
+    + 'en: one short English sentence about "they", up to 14 words. ru: the same in Russian in the second person ("Ходишь в зал по понедельникам"), up to 12 words. Never write relative time words such as tomorrow, next week or this summer in en or ru: the date goes into d.\n'
+    + 'q: the exact words of the person that prove it, 3 to 10 words in a row.\n'
+    + 'Take only what the PERSON said about their own life and what a friend would want to remember in a month, at most 8 of the most important. Skip small talk, moods, what they ate today, opinions about the call, and anything only the buddy said. Skip anything unclear or possibly misheard.\n'
+    + 'Never save: health, money amounts, politics, religion, intimate life, crimes, documents, visas or legal status, addresses, phone numbers, or private matters of other people.\n'
+    + 'Already known (numbered). Do not add these again. If the person gave newer information, use upd. If something turned out to be over or untrue, or they asked to forget it, use del:\n' + (list.length ? list.map((x, i) => (i + 1) + '. [' + x.k + (x.d ? ' ' + x.d : '') + '] ' + x.en).join('\n') : '(nothing yet)') + '\nIf there is nothing new: {"add":[],"upd":[],"del":[]}';
+}
+/* ответ модели → проверенный список: цитата должна быть в словах человека, дата должна существовать, относительных слов нет */
+function memApply(raw, now, list, said) {
+  let j; try { j = JSON.parse(String(raw).slice(String(raw).indexOf('{'), String(raw).lastIndexOf('}') + 1)); } catch (e) { return null; }
+  const at = mIso(now), rm = new Set(), out = list.map(x => Object.assign({}, x)), fresh = [];
+  const clean = x => {
+    if (!x || !MEM_K.includes(x.k) || !said(String(x.q || ''))) return null;
+    const en = String(x.en || '').trim().slice(0, 140), ru = String(x.ru || '').trim().slice(0, 140); if (!en || !ru || !/[а-яё]/i.test(ru)) return null;
+    let d = String(x.d || ''); const n = mParse(d);
+    if (x.k === 'bday') { d = d.replace(/^\d{4}-/, ''); if (!/^\d\d-\d\d$/.test(d) || mParse('2024-' + d) == null) return null; }
+    else if (x.k !== 'event') d = '';
+    else if (n != null ? n < now - 60 || n > now + 500 : !/^\d{4}-(0[1-9]|1[0-2])$/.test(d)) d = '';
+    if (M_REL.test(en)) return null;
+    return { k:x.k, d, en, ru, at };
+  };
+  (Array.isArray(j.del) ? j.del : []).forEach(x => { if (x && out[x.n - 1] && said(String(x.q || ''))) rm.add(x.n - 1); });
+  (Array.isArray(j.upd) ? j.upd : []).forEach(x => { const c = clean(x), o = x && out[x.n - 1]; if (c && o) { Object.assign(o, c); delete o.asked; fresh.push(o.id); } });
+  const res = out.filter((x, i) => !rm.has(i)), key = s => fixToks(s).join(' ');
+  (Array.isArray(j.add) ? j.add : []).slice(0, 8).forEach(x => { const c = clean(x); if (!c || res.some(y => key(y.en) === key(c.en))) return; if (c.k === 'bday') { const b = res.findIndex(y => y.k === 'bday'); if (b >= 0) res.splice(b, 1); } c.id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6); res.push(c); fresh.push(c.id); });
+  return { list:memTrim(res, now), fresh, gone:rm.size };
+}
+async function memAfterCall() {
+  if (!T || !memOn()) return; const t = T, mine = t.msgs.filter(x => x.who === 'me'); if (!mine.length) return;
+  const now = mDay(new Date(t.id)), today = mIso(now);
+  if (t.memAsk) { const x = memList().find(y => y.id === t.memAsk); if (x) x.asked = today; }
+  S.memCall = today; memSave();
+  if (mine.length < 3) return;
+  const list = memList().slice(), script = t.msgs.map(x => x.who === 'me' ? 'Me: ' + (!x.lc || !x.lc.length ? x.text : x.text.split(/(\s+)/).map(w => x.lc.includes(fixToks(w)[0]) ? w + '(?)' : w).join('')) : 'Buddy: ' + x.text).join('\n');
+  try {
+    const raw = await claude(memPrompt(now, list), [{ role:'user', content:script }], 1600, null, null, TALK_MODELS[0][0]);
+    const r = memApply(raw, now, list, q => fixToks(q).length >= 2 && mine.some(x => memSaid(x.text, q)));
+    CallLog.add('mem', { raw:raw.slice(0, 3000), saved:r ? r.fresh.length : -1 });
+    if (!r || !memOn()) return;
+    const now2 = memList(), was = new Set(list.map(x => x.id)); // пока ждали ответа, человек мог что-то стереть: не возвращаем
+    S.mem = r.list.filter(x => !was.has(x.id) || now2.some(y => y.id === x.id)); if (T === t) t.memNew = r.fresh; memSave(); talkSave(); renderTalk();
+  } catch (e) { CallLog.add('mem', { error:String((e && (e.code || e.message)) || e) }); }
+}
+/* цитата есть в реплике: слова по порядку, запинки между ними не мешают */
+function memSaid(text, q) { const A = fixToks(q), U = fixToks(text); for (let i = 0; i < U.length; i++) { if (U[i] !== A[0]) continue; let j = 1; for (let k = i + 1; k < U.length && k <= i + A.length + 5 && j < A.length; k++) if (U[k] === A[j]) j++; if (j === A.length) return true; } return false; }
+/* ---------- Хранение: на устройстве, у вошедших по приглашению ещё и копия на сервере ---------- */
+let memTimer = null;
+function memSave() { S.memT = Date.now(); save(); clearTimeout(memTimer); memTimer = setTimeout(memPush, 800); }
+async function memPush() { if (!Tester.on()) return; try { await fetch(SRV + '/mem', { method:'POST', headers:Tester.hdr({ 'content-type':'application/json' }), body:JSON.stringify({ t:S.memT || 0, call:S.memCall || '', mem:memList() }) }); } catch (e) {} }
+async function memPull() {
+  if (!Tester.on()) return;
+  try { const r = await fetch(SRV + '/mem', { headers:Tester.hdr() }); if (!r.ok) return; const j = await r.json();
+    if ((j.t || 0) > (S.memT || 0) && Array.isArray(j.mem) && !(T && T.state !== 'done')) { S.mem = j.mem; S.memT = j.t; S.memCall = j.call || S.memCall; save(); if (!P && location.hash === '#mem') render(); }
+    else if ((S.memT || 0) > (j.t || 0)) memPush();
+  } catch (e) {}
+}
+/* ---------- Экран «Что он обо мне знает» ---------- */
+const memRowHtml = x => { const w = memWhen(x, mDay(new Date())); return '<div class="memr"><span>' + esc(x.ru) + (w.ru ? ' <small>' + esc(w.ru) + '</small>' : '') + '</span><button class="x" data-act="mem-del" data-id="' + esc(x.id) + '" aria-label="Забыть: ' + esc(x.ru) + '">×</button></div>'; };
+function viewMem() {
+  const l = memTrim(memList(), mDay(new Date())); let h = '<a class="back" href="#talk">‹ Звонок</a><h1>Что он обо мне знает</h1>';
+  h += '<p class="muted">Репетитор запоминает важное из звонков и иногда вспоминает к месту. Лишнее сотри, в следующем звонке он этого уже не знает.</p>';
+  const G = [['О тебе', x => x.k === 'core' || x.k === 'bday'], ['Привычки и дела', x => x.k === 'fact'], ['События', x => x.k === 'event']];
+  if (!l.length) h += '<div class="card"><p class="muted" style="margin:0">' + (memOn() ? 'Пока ничего. Позвони и расскажи о себе.' : 'Пусто.') + '</p></div>';
+  G.forEach(([n, f]) => { const a = l.filter(f); if (a.length) h += '<h2>' + n + '</h2><div class="card mems">' + a.map(memRowHtml).join('') + '</div>'; });
+  h += '<div class="row" style="margin-top:18px"><button class="btn" data-act="mem-toggle">' + (memOn() ? 'Выключить память' : 'Включить память') + '</button>' + (l.length ? '<button class="btn" data-act="mem-clear">Стереть всё</button>' : '') + '</div>';
+  h += '<p class="hint">' + (memOn() ? '' : 'Память выключена: в звонке он ничего о тебе не помнит и нового не пишет. ') + 'Здоровье, деньги, политику и документы он не запоминает. ' + (Tester.on() ? 'Список лежит на этом устройстве и на сервере разработчика, стирается в обоих местах. Записи тестовых звонков хранятся отдельно, их это не трогает.' : 'Список лежит только на этом устройстве.') + '</p>';
+  return h;
+}
+const memLink = () => '<a class="item" href="#mem" style="margin-top:12px"><span class="sym" aria-hidden="true">✎</span><span><span class="t">Что он обо мне знает</span><br><span class="d">' + (!memOn() ? 'Память выключена' : memList().length ? memList().length + ' ' + plural(memList().length, 'факт', 'факта', 'фактов') + ', можно стереть' : 'Пока ничего, познакомьтесь') + '</span></span><span></span></a>';
+/* в разборе: что запомнил из этого звонка */
+function memDone() { const a = ((T && T.memNew) || []).map(id => memList().find(x => x.id === id)).filter(Boolean); return a.length ? '<details class="more"><summary>Запомнил о тебе: ' + a.length + '</summary><div class="mems">' + a.map(memRowHtml).join('') + '</div></details>' : ''; }
+const MEM_ACT = {
+  'mem-del'(d) { S.mem = memList().filter(x => x.id !== d.id); memSave(); if (location.hash === '#mem') { render(); return; } const b = [...document.querySelectorAll('[data-act=mem-del]')].find(x => x.dataset.id === d.id); if (b) b.closest('.memr').remove(); },
+  'mem-clear'() { ask('Стереть всё, что репетитор о тебе знает?', 'Стереть', () => { S.mem = []; S.memCall = ''; memSave(); render(); }); },
+  'mem-toggle'() { S.memOff = !S.memOff; save(); render(); }
+};
 /* ---------- Тестовый доступ по приглашению. ВРЕМЕННО: до своего сервера с аккаунтами ----------
    Тестер открывает ссылку #invite=<код>: ключи Anthropic и Deepgram ему не нужны, запросы идут через наш сервер.
    После каждого звонка и тренировки лог (с записями речи) уходит на сервер, оттуда к нам в закрытый репозиторий. */
@@ -3496,7 +3652,7 @@ function testerPaste() {
   return '<div class="card"><b>Есть ссылка-приглашение?</b><p class="muted small" style="margin:6px 0 10px">Вставь её сюда, и ключи не понадобятся.</p><input class="in" id="inv-link" autocomplete="off" spellcheck="false" placeholder="https://…#invite=…"><button class="btn" data-act="tester-paste" style="margin-top:10px">Подключить</button><div class="hint err" id="inv-msg" role="status"></div></div>';
 }
 function testerNotice() {
-  return '<p class="hint" style="margin-top:14px">Это тестовая версия. После каждого звонка и тренировки разработчику автоматически уходят запись твоей речи, расшифровка и оценки, чтобы чинить приложение. Больше ничего не отправляется.</p>';
+  return '<p class="hint" style="margin-top:14px">Это тестовая версия. После каждого звонка и тренировки разработчику автоматически уходят запись твоей речи, расшифровка и оценки, чтобы чинить приложение. Ещё на его сервере лежат список «Что он обо мне знает» и записи «До и после». Больше ничего не отправляется.</p>';
 }
 function testerCard() {
   if (!Tester.on()) return '';
@@ -4448,6 +4604,7 @@ function render() {
   else if (h === 'text') { tab = 'today'; html = '<a class="back" href="#today">‹ Сегодня</a>' + viewText(); }
   else if (h === 'progress') html = viewProgress();
   else if (h === 'ba') { tab = 'today'; html = viewBa(); }
+  else if (h === 'mem') { tab = 'talk'; html = viewMem(); }
   else if (h === 'settings') html = viewSettings();
   else if (h === 'talk') { tab = 'talk'; html = viewTalk(); }
   else if (h === 'invite' || h.startsWith('invite=')) { tab = 'today'; html = viewInvite(h.slice(7)); if (h.length > 7) history.replaceState(null, '', '#invite'); }
@@ -4463,7 +4620,7 @@ function lessonQueue(l, part) { const it = itemsOf(l); return part ? it[part] : 
 
 const ACT = {
   ...TALK_ACT,
-  ...PRON_ACT, ...GAME_ACT, ...CALLLOG_ACT, ...TESTER_ACT, ...BA_ACT,
+  ...PRON_ACT, ...GAME_ACT, ...CALLLOG_ACT, ...TESTER_ACT, ...BA_ACT, ...MEM_ACT,
   session() { startPlayer('Тренировка', buildSession()); },
   scan() { startPlayer('Диагностика', SCAN.map(s => ({ kind:'scan', text:s.t, focus:s.focus })), { scan:true }); },
   'lesson-go'(d) { const l = L(d.id); if (l) startPlayer(l.name, lessonQueue(l)); },
@@ -4526,7 +4683,7 @@ const ACT = {
   },
   'nv-off'() { S.nv = ''; save(); stopSay(); render(); },
   'nv-del'() { ask('Удалить скачанный нейроголос с этого устройства? Образец снова будет читать голос устройства.', 'Удалить', async () => { S.nv = ''; save(); stopSay(); await Voice.remove(); render(); }); },
-  reset() { ask('Сбросить весь прогресс? Настройки и скачанные модели останутся.', 'Сбросить', () => { const k = { own:S.own, nv:S.nv, dv:S.dv, cv:S.cv, ak:S.ak, am:S.am, tt:S.tt, talk:S.talk, dk:S.dk, dvv:S.dvv, vflux:S.vflux }; S = Object.assign(fresh(), k); save(); render(); }); },
+  reset() { ask('Сбросить весь прогресс? Настройки и скачанные модели останутся.', 'Сбросить', () => { const k = { own:S.own, nv:S.nv, dv:S.dv, cv:S.cv, ak:S.ak, am:S.am, tt:S.tt, talk:S.talk, dk:S.dk, dvv:S.dvv, vflux:S.vflux, mem:S.mem, memT:S.memT, memCall:S.memCall, memOff:S.memOff }; S = Object.assign(fresh(), k); save(); render(); }); },
   'modal-no'() { $('#modal').hidden = true; modalCb = null; },
   'modal-yes'() { $('#modal').hidden = true; const cb = modalCb; modalCb = null; if (cb) cb(); }
 };
@@ -4564,7 +4721,7 @@ window.AG = { Ba, ruWord, Tester, TrainLog, Calib, CallLog, callLogExport, gameC
 if ((S.sv || 0) < 2) { if (S.ph) delete S.ph['ʌ']; S.sv = 2; save(); }   // до версии 2 гласный как в cup занижался по ошибке: старые замеры этого звука не в счёт
 talkRestore(); Pron.reset(); gameInit(); checkAch(true);
 render();
-setTimeout(() => Ba.sync(), 3000);
+setTimeout(() => Ba.sync(), 3000); setTimeout(memPull, 1200);
 /* Вернуться к той же фразе после перезапуска распознавания */
 try {
   const r = JSON.parse(sessionStorage.getItem('ag.resume') || 'null'); sessionStorage.removeItem('ag.resume');
