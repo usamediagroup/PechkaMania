@@ -1986,6 +1986,13 @@ function apiErrText(e) {
   if (e.status === 529 || e.status >= 500) return 'Сервер Anthropic перегружен. Попробуй ещё раз через минуту.';
   return 'Ошибка Anthropic ' + e.status + (d ? ': ' + d.slice(0, 140) : '');
 }
+/* Говорит короткими простыми фразами: репетитор тоже упрощает речь. Решаем один раз за звонок, чтобы он не прыгал туда-сюда */
+const TALK_EASY = ' This person is still at a basic level. Use only very common words and short sentences of up to 10 words. No idioms, no slang that needs explaining. Ask one easy, concrete question about their life. If they seem lost, ask the same thing in simpler words.';
+function talkEasy() {
+  if (!T || T.easy) return !!T; const a = T.msgs.filter(x => x.who === 'me').map(x => fixToks(x.text).filter(w => !/^(uh|um)$/.test(w)).length);
+  if (a.length >= 4 && a.reduce((x, y) => x + y, 0) / a.length < 8.5) { T.easy = true; CallLog.add('easy', { after:a.length }); }
+  return !!T.easy;
+}
 function talkSystem(topic) {
   const t = TALK_TOPICS.find(x => x[0] === topic) || TALK_TOPICS[0];
   return 'You are ' + talkName() + ', an easygoing American in your late twenties, on a voice call with a Russian-speaking friend. You are also their English speaking coach: they call you to practice spoken American English and to get better at it. '
@@ -2000,17 +2007,18 @@ function talkSystem(topic) {
     + 'When a recognized word looks wrong but the meaning is obvious from context, just go with the meaning. When you are not sure what they meant, do not invent a story: ask a quick casual question like "wait, you grabbed what?" '
     + 'If a reply of yours is marked as cut off, they interrupted you: do not repeat it, just respond to what they said. When they say goodbye, say a short goodbye and nothing else. '
     + 'Write for the ear: plain sentences, at most one interjection at the start, never cut a word off. No emojis, no lists, no stage directions, no asterisks. '
+    + 'If they mention being a school student or a teenager, keep everything suitable for that age: no flirting or dating talk, no alcohol, no crude jokes, and do not ask for their school, address, full name or other private details. '
     + 'Never write Russian. Ask exactly one question per reply, never two. Their message may end with a director note in square brackets: it is not said by them, follow it silently.';
 }
 /* Куда вести разговор. На каждый звук, трудный для русскоязычных: слова-приманки и темы, которые их вытягивают.
    Порядок = насколько звук отличает русский акцент (архив акцентов). */
 const STEER = [
-  ['θ', 'th as in think', 'think, thing, three, thirty, Thursday, month, birthday, thanks, both, nothing, anything, health', 'days and dates (Thursday, the third, the thirtieth), numbers with three, birthdays, months, what they think about something', 'What do you think about that? | Is Thursday or Saturday better for you? | Was it more like three hours or thirty minutes? | Which month is your birthday in?'],
+  ['θ', 'th as in think', 'think, thing, three, thirty, Thursday, month, birthday, thanks, both, nothing, anything, something', 'days and dates (Thursday, the third, the thirtieth), numbers with three, birthdays, months, what they think about something', 'What do you think about that? | Is Thursday or Saturday better for you? | Was it more like three hours or thirty minutes? | Which month is your birthday in?'],
   ['ð', 'th as in this', 'this, that, these, those, there, then, mother, father, brother, weather, together, other, another, either', 'family (mother, father, brother), the weather, choosing between this one and that one, things they do together with someone', 'Is that with your mother, your brother, or someone else? | How is the weather over there? | Do you like this one or the other one more? | Do you do that together with anyone?'],
   ['w', 'w as in work', 'work, week, weekend, where, when, why, world, wait, walk, winter, always, away, twenty, quick, question', 'work, the weekend, walking, waiting, winter, where and when something happened', 'What do you usually do on the weekend? | Where do you work from? | Do you walk there or drive? | When was that, last week? | Why did you want that?'],
   ['æ', 'a as in cat', 'bad, back, bag, family, happy, plan, class, last, fast, half, after, answer, app, cash, traffic, practice', 'plans, family, what happened last week or last night, apps, traffic, practice', 'What is the plan after that? | Was it a bad day or a happy one? | What happened last time? | Is your family back home?'],
   ['ŋ', 'ng as in morning', 'doing, going, working, thinking, cooking, watching, reading, morning, evening, long, young, song, during', 'what they are doing these days, what they have been watching, reading or cooking, mornings and evenings', 'What are you working on these days? | What have you been watching or reading lately? | What were you doing this morning?'],
-  ['ɝ', 'ir as in first', 'work, word, world, first, early, learn, turn, person, thirty, Thursday, birthday, shirt, search, service', 'work, learning, the first time they did something, getting up early', 'What was the first thing you learned there? | Do you start work early? | Who is the first person you would tell?'],
+  ['ɝ', 'ir as in first', 'work, word, world, first, early, learn, turn, thirty, Thursday, birthday, heard, worst, girl', 'work, learning, the first time they did something, getting up early', 'What was the first thing you learned there? | Do you start work early? | Who is the first person you would tell?'],
   ['z', 'voiced endings as in days', 'is, was, his, days, friends, years, things, because, please, busy, does, goes, always, these, those', 'how many days, years, friends or things; why something is the way it is (because)', 'How many days does that take? | How many friends were there? | Why is that, because of work? | What does he do?'],
   ['ɪ', 'i as in sit', 'six, big, city, live, little, minute, kitchen, dinner, business, busy, quick, ticket, trip, since, different', 'the city they live in, dinner, business, trips, how many minutes something takes', 'Which city do you live in? | What is for dinner? | How many minutes does it take? | Is it a big business or a little one?'],
   ['r', 'American r', 'right, really, road, red, room, read, write, run, rain, restaurant, problem, street, try, car, year, more', 'restaurants, roads and driving, cars, reading, running, rain', 'What is your favorite restaurant right now? | Do you drive a car there? | Did it rain? | What do you read?'],
@@ -2045,7 +2053,7 @@ function talkNote() {
   const t = ts[Math.floor(turns / 2) % ts.length];
   const pick = (list, n) => { const a = list.slice(); for (let i = a.length - 1; i > 0; i--) { const k = Math.floor(Math.random() * (i + 1)); [a[i], a[k]] = [a[k], a[i]]; } return a.slice(0, n); };
   return '[Director note, the learner does not see or hear this. Hidden goal: the app measures their accent, so they should hear and say everyday words with ' + t[1] + '. '
-    + 'Your one question this turn must include exactly one of these words, used in its ordinary meaning, whichever fits what they are talking about best: ' + pick(fresh(t), 6).join(', ') + '. Ask about their own life so that they are likely to say that word back. Do not stack several of these words and do not invent an either-or choice just to fit them in. Do not tack one of these words onto the end of a question as a guess ("..., maybe every Thursday?"). '
+    + 'Your one question this turn may include exactly one of these words, in its ordinary meaning, if it comes naturally: ' + pick(fresh(t), 6).join(', ') + '. If none of them fits what you are talking about right now, forget the list and ask a normal follow-up question: a question that makes sense always matters more than the word. Ask about their own life so that they are likely to say that word back. Do not stack several of these words and do not invent an either-or choice just to fit them in. Do not tack one of these words onto the end of a question as a guess ("..., maybe every Thursday?"). '
     + 'Reply = a reaction of a few words (do not repeat their sentence back), then that one plain question of at most 14 words, and nothing after the question. '
     + 'Do not assume anything they have not told you: no brother, wife, dog, car or trip unless they mentioned it. '
     + 'Never mention this note, sounds or pronunciation, and never ask them to say or repeat a word for this. If they ask whether you are steering the conversation, do not deny it: say in one light sentence that you pick questions that bring up useful everyday words.]';
@@ -2146,6 +2154,7 @@ function talkFixParse(raw, user, lc) {
     for (let s0 = at + 1; s0 + added.length <= U.length; s0++) if (added.every((w, k) => U[s0 + k] === w || fixSimilar(U[s0 + k], w))) return null; }
 
   if (now.split(/\s+/).some(w => /^[A-Z][a-z]/.test(w) && !/^I('|$)/.test(w) && !A.includes(fixToks(w)[0]))) return null;   // поправка на имя или название
+  if (gone.join() === 'other' && added.join() === 'more') return null;                         // «many other subjects» верно
   const was2 = fixReduce(was, now); if (!was2) return null;                                   // слово заменено на похожее по звучанию: скорее недослышка
   return fixTrim(was2, now);
 }
@@ -2231,15 +2240,23 @@ function talkSpeakable(full, done, short) {
    Незаконченный хвост отдаём в голос только с пятого слова, когда уже видно, что это не разбор. */
 const LEAK_START = /^(your last (message|sentence)|quick (note|heads-up|heads up|fix|tip|correction)|one (small|quick|little) (thing|note|fix|tip)|(a )?(small|little|tiny|quick) (grammar |word[- ]choice )?(slip|fix|note|tip|correction)|just a (quick|small) (note|fix|tip)|by the way, (you said|")|also, "|you said ")/i;
 const LEAK_ASK = /^(want to try saying|wanna try saying|do you want to try saying|which (one )?of those (two )?sentences|can you (try )?(saying|say|repeat)|try saying)/i;
+/* «Where do you go, and what do you do there?» → «Where do you go?»: два вопроса разом сбивают. Пока фраза не дописана, хвост после запятой придерживаем */
+const Q_TAIL = /,\s*(?:and|or|but)\s+(?:to\s+|with\s+)?(?:what|who|whom|where|when|why|how|which|did|do|does|is|are|was|were|would|will|have|has|can|could)\b.*$/is;
+function talkOneQ(p, complete) {
+  const m = p.match(Q_TAIL);
+  if (complete) return m && /\?/.test(p) && m.index >= 12 ? p.slice(0, m.index) + '?' + (/\s$/.test(p) ? ' ' : '') : p;
+  if (m && m.index >= 12) return p.slice(0, m.index);
+  const c = p.lastIndexOf(','); return c >= 0 ? p.slice(0, c) : p;
+}
 function talkGuard(s, done) {
   const parts = s.match(/[^.!?]+[.!?]+["')\]]*\s*|[^.!?]+$/g) || []; let out = '', skip = false;
   for (let i = 0; i < parts.length; i++) {
     const p = parts[i], t = p.trim(), complete = /[.!?]["')\]]*\s*$/.test(p);
-    if (i === parts.length - 1 && !complete && !done) { if (!skip && t.split(/\s+/).length >= 5 && !LEAK_START.test(t) && !LEAK_ASK.test(t)) out += p; break; }
+    if (i === parts.length - 1 && !complete && !done) { if (!skip && t.split(/\s+/).length >= 5 && !LEAK_START.test(t) && !LEAK_ASK.test(t)) out += talkOneQ(p, false); break; }
     if (LEAK_START.test(t)) { skip = true; continue; }
     if (skip) { if (/\?/.test(t)) { skip = false; if (!LEAK_ASK.test(t)) out += p; } continue; }
     if (LEAK_ASK.test(t)) continue;
-    out += p;
+    out += talkOneQ(p, true);
   }
   return out;
 }
@@ -2570,7 +2587,7 @@ function talkReplyStart(user, draft) {
     try {
       const api = talkApiMessages(R.user), tail = api[api.length - 1].content, nm = tail.match(/words with (.+?)\. Your one question this turn[^:]*: ([^.]+)\./);
       CallLog.add('reply_start', { rid:R.rid, draft:R.draft, short:R.short, to:(R.user || ([...T.msgs].reverse().find(x => x.who === 'me') || {}).text || '').slice(0, 200), note:nm ? { sound:nm[1], words:nm[2] } : null, model:S.am || TALK_MODELS[0][0] });
-      await claude(talkSystem(T.topic) + (T.memTxt || ''), api, 600, (d, full) => { if (!R.tok) { R.tok = true; CallLog.add('first_token', { rid:R.rid }); } if (R.dead) return; R.full = full; feed(); }, R.ac.signal);
+      await claude(talkSystem(T.topic) + (T.memTxt || '') + (talkEasy() ? TALK_EASY : ''), api, 600, (d, full) => { if (!R.tok) { R.tok = true; CallLog.add('first_token', { rid:R.rid }); } if (R.dead) return; R.full = full; feed(); }, R.ac.signal);
       if (R.dead) return;
       R.done = true; feed();
       let { text, fix } = talkSplit(R.full);
@@ -2594,8 +2611,20 @@ function talkReplyStart(user, draft) {
   return R;
 }
 /* подтвердить реплику человека и ответить на неё */
+/* Недосказанное: распознавание ставит точку в конце законченной мысли, а на «It's always» или «about our life, the» не ставит.
+   В таких местах человек ищет слово: ждём ещё и приклеиваем продолжение к началу */
+const TALK_HOLD_MS = 2800;
+function talkUnfinished(t) { t = String(t || '').trim(); return !!t && (!/[.?!]["')]*$/.test(t) || /\.\.\.$/.test(t)) && !TALK_BYE.test(t); }
+function talkHold(text, words) {
+  if (T.draft) { T.draft.cancel(); T.draft = null; }
+  CallLog.add('hold', { text });
+  T.hold = { text, words:words || [], n:((T.hold && T.hold.n) || 0) + 1 }; T.live = text; T.hearing = false; clearTimeout(T.holdT); const id = T.id;
+  T.holdT = setTimeout(() => { if (T && T.id === id && T.state === 'listen') talkHoldEnd(); }, TALK_HOLD_MS); talkPaint();
+}
+function talkHoldEnd() { const h = T && T.hold; if (!h) return; T.hold = null; clearTimeout(T.holdT); T.lastWords = h.words; talkCommit(h.text); }
 function talkCommit(user) {
   if (!T || T.state === 'done') return;
+  T.hold = null; clearTimeout(T.holdT);
   Mouth.duck(false); T.err = ''; T.live = ''; T.hearing = false;
   CallLog.add('commit', { text:user });
   { const lc = (T.lastWords || []).filter(w => w.confidence != null && w.confidence < 0.8).map(w => fixToks(w.word)[0]).filter(Boolean); T.msgs.push(lc.length ? { who:'me', text:user, lc } : { who:'me', text:user }); talkSave(); talkFixCheck(T.msgs[T.msgs.length - 1], T.id); }
@@ -2632,14 +2661,19 @@ function talkEars(id) {
         return;
       }
       // слушаем человека
+      const held = T.hold, join = t => held ? held.text.replace(/\.\.\.$/, '') + ' ' + t : t;
+      if (held && transcript.trim()) clearTimeout(T.holdT);                                    // продолжил: ждём, пока договорит
       if (ev === 'StartOfTurn' || ev === 'Update' || ev === 'TurnResumed') {
         if (ev === 'TurnResumed' && T.draft) { T.draft.cancel(); T.draft = null; }
-        if (transcript) { T.hearing = true; T.live = transcript; T.err = ''; talkPaint(); }
+        if (transcript) { T.hearing = true; T.live = join(transcript); T.err = ''; talkPaint(); }
       } else if (ev === 'EagerEndOfTurn') {
-        if (transcript && !T.draft && !talkTailEcho(transcript)) T.draft = talkReplyStart(transcript, true);
+        if (transcript && !T.draft && !talkTailEcho(transcript)) T.draft = talkUnfinished(transcript) ? null : talkReplyStart(join(transcript), true);
       } else if (ev === 'EndOfTurn') {
-        if (!transcript.trim() || talkTailEcho(transcript)) { CallLog.add('echo_drop', { text:transcript, said:(T.lastSaid || '').slice(-120) }); if (T.draft) { T.draft.cancel(); T.draft = null; } T.hearing = false; T.live = ''; talkPaint(); return; }
-        T.lastWords = words; talkCommit(transcript);
+        if (held && !transcript.trim()) { talkHoldEnd(); return; }
+        if (!transcript.trim() || (!held && talkTailEcho(transcript))) { CallLog.add('echo_drop', { text:transcript, said:(T.lastSaid || '').slice(-120) }); if (T.draft) { T.draft.cancel(); T.draft = null; } T.hearing = false; T.live = ''; talkPaint(); return; }
+        const all = join(transcript), ws = held ? held.words.concat(words || []) : words;
+        if (talkUnfinished(transcript) && !(held && held.n >= 2)) { talkHold(all, ws); return; }
+        T.lastWords = ws; talkCommit(all);
       }
     },
     reconnecting() { if (!alive()) return; if (T.state === 'listen') { T.live = ''; T.hearing = false; } talkPaint(); },
@@ -2697,6 +2731,7 @@ function talkOrb() {
 }
 async function talkFinish(byLimit) {
   if (!T || T.state === 'done') return;
+  if (T.hold) { T.msgs.push({ who:'me', text:T.hold.text }); Pron.add(T.hold.words); T.hold = null; } clearTimeout(T.holdT);
   if (T.reply) T.reply.cancel(); if (T.draft) T.draft.cancel();
   Ears.stop(); Mouth.stop(); clearInterval(talkTick); talkAwake(false);
   CallLog.add('finish', { byLimit:!!byLimit, ms:T.ms || 0 });
@@ -3301,7 +3336,7 @@ const GAME_ACT = {
    Всё, что нужно, чтобы разобрать звонок без скриншотов: что услышало распознавание (со степенью уверенности по словам),
    что ответила модель целиком и что из этого прозвучало, какая была скрытая пометка, какие правки показаны и какие отброшены,
    задержки по шагам, замер звуков по кускам и сами куски речи ученика. Хранится только в памяти вкладки до её закрытия. */
-const BUILD = '2026-12-22 16:27 UTC';
+const BUILD = '2026-12-22 17:44 UTC';
 const CallLog = {
   ev:[], clips:[], t0:0, bytes:0, CAP:16000 * 2 * 60 * 8, full:false,     // звук: до 8 минут речи ученика
   start() { this.ev = []; this.clips = []; this.t0 = performance.now(); this.bytes = 0; this.full = false; },
@@ -3612,6 +3647,9 @@ function memSave() { S.memT = Date.now(); save(); clearTimeout(memTimer); memTim
 async function memPush() { if (!Tester.on()) return; try { await fetch(SRV + '/mem', { method:'POST', headers:Tester.hdr({ 'content-type':'application/json' }), body:JSON.stringify({ t:S.memT || 0, call:S.memCall || '', mem:memList() }) }); } catch (e) {} }
 async function memPull() {
   if (!Tester.on()) return;
+  // на этом устройстве открыли другое приглашение: факты прежнего человека сюда не переносим
+  if (S.memInv && S.memInv !== S.inv) { S.mem = []; S.memT = 0; S.memCall = ''; S.memNameN = 0; S.memOff = false; }
+  if (S.memInv !== S.inv) { S.memInv = S.inv; save(); }
   try { const r = await fetch(SRV + '/mem', { headers:Tester.hdr() }); if (!r.ok) return; const j = await r.json();
     if ((j.t || 0) > (S.memT || 0) && Array.isArray(j.mem) && !(T && T.state !== 'done')) { S.mem = j.mem; S.memT = j.t; S.memCall = j.call || S.memCall; save(); if (!P && location.hash === '#mem') render(); }
     else if ((S.memT || 0) > (j.t || 0)) memPush();
@@ -4764,7 +4802,7 @@ const ACT = {
   },
   'nv-off'() { S.nv = ''; save(); stopSay(); render(); },
   'nv-del'() { ask('Удалить скачанный нейроголос с этого устройства? Образец снова будет читать голос устройства.', 'Удалить', async () => { S.nv = ''; save(); stopSay(); await Voice.remove(); render(); }); },
-  reset() { ask('Сбросить весь прогресс? Настройки и скачанные модели останутся.', 'Сбросить', () => { const k = { own:S.own, nv:S.nv, dv:S.dv, cv:S.cv, ak:S.ak, am:S.am, tt:S.tt, talk:S.talk, dk:S.dk, dvv:S.dvv, vflux:S.vflux, mem:S.mem, memT:S.memT, memCall:S.memCall, memOff:S.memOff }; S = Object.assign(fresh(), k); save(); render(); }); },
+  reset() { ask('Сбросить весь прогресс? Настройки и скачанные модели останутся.', 'Сбросить', () => { const k = { own:S.own, nv:S.nv, dv:S.dv, cv:S.cv, ak:S.ak, am:S.am, tt:S.tt, talk:S.talk, dk:S.dk, dvv:S.dvv, vflux:S.vflux, mem:S.mem, memT:S.memT, memCall:S.memCall, memOff:S.memOff, memInv:S.memInv, memNameN:S.memNameN }; S = Object.assign(fresh(), k); save(); render(); }); },
   'modal-no'() { $('#modal').hidden = true; modalCb = null; },
   'modal-yes'() { $('#modal').hidden = true; const cb = modalCb; modalCb = null; if (cb) cb(); }
 };
