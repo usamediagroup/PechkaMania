@@ -2913,9 +2913,35 @@ function pronHeard(words, heard) {
     return Object.assign({}, p, { alt:g });
   }) }));
 }
+/* ---------- Индекс акцента ----------
+   Средняя оценка звуков для этого не годится: большинство согласных получаются у всех, и обычный русский акцент выходил на 93 из 100.
+   Поэтому сравниваем с живыми людьми: для каждого вида звука известно, как часто на нём ошибаются носители и как часто русскоязычные
+   (Speech Accent Archive, 45 и 31 человек, замер этим же кодом). Ищем силу акцента a: 0 = как носители, 1 = как средний русскоязычный.
+   Заодно учитывается, насколько трудные звуки попались: простыми словами индекс не поднять. */
+const PRON_REF = {"*":[.005,.04],"p":[0,.004],"l":[0,.002],"i":[.008,.133],"z#":[.004,.098],"k":[0,.002],"ɔ":[.027,.166],"æ":[.013,.053],"s":[0,.002],"ɝ0":[.016,.147],"t":[.005,.01],"ə0":[0,.014],"b":[.006,.053],"ɪ":[.007,.054],"ŋ":[.014,.062],"ð":[.016,.052],"i0":[0,.186],"θ":[.006,.107],"w":[0,.013],"ɪ0":[0,.004],"ð#":[.001,.016],"r":[0,.002],"u":[.014,.045],"n":[0,.002],"ʌ0":[.001,.022],"v#":[.001,.006],"f":[.006,.004],"ɛ":[.011,.008],"ʃ":[0,.015],"oʊ":[.001,.037],"aɪ":[.018,.035],"tʃ":[.001,.013],"æ0":[0,.01],"d#":[0,.004],"m":[.001,.006],"eɪ":[.016,.041],"ɔ0":[.001,.013],"ʌ":[.035,.154],"ɚ0":[.001,.014],"oʊ0":[.01,.047],"g#":[.001,.009],"ɔɪ":[.001,.035],"ɑ":[.018,.241],"d":[.001,.015],"ʊ0":[.001,.035],"g":[.02,.088],"h":[.001,.006]};
+const PRON_FIN = /^(z|d|g|b|v|ð|ʒ|dʒ)$/;
+const pronType = (p, last) => p.p + (last && PRON_FIN.test(p.p) ? '#' : '') + (PV.test(p.p) && !p.st ? '0' : '');
+function pronStrength(it) {
+  let best = 0, bl = -1e9;
+  for (let a = -0.3; a <= 5; a += 0.02) {
+    let l = -((a - 0.9) ** 2) / (2 * 0.64);                                                     // мало слов: держимся ближе к середине
+    for (const t in it) { const [n, r0] = PRON_REF[t] || PRON_REF['*'], r = Math.max(r0, n + 0.005), p = Math.min(0.95, Math.max(0.002, n + a * (r - n))); l += it[t][1] * Math.log(p) + (it[t][0] - it[t][1]) * Math.log(1 - p); }
+    if (l > bl) { bl = l; best = a; }
+  }
+  return best;
+}
+const pronIdx = a => Math.round(100 * Math.exp(-0.5 * Math.max(0, a)));
+const pronIdxWord = i => i >= 85 ? 'почти как носитель' : i >= 72 ? 'лёгкий акцент' : i >= 52 ? 'обычный русский акцент' : i >= 36 ? 'заметный акцент' : 'сильный акцент';
+const idxCls = i => i >= 72 ? 'good' : i >= 45 ? 'mid' : 'bad';
+/* старые звонки: точных замеров нет, только средние по звукам. Переводим на новую шкалу приблизительно */
+function pronMigrate() {
+  const c = S.calls || []; if (!c.some(x => x.v !== 2)) return;
+  c.forEach(x => { if (x.v === 2) return; const it = {}; (x.ph || []).forEach(([p, avg, n]) => { it[p] = [n, n * Math.min(1, Math.max(0, (100 - avg) / 175))]; }); x.idx = pronIdx(pronStrength(it)); x.v = 2; });
+  if (S.rec) S.rec.idx = bestIdx(); S.bestUp = c.reduce((m, x, i) => i ? Math.max(m, x.idx - c[i - 1].idx) : m, 0); save();
+}
 const Pron = {
   q:[], busy:false, agg:null, waiters:[],
-  reset() { this.q = []; this.busy = false; this.agg = { ph:{}, n:0, sum:0, words:0 }; },
+  reset() { this.q = []; this.busy = false; this.agg = { ph:{}, it:{}, n:0, sum:0, words:0 }; },
   /* подтверждённая реплика: режем на куски до ~18 с по концам фраз и паузам */
   add(words) {
     if (!S.own || !Own.supported || !this.agg || !words || words.length < 3 || words[0].start == null) return;
@@ -2959,8 +2985,9 @@ const Pron = {
       if (fw[oi] && pronKey(fw[oi].word) === key) continue;                                       // «I I I»: запинка, первый обрывок не судим
       if (pronMisheard(key, w.ph)) continue;
       a.words++;
-      w.ph.forEach(p => {
+      w.ph.forEach((p, pi) => {
         if (p.soft || p.pass || p.p === 'ɾ') return;
+        { const t = pronType(p, pi === w.ph.length - 1), k = a.it[t] || (a.it[t] = [0, 0]); k[0]++; if (p.score < 60) k[1]++; }
         const x = a.ph[p.p] || (a.ph[p.p] = { n:0, sum:0, w:{} }); x.n++; x.sum += p.score; a.n++; a.sum += p.score;
         const y = x.w[key] || (x.w[key] = { n:0, sum:0, alt:{} }); y.n++; y.sum += p.score;
         if (p.score < 60 && p.alt) { y.alt[p.alt] = (y.alt[p.alt] || 0) + 1; if (!y.low || p.score < y.low.s) y.low = { s:p.score, ph:w.ph.map(q => ({ p:q.p, st:q.st ? 1 : 0, alt:(q === p ? q.score < 60 : q.score < 40) && !q.soft && !q.pass ? q.alt || '' : '' })) }; }
@@ -2974,8 +3001,7 @@ const Pron = {
       words:Object.entries(x.w).map(([w, y]) => ({ w, avg:Math.round(y.sum / y.n), alt:(Object.entries(y.alt).sort((u, v) => v[1] - u[1])[0] || [''])[0], low:y.low ? y.low.ph : undefined })).sort((u, v) => u.avg - v.avg).slice(0, 6) }))
       .sort((u, v) => u.avg - v.avg);
     if (!ph.length) return null;
-    // индекс: пополам среднее по всем звукам подряд и среднее по типам звуков, чтобы редкие слабые звуки тоже весили
-    const idx = Math.round(0.5 * a.sum / a.n + 0.5 * ph.reduce((s, x) => s + x.avg, 0) / ph.length);
+    const idx = pronIdx(pronStrength(a.it));
     return { idx, words:a.words, ph };
   }
 };
@@ -2994,7 +3020,7 @@ async function talkPron() {
   if (s) {
     const prev = (S.calls || []).slice(-1)[0];
     s.prev = prev ? prev.idx : null; T.pron = s;
-    S.calls = (S.calls || []).concat([{ t:Date.now(), idx:s.idx, words:s.words, ph:s.ph.map(x => [x.p, x.avg, x.n]) }]).slice(-40);
+    S.calls = (S.calls || []).concat([{ t:Date.now(), v:2, idx:s.idx, words:s.words, ph:s.ph.map(x => [x.p, x.avg, x.n]) }]).slice(-40);
     if (prev) S.bestUp = Math.max(S.bestUp || 0, s.idx - prev.idx);
     // слабые места из живой речи идут в общий план: «Сегодня качаем» перестраивается под них
     s.ph.forEach(x => { bump(S.ph, x.p, x.avg); if (x.n >= 8) bump(S.ph, x.p, x.avg); });
@@ -3009,7 +3035,7 @@ function pronHero(rep, errs) {
   let h = '<div class="card hero2">';
   if (s) {
     const d = s.prev == null ? null : s.idx - s.prev;
-    h += '<div class="scorerow"><div class="score ' + cls(s.idx) + '">' + s.idx + '</div><div><div class="verdict">Индекс акцента</div>'
+    h += '<div class="scorerow"><div class="score ' + idxCls(s.idx) + '">' + s.idx + '</div><div><div class="verdict">Индекс акцента: ' + pronIdxWord(s.idx) + '</div>'
       + '<div class="muted small">' + (d == null ? 'первый замер' : d > 0 ? '<span class="up">+' + d + '</span> к прошлому звонку' : d < 0 ? '<span class="down">' + d + '</span> к прошлому звонку' : 'как в прошлом звонке') + ' · ' + s.words + ' ' + plural(s.words, 'слово', 'слова', 'слов') + '</div></div></div>';
   } else if (T.measuring) h += '<p class="muted" style="margin:0">Досчитываю звуки из разговора…</p>';
   else if (!S.own && Own.supported) h += '<b>Звуки в этом звонке не замерялись</b><p class="muted small" style="margin:6px 0 10px">Включи модель оценки, и после звонка будет видно, какие звуки проседают в живой речи. Она слушает твои реплики прямо на устройстве.</p><div id="own-box">' + ownBox() + '</div>';
@@ -3115,8 +3141,8 @@ function sparkSvg(vals) {
 }
 function progressTop() {
   const calls = S.calls || [], last = calls[calls.length - 1], tot = soundLessons().length, cl = closedSounds();
-  let h = gameCard() + '<div class="card idxcard"><div class="scorerow"><div class="score ' + (last ? cls(last.idx) : '') + '">' + (last ? last.idx : '—') + '</div><div><div class="verdict">Индекс акцента</div><div class="muted small">'
-    + (last ? 'последний звонок' + (calls.length > 1 ? ', лучший ' + bestIdx() : '') : 'Появится после звонка репетитору: модель замерит звуки в живой речи.') + '</div></div></div>' + sparkSvg(calls.map(c => c.idx))
+  let h = gameCard() + '<div class="card idxcard"><div class="scorerow"><div class="score ' + (last ? idxCls(last.idx) : '') + '">' + (last ? last.idx : '—') + '</div><div><div class="verdict">Индекс акцента</div><div class="muted small">'
+    + (last ? 'последний звонок' + (calls.length > 1 ? ', лучший ' + bestIdx() : '') : 'Появится после звонка репетитору: модель замерит звуки в живой речи.') + '</div></div></div>' + sparkSvg(calls.map(c => c.idx)) + (last ? '<p class="hint" style="margin:8px 0 0">100 = как у американца, около 65 = обычный русский акцент. От звонка к звонку гуляет, смотри на линию, а не на одну цифру.</p>' : '')
     + '<div class="goal-row"><span>Звуков закрыто</span><b>' + cl + ' из ' + tot + '</b></div><div class="bar"><i style="width:' + Math.round(100 * cl / Math.max(1, tot)) + '%"></i></div><div class="muted small" style="margin-top:6px">Звук закрыт, когда его оценка держится на 85 и выше.</div></div>';
   const got = ACH.filter(a => (S.ach || {})[a.id]).length;
   h += '<h2>Ачивки <span class="muted" style="font-size:.7em">' + got + ' из ' + ACH.length + '</span></h2><div class="achs">' + ACH.map(a => { const on = !!(S.ach || {})[a.id], [v, goal] = a.g();
@@ -3268,7 +3294,7 @@ function gameOnResult(item, R) {
 function gameOnCall(min, s) {
   gameInit(); const bonus = dayBonus(); let n = addXp(Math.min(120, min * 4));
   let rec = false, gap = 0;
-  if (s) { n += addXp(Math.max(0, (s.idx - 60) / 2)); const best = S.rec.idx || 0; if (s.idx > best) { if (best) { rec = true; n += addXp(50); } S.rec.idx = s.idx; } else gap = best - s.idx; }
+  if (s) { n += addXp(Math.round(s.idx / 4)); const best = S.rec.idx || 0; if (s.idx > best) { if (best) { rec = true; n += addXp(50); } S.rec.idx = s.idx; } else gap = best - s.idx; }
   if (min >= 3) questBump('call3', 3, true);
   return { n:n + bonus, rec, gap, best:S.rec.idx || 0 };
 }
@@ -3336,7 +3362,7 @@ const GAME_ACT = {
    Всё, что нужно, чтобы разобрать звонок без скриншотов: что услышало распознавание (со степенью уверенности по словам),
    что ответила модель целиком и что из этого прозвучало, какая была скрытая пометка, какие правки показаны и какие отброшены,
    задержки по шагам, замер звуков по кускам и сами куски речи ученика. Хранится только в памяти вкладки до её закрытия. */
-const BUILD = '2026-12-22 17:52 UTC';
+const BUILD = '2026-12-22 18:01 UTC';
 const CallLog = {
   ev:[], clips:[], t0:0, bytes:0, CAP:16000 * 2 * 60 * 8, full:false,     // звук: до 8 минут речи ученика
   start() { this.ev = []; this.clips = []; this.t0 = performance.now(); this.bytes = 0; this.full = false; },
@@ -4840,7 +4866,7 @@ window.AG = { Ba, ruWord, Tester, TrainLog, Calib, CallLog, callLogExport, gameC
 if ((S.sv || 0) < 2) { if (S.ph) delete S.ph['ʌ']; S.sv = 2; save(); }   // до версии 2 гласный как в cup занижался по ошибке: старые замеры этого звука не в счёт
 talkRestore(); Pron.reset(); gameInit(); checkAch(true);
 render();
-setTimeout(() => Ba.sync(), 3000); setTimeout(memPull, 1200);
+setTimeout(() => Ba.sync(), 3000); setTimeout(memPull, 1200); pronMigrate();
 /* Вернуться к той же фразе после перезапуска распознавания */
 try {
   const r = JSON.parse(sessionStorage.getItem('ag.resume') || 'null'); sessionStorage.removeItem('ag.resume');
