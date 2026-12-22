@@ -3232,7 +3232,7 @@ const GAME_ACT = {
    Всё, что нужно, чтобы разобрать звонок без скриншотов: что услышало распознавание (со степенью уверенности по словам),
    что ответила модель целиком и что из этого прозвучало, какая была скрытая пометка, какие правки показаны и какие отброшены,
    задержки по шагам, замер звуков по кускам и сами куски речи ученика. Хранится только в памяти вкладки до её закрытия. */
-const BUILD = '2026-12-22 15:17 UTC';
+const BUILD = '2026-12-22 15:39 UTC';
 const CallLog = {
   ev:[], clips:[], t0:0, bytes:0, CAP:16000 * 2 * 60 * 8, full:false,     // звук: до 8 минут речи ученика
   start() { this.ev = []; this.clips = []; this.t0 = performance.now(); this.bytes = 0; this.full = false; },
@@ -3345,6 +3345,14 @@ function baCard() {
   return '';
 }
 const baRow = () => Ba.list().length ? '<a class="item" href="#ba"><span class="sym" aria-hidden="true">⇄</span><span><span class="t">До и после</span><br><span class="d">' + (Ba.list().length > 1 ? 'Послушать себя тогда и сейчас' : 'Следующая запись ' + baDate(Ba.nextAt())) + '</span></span><span></span></a>' : '';
+/* Общий итог: средний балл трёх фраз. Одна и та же фраза у одного человека гуляет примерно на 9 баллов от попытки к попытке,
+   поэтому разницу меньше 10 на трёх фразах прогрессом не называем */
+function baTotal(a, b) {
+  const pr = a.items.map((x, i) => [x, b.items[i]]).filter(p => p[1] && p[1].t === p[0].t); if (!pr.length) return '';
+  const m = k => Math.round(pr.reduce((s, p) => s + p[k].s, 0) / pr.length), x = m(0), y = m(1), d = y - x;
+  const t = d >= 10 ? ['Стало заметно чище', '+' + d + ' к первой записи'] : d <= -10 ? ['В этот раз слабее', d + ' к первой записи. Бывает: усталость, шум, спешка. Попробуй ещё раз в тишине'] : x >= 90 ? ['Держишь планку', 'И тогда, и сейчас чисто'] : ['Пока на том же уровне', 'Разница меньше 10 баллов: столько же балл скачет и от попытки к попытке'];
+  return '<div class="card ba"><div class="scorerow"><div class="score ' + cls(y) + '">' + y + '</div><div><div class="verdict">' + t[0] + '</div><div class="muted small">Было ' + x + '. ' + t[1] + '.</div></div></div></div>';
+}
 function viewBa() {
   const l = Ba.list(); let h = '<a class="back" href="#today">‹ Сегодня</a><h1>До и после</h1>';
   if (!Ba.ready()) return h + '<p class="muted">Для записи нужна модель оценки звуков: она пишет голос и считает баллы.</p><a class="btn primary wide" href="#settings" style="text-decoration:none">Включить в настройках</a>';
@@ -3358,6 +3366,7 @@ function viewBa() {
     setTimeout(() => Ba.rescore([a.id, b.id]), 50);
     const ok = Ba.fresh[a.id] && Ba.fresh[b.id];
     h += '<p class="muted">' + baDate(a.at) + ' и ' + baDate(b.at) + '. Послушай подряд.</p>';
+    if (ok) h += baTotal(a, b);
     h += a.items.map((x, i) => {
       const y = b.items[i]; if (!y || y.t !== x.t) return '';
       const up = x.w.filter((w, k) => y.w[k] && w[1] < 75 && y.w[k][1] >= 85).map(w => w[0]), low = y.w.filter(w => w[1] < 75).map(w => w[0]);
