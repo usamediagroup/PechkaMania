@@ -3460,7 +3460,7 @@ const GAME_ACT = {
    Всё, что нужно, чтобы разобрать звонок без скриншотов: что услышало распознавание (со степенью уверенности по словам),
    что ответила модель целиком и что из этого прозвучало, какая была скрытая пометка, какие правки показаны и какие отброшены,
    задержки по шагам, замер звуков по кускам и сами куски речи ученика. Хранится только в памяти вкладки до её закрытия. */
-const BUILD = '2026-12-22 19:28 UTC';
+const BUILD = '2026-12-22 19:30 UTC';
 const CallLog = {
   ev:[], clips:[], t0:0, bytes:0, CAP:16000 * 2 * 60 * 8, full:false,     // звук: до 8 минут речи ученика
   start() { this.ev = []; this.clips = []; this.t0 = performance.now(); this.bytes = 0; this.full = false; },
@@ -4965,9 +4965,9 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
 }
 window.AG = { Ba, ruWord, Tester, TrainLog, Calib, CallLog, callLogExport, gameCard, duelLink, duelParse, addXp, get S() { return S; }, get P() { return P; }, Own, GOP, plain, markup, itemsOf, browserAssess, align, toks, splitText, ranked, buildSession, resample, wavBlob, mode, Rec, errText, Mel, Voice, say, enVoices, outState: () => Out.state(), IOS, Out, get T() { return T; }, Ears, Mouth, Pron, checkAch, pronSession, talkCall, claude, talkLeft, tipsFor, Words };
 if ((S.sv || 0) < 2) { if (S.ph) delete S.ph['ʌ']; S.sv = 2; save(); }   // до версии 2 гласный как в cup занижался по ошибке: старые замеры этого звука не в счёт
-talkRestore(); Pron.reset(); gameInit(); checkAch(true);
+talkRestore(); Pron.reset(); pronMigrate(); gameInit(); checkAch(true);
 render();
-setTimeout(() => Ba.sync(), 3000); setTimeout(memPull, 1200); pronMigrate();
+setTimeout(() => Ba.sync(), 3000); setTimeout(memPull, 1200);
 /* Вернуться к той же фразе после перезапуска распознавания */
 try {
   const r = JSON.parse(sessionStorage.getItem('ag.resume') || 'null'); sessionStorage.removeItem('ag.resume');
