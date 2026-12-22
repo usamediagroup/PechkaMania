@@ -2013,7 +2013,7 @@ function talkSystem(topic) {
 /* Куда вести разговор. На каждый звук, трудный для русскоязычных: слова-приманки и темы, которые их вытягивают.
    Порядок = насколько звук отличает русский акцент (архив акцентов). */
 const STEER = [
-  ['θ', 'th as in think', 'think, thing, three, thirty, Thursday, month, birthday, thanks, both, nothing, anything, something', 'days and dates (Thursday, the third, the thirtieth), numbers with three, birthdays, months, what they think about something', 'What do you think about that? | Is Thursday or Saturday better for you? | Was it more like three hours or thirty minutes? | Which month is your birthday in?'],
+  ['θ', 'th as in think', 'think, thing, three, thirty, Thursday, month, birthday, thanks, both, nothing, anything, something, health', 'days and dates (Thursday, the third, the thirtieth), numbers with three, birthdays, months, what they think about something', 'What do you think about that? | Is Thursday or Saturday better for you? | Was it more like three hours or thirty minutes? | Which month is your birthday in?'],
   ['ð', 'th as in this', 'this, that, these, those, there, then, mother, father, brother, weather, together, other, another, either', 'family (mother, father, brother), the weather, choosing between this one and that one, things they do together with someone', 'Is that with your mother, your brother, or someone else? | How is the weather over there? | Do you like this one or the other one more? | Do you do that together with anyone?'],
   ['w', 'w as in work', 'work, week, weekend, where, when, why, world, wait, walk, winter, always, away, twenty, quick, question', 'work, the weekend, walking, waiting, winter, where and when something happened', 'What do you usually do on the weekend? | Where do you work from? | Do you walk there or drive? | When was that, last week? | Why did you want that?'],
   ['æ', 'a as in cat', 'bad, back, bag, family, happy, plan, class, last, fast, half, after, answer, app, cash, traffic, practice', 'plans, family, what happened last week or last night, apps, traffic, practice', 'What is the plan after that? | Was it a bad day or a happy one? | What happened last time? | Is your family back home?'],
@@ -3336,7 +3336,7 @@ const GAME_ACT = {
    Всё, что нужно, чтобы разобрать звонок без скриншотов: что услышало распознавание (со степенью уверенности по словам),
    что ответила модель целиком и что из этого прозвучало, какая была скрытая пометка, какие правки показаны и какие отброшены,
    задержки по шагам, замер звуков по кускам и сами куски речи ученика. Хранится только в памяти вкладки до её закрытия. */
-const BUILD = '2026-12-22 17:44 UTC';
+const BUILD = '2026-12-22 17:52 UTC';
 const CallLog = {
   ev:[], clips:[], t0:0, bytes:0, CAP:16000 * 2 * 60 * 8, full:false,     // звук: до 8 минут речи ученика
   start() { this.ev = []; this.clips = []; this.t0 = performance.now(); this.bytes = 0; this.full = false; },
