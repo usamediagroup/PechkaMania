@@ -2997,7 +2997,7 @@ const Pron = {
       w.ph.forEach((p, pi) => {
         if (p.soft || p.pass || p.p === 'ɾ') return;
         { const t = pronType(p, pi === w.ph.length - 1), k = a.it[t] || (a.it[t] = [0, 0]); k[0]++; if (p.score < 60) k[1]++; }
-        const x = a.ph[p.p] || (a.ph[p.p] = { n:0, sum:0, w:{} }); x.n++; x.sum += p.score; a.n++; a.sum += p.score;
+        const x = a.ph[p.p] || (a.ph[p.p] = { n:0, e:0, sum:0, w:{} }); x.n++; x.sum += p.score; if (p.score < 60) x.e++; a.n++; a.sum += p.score;
         const y = x.w[key] || (x.w[key] = { n:0, sum:0, alt:{} }); y.n++; y.sum += p.score;
         if (p.score < 60 && p.alt) { y.alt[p.alt] = (y.alt[p.alt] || 0) + 1; if (!y.low || p.score < y.low.s) y.low = { s:p.score, ph:w.ph.map(q => ({ p:q.p, st:q.st ? 1 : 0, alt:(q === p ? q.score < 60 : q.score < 40) && !q.soft && !q.pass ? q.alt || '' : '' })) }; }
       });
@@ -3006,7 +3006,7 @@ const Pron = {
   /* итог звонка */
   sum() {
     const a = this.agg; if (!a || a.words < 12 || !a.n) return null;
-    const ph = Object.entries(a.ph).filter(([, x]) => x.n >= 3).map(([p, x]) => ({ p, n:x.n, avg:Math.round(x.sum / x.n),
+    const ph = Object.entries(a.ph).filter(([, x]) => x.n >= 3).map(([p, x]) => ({ p, n:x.n, e:x.e, avg:Math.round(x.sum / x.n),
       words:Object.entries(x.w).map(([w, y]) => ({ w, avg:Math.round(y.sum / y.n), alt:(Object.entries(y.alt).sort((u, v) => v[1] - u[1])[0] || [''])[0], low:y.low ? y.low.ph : undefined })).sort((u, v) => u.avg - v.avg).slice(0, 6) }))
       .sort((u, v) => u.avg - v.avg);
     if (!ph.length) return null;
@@ -3015,8 +3015,11 @@ const Pron = {
   }
 };
 const pronLesson = p => LESSONS.find(l => !l.pack && l.ph.includes(p));
-/* слабый звук: низкая средняя и это не одно случайно смазанное слово */
-const pronWeak = s => s.ph.filter(x => x.avg < 80 && (x.avg < 65 || x.words.filter(w => w.avg < 70).length >= 2)).slice(0, 4);
+/* слабый звук: мимо хотя бы дважды и не реже раза на 12. Носители на том же замере мажут примерно раз на 50, поэтому это уже слышно.
+   Средний балл тут обманывает: 5 промахов из 45 дают 88, а в речи это заметный акцент. У старых звонков счёта промахов нет, там мерка прежняя */
+const pronRate = x => x.e / x.n;
+const pronWeak = s => s.ph.some(x => x.e != null) ? s.ph.filter(x => x.e >= 2 && pronRate(x) >= 1 / 12).sort((a, b) => pronRate(b) - pronRate(a)).slice(0, 4)
+  : s.ph.filter(x => x.avg < 80 && (x.avg < 65 || x.words.filter(w => w.avg < 70).length >= 2)).slice(0, 4);
 
 /* после звонка: дождаться оценки оставшихся реплик, сохранить итог */
 async function talkPron() {
@@ -3074,11 +3077,12 @@ function pronSounds() {
   const s = T.pron; if (!s) return '';
   const weak = pronWeak(s);
   let h = '<h2>Звуки</h2>'; const keys = [];
-  if (!weak.length) h += '<div class="card ok-card"><b>Слабых звуков не нашлось</b><p class="muted small" style="margin:4px 0 0">Все звуки выше 80. Держи планку в следующем звонке.</p></div>';
+  if (!weak.length) h += '<div class="card ok-card"><b>Ни один звук не проседает</b><p class="muted small" style="margin:4px 0 0">' + (s.idx >= 85 ? 'Держи планку в следующем звонке.' : 'Промахи есть, но по одному в разных звуках. Поговори подольше, тогда станет видно, какой повторяется.') + '</p></div>';
   else h += '<div class="ecards">' + weak.map(x => {
     const tip = PH_TIP[x.p] || (x.p.length > 1 && x.p.endsWith('r') ? PH_TIP.r : '');
-    return '<div class="scard"><div class="scard-top"><div class="scard-t">' + esc(sndName(x.p)) + '</div><span class="pill ' + cls(x.avg) + '">' + x.avg + '</span></div>'
-      + '<div class="meter"><i class="' + cls(x.avg) + '" style="width:' + Math.max(6, x.avg) + '%"></i></div>'
+    const c = x.e == null ? cls(x.avg) : pronRate(x) >= 0.25 ? 'bad' : 'mid', ok = x.e == null ? x.avg : Math.round(100 * (1 - pronRate(x)));
+    return '<div class="scard"><div class="scard-top"><div class="scard-t">' + esc(sndName(x.p)) + '</div><span class="pill ' + c + '">' + (x.e == null ? x.avg : 'мимо ' + x.e + ' из ' + x.n) + '</span></div>'
+      + '<div class="meter"><i class="' + c + '" style="width:' + Math.max(6, ok) + '%"></i></div>'
       + pronWords(x, keys)
       + (tip ? '<p class="how">' + esc(tip) + '</p>' : '') + '</div>';
   }).join('') + '</div>' + ruLegend(keys) + '<p class="hint">Слова твои, из разговора. Нажми на слово, чтобы услышать, как оно должно звучать.</p>';
@@ -3371,7 +3375,7 @@ const GAME_ACT = {
    Всё, что нужно, чтобы разобрать звонок без скриншотов: что услышало распознавание (со степенью уверенности по словам),
    что ответила модель целиком и что из этого прозвучало, какая была скрытая пометка, какие правки показаны и какие отброшены,
    задержки по шагам, замер звуков по кускам и сами куски речи ученика. Хранится только в памяти вкладки до её закрытия. */
-const BUILD = '2026-12-22 18:25 UTC';
+const BUILD = '2026-12-22 18:34 UTC';
 const CallLog = {
   ev:[], clips:[], t0:0, bytes:0, CAP:16000 * 2 * 60 * 8, full:false,     // звук: до 8 минут речи ученика
   start() { this.ev = []; this.clips = []; this.t0 = performance.now(); this.bytes = 0; this.full = false; },
@@ -3548,9 +3552,9 @@ const mParse = s => { const m = String(s).match(/^(\d{4})-(\d\d)-(\d\d)$/); if (
 const mFmt = (n, loc, o) => new Date(n * 86400000).toLocaleDateString(loc, Object.assign({ timeZone:'UTC' }, o));
 const M_REL = /\b(tomorrow|today|tonight|yesterday|(next|last|this|coming) (week|weekend|month|year|summer|winter|spring|fall|autumn|monday|tuesday|wednesday|thursday|friday|saturday|sunday)|in (a|an|one|two|three|\d+) (day|week|month)s?|(day|week|month)s? ago)\b/i;
 const mIso = n => new Date(n * 86400000).toISOString().slice(0, 10);
-/* это не запоминаем, даже если модель прислала: вера, здоровье, вредные привычки, политика, деньги, документы */
-const M_PRIV = /\b(church|mosque|synagogue|temple|pray\w*|relig\w*|christian|orthodox|muslim|jewish|catholic|smok\w*|cigarette\w*|vap(e|ing)|alcohol\w*|drunk|drink(s|ing)? (beer|wine|vodka|whiskey)|beer|vodka|weed|marijuana|drugs?|illness|disease|diagnos\w*|therap\w*|depress\w*|medication|pills|surgery|sick|visa|passport|immigra\w*|salary|debt|politic\w*|vot(e|es|ed|ing))\b/i;
-const M_PRIV_RU = /церк|мечет|синагог|молиш|религи|верующ|курит|куриш|сигарет|вейп|алкогол|пьёшь пив|пиво|водк|наркот|болезн|болееш|диагноз|депресс|лекарств|таблетк|операци[яюи]|паспорт|зарплат|долг[иа]?\b|политик/i;
+/* это не запоминаем, даже если модель прислала: здоровье, вредные привычки, политика, деньги, документы */
+const M_PRIV = /\b(smok\w*|cigarette\w*|vap(e|ing)|alcohol\w*|drunk|drink(s|ing)? (beer|wine|vodka|whiskey)|beer|vodka|weed|marijuana|drugs?|illness|disease|diagnos\w*|therap\w*|depress\w*|medication|pills|surgery|sick|visa|passport|immigra\w*|salary|debt|politic\w*|vot(e|es|ed|ing))\b/i;
+const M_PRIV_RU = /курит|куриш|сигарет|вейп|алкогол|пьёшь пив|пиво|водк|наркот|болезн|болееш|диагноз|депресс|лекарств|таблетк|операци[яюи]|паспорт|зарплат|долг[иа]?\b|политик/i;
 const memList = () => S.mem || [];
 const memOn = () => !S.memOff;
 /* день рождения: сколько дней до ближайшего и сколько прошло с последнего */
@@ -3636,7 +3640,7 @@ function memPrompt(now, list) {
     + 'en: one short English sentence about "they", up to 14 words. ru: the same in Russian in the second person ("Ходишь в зал по понедельникам"), up to 12 words. Never write relative time words such as tomorrow, next week or this summer in en or ru: the date goes into d.\n'
     + 'q: the exact words of the person that prove it, 3 to 10 words in a row.\n'
     + 'Take only what the PERSON said about their own life and what a friend would want to remember in a month, at most 8 of the most important. Skip small talk, moods, what they ate today, opinions about the call, and anything only the buddy said. Skip anything unclear or possibly misheard.\n'
-    + 'Never save: anything about faith or going to church, health, smoking, alcohol, drugs or other bad habits, money amounts, politics, religion, intimate life, crimes, documents, visas or legal status, addresses, phone numbers, or private matters of other people.\n'
+    + 'Never save: health, smoking, alcohol, drugs or other bad habits, money amounts, politics, intimate life, crimes, documents, visas or legal status, addresses, phone numbers, or private matters of other people.\n'
     + 'ALREADY KNOWN is numbered below. First go through it line by line and compare every line with what the person says in this call. If a plan was cancelled, moved or did not happen, or anything about it changed, that old line is now wrong: rewrite it with upd (new d, new text), or remove it with del. Never leave the old line and add a second one about the same thing. Never store that something was cancelled: if they still plan it for another time, rewrite the line as the new plan ("They still want to go to X with friends", new d or ""); if they gave it up, use del. If something is no longer true or they ask to forget it, use del. Do not add known things again. An event that simply took place as planned stays as it is.\nALREADY KNOWN:\n' + (list.length ? list.map((x, i) => (i + 1) + '. [' + x.k + (x.d ? ' ' + x.d : '') + '] ' + x.en).join('\n') : '(nothing yet)') + '\nIf there is nothing new: {"add":[],"upd":[],"del":[]}';
 }
 /* ответ модели → проверенный список: цитата должна быть в словах человека, дата должна существовать, относительных слов нет */
@@ -3702,7 +3706,7 @@ function viewMem() {
   if (!l.length) h += '<div class="card"><p class="muted" style="margin:0">' + (memOn() ? 'Пока ничего. Позвони и расскажи о себе.' : 'Пусто.') + '</p></div>';
   G.forEach(([n, f]) => { const a = l.filter(f); if (a.length) h += '<h2>' + n + '</h2><div class="card mems">' + a.map(memRowHtml).join('') + '</div>'; });
   h += '<div class="row" style="margin-top:18px"><button class="btn" data-act="mem-toggle">' + (memOn() ? 'Выключить память' : 'Включить память') + '</button>' + (l.length ? '<button class="btn" data-act="mem-clear">Стереть всё</button>' : '') + '</div>';
-  h += '<p class="hint">' + (memOn() ? '' : 'Память выключена: в звонке он ничего о тебе не помнит и нового не пишет. ') + 'Здоровье, веру, вредные привычки, деньги, политику и документы он не запоминает. ' + (Tester.on() ? 'Список лежит на этом устройстве и на сервере разработчика, стирается в обоих местах. Записи тестовых звонков хранятся отдельно, их это не трогает.' : 'Список лежит только на этом устройстве.') + '</p>';
+  h += '<p class="hint">' + (memOn() ? '' : 'Память выключена: в звонке он ничего о тебе не помнит и нового не пишет. ') + 'Здоровье, вредные привычки, деньги, политику и документы он не запоминает. ' + (Tester.on() ? 'Список лежит на этом устройстве и на сервере разработчика, стирается в обоих местах. Записи тестовых звонков хранятся отдельно, их это не трогает.' : 'Список лежит только на этом устройстве.') + '</p>';
   return h;
 }
 const memLink = () => '<a class="item" href="#mem" style="margin-top:12px"><span class="sym" aria-hidden="true">✎</span><span><span class="t">Что он обо мне знает</span><br><span class="d">' + (!memOn() ? 'Память выключена' : memList().length ? memList().length + ' ' + plural(memList().length, 'факт', 'факта', 'фактов') + ', можно стереть' : 'Пока ничего, познакомьтесь') + '</span></span><span></span></a>';
