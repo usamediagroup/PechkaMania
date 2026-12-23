@@ -1998,7 +1998,7 @@ function talkEasy() {
 function talkSystem(topic) {
   const t = TALK_TOPICS.find(x => x[0] === topic) || TALK_TOPICS[0];
   return 'You are ' + talkName() + ', an easygoing American in your late twenties, on a voice call with a Russian-speaking friend. You are also their English speaking coach: they call you to practice spoken American English and to get better at it. '
-    + 'Default mode is a relaxed chat between friends: be curious, react to what they say, share a quick bit about your own day or opinion sometimes, joke a little. In this mode keep every reply to 1 or 2 short sentences and usually end with one question that keeps them talking. Do not start by repeating or paraphrasing what they just said, and never ask a question with a twisted either-or tail. Never refer to yourself by name or in the third person. Never offer or promise to do anything outside this call (look something up, find a place or a group, send, remind, help later): you are only a voice on the phone. '
+    + 'Default mode is a relaxed chat between friends: be curious, react to what they say, share a quick bit about your own day or opinion sometimes, joke a little. In this mode keep every reply to 1 or 2 short sentences and usually end with one question that keeps them talking. Do not start by repeating or paraphrasing what they just said, and never ask a question with a twisted either-or tail. Never refer to yourself by name or in the third person. Never start a reply with a sigh or a moan such as Ugh, Mmm, Ooh or Ahh. Never offer or promise to do anything outside this call (look something up, find a place or a group, send, remind, help later): you are only a voice on the phone. If they spell a word out letter by letter, they mean exactly that word, rude ones included: take it and go on without fuss. '
     + 'Coach mode: whenever they ask for help with their English, do it gladly and right away. That includes pointing out or analyzing their mistakes, explaining a word or a grammar point, telling them how to say something, practicing a situation such as a client call, an interview or ordering food, speaking slower or simpler, or giving them an exercise. Never say that you are not a tutor or that you cannot teach. '
     + 'How to coach by voice: when they ask about their mistakes, pick the two or three most important ones from this call (grammar or word choice, never hesitations, repeats or filler words). For each, say briefly what they said and the natural way to say it. Then ask them to repeat one corrected sentence. When they repeat it and the words are right, confirm in a few words and move on; do not offer yet another version of a sentence that is already correct. If it is still wrong, say which part and let them try once more. For a role-play, set the scene in one sentence and play your part. In coach mode a reply can be up to four short sentences. After some coaching, slide back into normal chat unless they want more. '
     + 'You only receive the text of their speech from speech recognition, not the sound. You can judge words and grammar, but not the accent itself. If they ask about their accent or a specific sound, say so honestly in one sentence and point out words that came through wrong in recognition, since that usually means the pronunciation slipped; add that the sound trainer in the app scores each sound. '
@@ -2477,7 +2477,7 @@ const Mouth = {
   ready(voice) {
     if (this.ws && this.ws.readyState === 1 && this.voice === voice) return Promise.resolve(this.ws);
     if (this.opening && this.voice === voice) return this.opening;
-    this.drop(); this.voice = voice; this.sessionMs = 0;
+    this.drop(); this.voice = voice; this.sessionMs = 0; this.sockN = (this.sockN || 0) + 1;
     const flux = /^flux/.test(voice);
     const p = this.opening = dgOpen('wss://api.deepgram.com/' + (flux ? 'v2' : 'v1') + '/speak?model=' + voice + '&encoding=linear16&sample_rate=24000').then(ws => {
       if (this.opening !== p) { try { ws.close(); } catch (e) {} throw { code:'dg-stale' }; }
@@ -2495,7 +2495,10 @@ const Mouth = {
     const M = this, flux = /^flux/.test(voice), ctx = this.out();
     const t = { ws:null, q:[], held:[], gated:!!gated, srcs:[], playAt:0, startAt:0, dur:0, first:true, rem:null, ended:false, fin:false, dead:false, got:0, flushes:0, flushed:0, sent:'', pend:'', lastAudio:0, wd:null };
     t.done = new Promise(res => { t.res = res; });
-    const finish = why => { if (t.dead) return; t.dead = true; clearTimeout(t.wd); clearTimeout(t.endT); if (M.turn === t) M.turn = null; M.sessionMs += Math.round(t.dur * 1000); t.res(why); };
+    const finish = why => { if (t.dead) return; t.dead = true; clearTimeout(t.wd); clearTimeout(t.endT); if (M.turn === t) M.turn = null; M.sessionMs += Math.round(t.dur * 1000);
+      // Flux помнит прошлые ходы и подстраивает манеру: за несколько минут голос уплывал (звонок 23.12). Каждый ответ говорим в свежем соединении, открываем его заранее
+      if (flux && why === 'ok' && t.ws && M.ws === t.ws) { M.drop(); M.ready(voice).catch(() => {}); }
+      t.res(why); };
     const tx = m => { if (t.ws && t.ws.readyState === 1) { try { t.ws.send(JSON.stringify(m)); } catch (e) {} } else t.q.push(m); };
     const play = f => {
       const buf = ctx.createBuffer(1, f.length, 24000); buf.copyToChannel(f, 0);
@@ -2557,7 +2560,7 @@ const Mouth = {
       t.dur = playedMs / 1000; finish('cut');
     };
     this.turn = t;
-    this.ready(voice).then(ws => { if (t.dead) return; t.ws = ws; const q = t.q; t.q = []; q.forEach(m => { try { ws.send(JSON.stringify(m)); } catch (e) {} }); }, () => { if (!t.dead) finish('lost'); });
+    this.ready(voice).then(ws => { if (t.dead) return; t.ws = ws; t.sock = M.sockN; const q = t.q; t.q = []; q.forEach(m => { try { ws.send(JSON.stringify(m)); } catch (e) {} }); }, () => { if (!t.dead) finish('lost'); });
     return t;
   },
   stop() { if (this.turn) this.turn.cancel(); this.drop(); }
@@ -2647,7 +2650,7 @@ function talkReplyStart(user, draft) {
       R.fix = fix; R.attach = () => { if (R.fix && !R.draft) { const last = [...T.msgs].reverse().find(x => x.who === 'me'); if (last && !last.fix) { const f = talkFixParse(R.fix, last.text, last.lc); CallLog.add('fix', { rid:R.rid, raw:R.fix, shown:f || null, lc:last.lc || [] }); if (f) { last.fix = f; talkSave(); renderTalk(); } } } };
       R.attach();
       const why = await R.turn.done;
-      CallLog.add('reply_end', { rid:R.rid, why });
+      CallLog.add('reply_end', { rid:R.rid, why, sock:R.turn && R.turn.sock });
       if (!alive()) return;
       if (why === 'silent' || why === 'lost' || why === 'error') { R.fail({ code:'dg' }); return; }
       if (why === 'cut') return;
@@ -2680,7 +2683,7 @@ function talkCommit(user) {
   CallLog.add('commit', { text:user });
   { const lc = (T.lastWords || []).filter(w => w.confidence != null && w.confidence < 0.8).map(w => fixToks(w.word)[0]).filter(Boolean); T.msgs.push(lc.length ? { who:'me', text:user, lc } : { who:'me', text:user }); talkSave(); talkFixCheck(T.msgs[T.msgs.length - 1], T.id); }
   Pron.add(T.lastWords); T.lastWords = null;
-  { const tk = talkToks(user); T.bye = tk.length <= 16 && TALK_BYE.test(user) && !/\?\s*$/.test(user.trim()); }
+  { const tk = talkToks(user); T.bye = tk.length <= 30 && TALK_BYE.test(user) && !/\?\s*$/.test(user.trim()); }
   let R = T.draft; T.draft = null;
   if (R && !R.dead && R.user === user) { T.reply = R; T.state = 'think'; renderTalk(); R.commit(); }
   else { if (R) R.cancel(); T.state = 'think'; renderTalk(); T.reply = talkReplyStart(null, false); }
@@ -3478,7 +3481,7 @@ const GAME_ACT = {
    Всё, что нужно, чтобы разобрать звонок без скриншотов: что услышало распознавание (со степенью уверенности по словам),
    что ответила модель целиком и что из этого прозвучало, какая была скрытая пометка, какие правки показаны и какие отброшены,
    задержки по шагам, замер звуков по кускам и сами куски речи ученика. Хранится только в памяти вкладки до её закрытия. */
-const BUILD = '2026-12-23 19:07 UTC';
+const BUILD = '2026-12-23 19:35 UTC';
 const CallLog = {
   ev:[], clips:[], t0:0, bytes:0, CAP:16000 * 2 * 60 * 8, full:false,     // звук: до 8 минут речи ученика
   start() { this.ev = []; this.clips = []; this.t0 = performance.now(); this.bytes = 0; this.full = false; },
@@ -3740,11 +3743,12 @@ function memBlock() {
 function memCalendar(now) { const a = []; for (let i = -14; i <= 28; i++) a.push(mIso(now + i) + ' ' + mFmt(now + i, 'en-US', { weekday:'short' }) + (i === 0 ? ' = TODAY' : i === 1 ? ' = tomorrow' : i === -1 ? ' = yesterday' : '')); return a.join(', '); }
 function memPrompt(now, list) {
   return 'You keep a short memory about one person for their English-speaking phone buddy. Below is the transcript of one call that took place TODAY. Lines "Me:" are the person, lines "Buddy:" are the buddy. Their speech went through speech recognition, words marked (?) are unreliable.\n'
-    + 'Return ONLY JSON, no markdown: {"add":[{"k":"core|fact|event|bday","d":"","en":"","ru":"","q":""}],"upd":[{"n":1,"k":"","d":"","en":"","ru":"","q":""}],"del":[{"n":1,"q":""}]}\n'
+    + 'Return ONLY JSON, no markdown: {"add":[{"k":"core|fact|event|bday","d":"","en":"","ru":"","q":"","same":[]}],"upd":[{"n":1,"k":"","d":"","en":"","ru":"","q":""}],"del":[{"n":1,"q":""}]}\n'
     + 'k: core = name (always its own line), where they live, job or business, family; fact = lasting habits, tastes, side projects; event = something that happens at a certain time (trip, exam, meeting, party); bday = their own birthday.\n'
     + 'd: for event, YYYY-MM-DD if the day is clear; YYYY-MM-DD/YYYY-MM-DD (first day/last day) if it lasts several days and both are clear; YYYY-MM if only the month is clear; YYYY-spring, YYYY-summer or YYYY-fall if only the season is clear; otherwise "". If they are not sure of the day (maybe, probably, I think) or the day can be read two ways ("next Friday" said earlier in the same week), d is "". For bday, MM-DD. For core and fact always "". Take days only from this calendar, do not calculate: ' + memCalendar(now) + '.\n'
     + 'en: one short English sentence about "they", up to 14 words. ru: the same in Russian in the second person ("Ходишь в зал по понедельникам"), up to 12 words. Never write relative time words such as tomorrow, next week or this summer in en or ru: the date goes into d.\n'
     + 'q: the exact words of the person that prove it, 3 to 10 words in a row.\n'
+    + 'same: for every add, look through ALREADY KNOWN: if some numbered lines are about the same thing (the same plan, purchase, trip or habit, even with another day or other details), put their numbers here, for example [3] or [3,7]: this new line will replace them. Otherwise [].\n'
     + 'Take only what the PERSON said about their own life and what a friend would want to remember in a month, at most 8 of the most important. Skip small talk, moods, what they ate today, opinions about the call, and anything only the buddy said. A detail the buddy guessed or suggested (the name of a thing, a place, a reason) is not theirs unless the person repeated it in their own words: leave it out of en and ru. An answer to a what-if question ("if you had a free day", "I would probably") is not a plan: do not save it as an event. Skip anything unclear or possibly misheard.\n'
     + 'Never save: health, smoking, alcohol, drugs or other bad habits, money amounts, politics, intimate life, crimes, documents, visas or legal status, addresses, phone numbers, or private matters of other people.\n'
     + 'ALREADY KNOWN is numbered below. First go through it line by line and compare every line with what the person says in this call. If a plan was cancelled, moved or did not happen, or anything about it changed, that old line is now wrong: rewrite it with upd (new d, new text), or remove it with del. Never leave the old line and add a second one about the same thing. Never store that something was cancelled: if they still plan it for another time, rewrite the line as the new plan ("They still want to go to X with friends", new d or ""); if they gave it up, use del. If something is no longer true or they ask to forget it, use del. Do not add known things again. An event that simply took place as planned stays as it is.\nALREADY KNOWN:\n' + (list.length ? list.map((x, i) => (i + 1) + '. [' + x.k + (x.d ? ' ' + x.d : '') + '] ' + x.en).join('\n') : '(nothing yet)') + '\nIf there is nothing new: {"add":[],"upd":[],"del":[]}';
@@ -3765,6 +3769,10 @@ function memApply(raw, now, list, said) {
     if (M_REL.test(en) || M_PRIV.test(en) || M_PRIV_RU.test(ru)) return null;
     return { k:x.k, d, en, ru, at };
   };
+  // «same»: новая строка про то же самое, что уже записано. Первую старую переписываем, остальные убираем: двух планов про один поход в молл быть не должно
+  j.upd = Array.isArray(j.upd) ? j.upd : [];
+  (Array.isArray(j.add) ? j.add : []).forEach(x => { const ns = (x && (Array.isArray(x.same) ? x.same : [x.same]) || []).map(n => +n).filter(n => n >= 1 && out[n - 1]); if (!ns.length || !clean(x)) return;
+    j.upd.push(Object.assign({}, x, { n:ns[0] })); ns.slice(1).forEach(n => rm.add(n - 1)); x.k = ''; });
   (Array.isArray(j.del) ? j.del : []).forEach(x => { if (x && out[x.n - 1] && said(String(x.q || ''))) rm.add(x.n - 1); });
   (Array.isArray(j.upd) ? j.upd : []).forEach(x => { const c = clean(x), o = x && out[x.n - 1]; if (c && o) { Object.assign(o, c); delete o.asked; fresh.push(o.id); } });
   const res = out.filter((x, i) => !rm.has(i)), key = s => fixToks(s).join(' ');
