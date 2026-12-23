@@ -110,6 +110,22 @@ code{font:500 14px ui-monospace,Menlo,Consolas,monospace;background:var(--raise)
 .stat span{font-size:12.5px;color:var(--muted)}
 
 /* звонок: карточка на главной и шар */
+.smap{margin:18px 0 14px}
+.smap-h{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.smap-h h2{margin:0}
+.smap-g{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-top:10px}
+.smt{position:relative;overflow:hidden;display:flex;flex-direction:column;align-items:center;gap:2px;padding:10px 4px 9px;border-radius:14px;background:var(--card);border:1px solid var(--line);color:var(--ink);text-decoration:none;text-align:center;min-height:88px}
+.smt .g{font:400 30px/1.1 var(--ipa);color:var(--muted)}
+.smt .n{font-size:11px;line-height:1.15;color:var(--muted);min-height:2.3em;display:flex;align-items:center;overflow-wrap:anywhere}
+.smt .c{font-size:11px;font-weight:700;letter-spacing:.01em}
+.smt i{position:absolute;left:0;bottom:0;height:3px;background:var(--accent)}
+.smt.st-none .c{color:var(--muted);font-weight:400}
+.smt.st-work{border-color:var(--bad);background:var(--bad-wash)} .smt.st-work .g,.smt.st-work .c{color:var(--bad)}
+.smt.st-hold{border-color:var(--accent);background:var(--accent-wash)} .smt.st-hold .g,.smt.st-hold .c{color:var(--accent)}
+.smt.st-done{border-color:var(--good);background:var(--good-wash)} .smt.st-done .g,.smt.st-done .c{color:var(--good)}
+.smt:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.smc{margin:0 0 14px} .smc.st-work{border-color:var(--bad)} .smc.st-hold{border-color:var(--accent)} .smc.st-done{border-color:var(--good)}
+@media (max-width:380px){.smap-g{grid-template-columns:repeat(4,1fr)}}
 .callcard{display:grid;grid-template-columns:auto 1fr;gap:14px;align-items:center;text-decoration:none;color:var(--ink);background:linear-gradient(120deg,rgba(255,212,59,.16),rgba(255,212,59,.03) 60%),var(--card);border:1px solid rgba(255,212,59,.45);border-radius:var(--r);padding:16px}
 .callcard .t{display:block;font:800 28px/1 var(--disp);letter-spacing:.01em}
 .callcard .d{display:block;font-size:14px;color:var(--muted);margin-top:4px}
@@ -626,6 +642,16 @@ const LESSONS = [
       'Pu[t] a bo[tt]le of wa[t]er on the table for everybody at the mee[t]ing.',
       'My daugh[t]er is ge[tt]ing a lo[t] of le[tt]ers from her wri[t]ing group.',
       'The par[t]y on Sa[t]urday was a lo[t] be[tt]er than the la[tt]er one in the ci[t]y.'] },
+
+  { id:'aw', ipa:'ɔ', ph:['ɔ'], name:'Открытое O: saw, coffee', ex:'saw',
+    ru:'У русских saw звучит как «соу», coffee как «коуфи», call как «коул». У американца здесь открытый звук без «у» на конце.',
+    how:['Открой рот шире, чем для русского «о», губы почти не округляй.','Звук один и ровный: в конце нет «у». Saw ближе к «са-а», чем к «соу».','Проверка парой: saw и so, law и low должны звучать по-разному. Если одинаково, ты добавляешь «у».'],
+    words:['s[aw]','l[aw]','c[a]ll','t[al]k','c[o]ffee','[o]ffice','b[ough]t','l[o]ng'],
+    pairs:[['s[o]','s[aw]'],['l[ow]','l[aw]'],['b[oa]t','b[ough]t'],['c[oa]t','c[augh]t'],['b[ow]l','b[a]ll'],['c[oa]l','c[a]ll']],
+    phrases:['I s[aw] it [a]ll.','C[a]ll me after c[o]ffee.','We t[al]ked [a]ll night l[o]ng.','She b[ough]t a sm[a]ll d[o]g.'],
+    long:['I s[aw] him w[al]king acr[o]ss the l[aw]n with a c[o]ffee in his hand.',
+      'She c[augh]t the b[a]ll and c[a]lled her d[augh]ter [o]ff the l[aw]n.',
+      'We t[al]ked about the l[aw] [a]ll m[o]rning in a sm[a]ll [o]ffice.'] },
 
   { id:'ow', ipa:'oʊ', ph:['oʊ'], name:'Дифтонг OU', ex:'go',
     ru:'Go, no, home произносят с коротким русским «о», и no начинает звучать как «но».',
@@ -3135,7 +3161,7 @@ async function talkPron() {
   if (s) {
     const prev = (S.calls || []).slice(-1)[0];
     s.prev = prev ? prev.idx : null; T.pron = s;
-    S.calls = (S.calls || []).concat([{ t:Date.now(), v:3, idx:s.idx, it:s.it, aq:(s.aq && s.aq.bad) || undefined, words:s.words, ph:s.ph.map(x => [x.p, x.avg, x.n]) }]).slice(-40);
+    S.calls = (S.calls || []).concat([{ t:Date.now(), v:3, idx:s.idx, it:s.it, aq:(s.aq && s.aq.bad) || undefined, words:s.words, ph:s.ph.map(x => [x.p, x.avg, x.n]), mw:Object.fromEntries(s.ph.filter(x => x.e).map(x => [x.p, x.words.filter(w => w.e).map(w => w.w).slice(0, 6)])) }]).slice(-60); smapSync();
     if (prev) S.bestUp = Math.max(S.bestUp || 0, s.idx - prev.idx);
     // слабые места из живой речи идут в общий план: «Сегодня качаем» перестраивается под них
     s.ph.forEach(x => { bump(S.ph, x.p, x.avg); if (x.n >= 8) bump(S.ph, x.p, x.avg); });
@@ -3206,10 +3232,63 @@ function pronSession() {
   return q;
 }
 
+/* ---------- Карта звуков: дорога к речи без русского акцента ----------
+   На карте только то, что умеем мерить в живом разговоре (типичные русские замены, см. PRON_MARK).
+   Звук закрыт, когда в звонках он держится на уровне носителя: SMAP_DAYS дней подряд, не меньше SMAP_CALLDAYS дней со звонками
+   и не меньше «need» произнесений. Носителю редкий промах прощается (smapAllowed), поэтому «без единой ошибки» не требуем.
+   Слетел после закрытия: карточка снова в работе, так честнее. */
+const SMAP = [['ih', ['ɪ'], 220], ['fin', ['d#', 'b#', 'g#', 'v#', 'z#'], 150], ['aw', ['ɔ'], 100], ['uh', ['ɑ'], 100], ['uu', ['ʊ'], 40], ['er', ['ɝ'], 40], ['th', ['θ'], 40], ['ng', ['ŋ'], 110], ['h', ['h'], 80], ['r', ['r'], 250]];
+const SMAP_DAYS = 14, SMAP_CALLDAYS = 6;
+const SMAP_NAME = { ih:'короткое «и»', fin:'конец слова', aw:'открытое «о»', uh:'«а» в got', uu:'короткое «у»', er:'звук «ёр»', th:'th', ng:'ng', h:'лёгкое h', r:'r' };
+const SMAP_G = { ih:'ɪ', fin:'-d', aw:'ɔ', uh:'ɑ', uu:'ʊ', er:'ɝ', th:'θ', ng:'ŋ', h:'h', r:'r' };
+/* сколько промахов на n произнесений простительно носителю (95% носителей уложатся) */
+function smapAllowed(n, p) { const lam = n * p; let k = 0, term = Math.exp(-lam), cdf = term; while (cdf < 0.95 && k < 80) { k++; term *= lam / k; cdf += term; } return k; }
+const smapDay = t => { const d = new Date(t); return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(); };
+function smapState(id) {
+  const m = SMAP.find(x => x[0] === id); if (!m) return null;
+  const per = (S.calls || []).filter(c => c.v === 3 && c.it && !c.old && !c.aq).map(c => { let n = 0, h = 0, pn = 0; m[1].forEach(t => { const q = c.it[t]; if (q) { n += q[0]; h += q[1]; pn += q[0] * Math.max(0.004, (PRON_REF[t] || [0.004])[0]); } });
+    const mw = []; m[1].forEach(t => ((c.mw || {})[t.replace('#', '')] || []).forEach(w => { if (!mw.includes(w)) mw.push(w); })); return { t:c.t, n, h, pn, mw }; }).filter(x => x.n > 0);
+  const tot = per.reduce((a, x) => a + x.n, 0), last = per[per.length - 1] || null, was = (S.snd || {})[id] || 0;
+  const o = { id, need:m[2], tot, last, n:0, h:0, days:0, span:0, pct:0, st:'none', was, words:[] };
+  per.slice(-4).reverse().forEach(x => x.mw.forEach(w => { if (!o.words.includes(w) && o.words.length < 8) o.words.push(w); }));
+  if (tot < 8) return o;
+  let n = 0, h = 0, pn = 0, first = null; const ds = new Set();
+  for (let i = per.length - 1; i >= 0; i--) { const x = per[i]; if (h + x.h > smapAllowed(n + x.n, (pn + x.pn) / (n + x.n))) break; n += x.n; h += x.h; pn += x.pn; first = x.t; ds.add(smapDay(x.t)); }
+  o.n = n; o.h = h; o.days = ds.size; o.span = first == null ? 0 : Math.round((new Date(last.t).setHours(12, 0, 0, 0) - new Date(first).setHours(12, 0, 0, 0)) / 864e5) + 1;
+  o.allow = last ? smapAllowed(last.n, last.pn / last.n) : 0;
+  o.pct = Math.min(1, n / o.need, o.span / SMAP_DAYS, o.days / SMAP_CALLDAYS);
+  o.st = !n ? 'work' : o.pct >= 1 ? 'done' : 'hold';
+  return o;
+}
+/* запоминаем день, когда звук впервые закрыт */
+function smapSync() { let ch = false; SMAP.forEach(m => { const o = smapState(m[0]); if (o && o.st === 'done' && !(S.snd || {})[m[0]]) { S.snd = S.snd || {}; S.snd[m[0]] = Date.now(); ch = true; } }); if (ch) save(); }
+const smapClosed = () => SMAP.filter(m => { const o = smapState(m[0]); return o && o.st === 'done'; }).length;
+const smapLeft = o => { const a = []; if (o.need - o.n > 0) a.push('ещё ' + (o.need - o.n) + ' ' + plural(o.need - o.n, 'произнесение', 'произнесения', 'произнесений')); if (SMAP_CALLDAYS - o.days > 0) a.push((SMAP_CALLDAYS - o.days) + ' ' + plural(SMAP_CALLDAYS - o.days, 'день', 'дня', 'дней') + ' со звонком'); if (SMAP_DAYS - o.span > 0) a.push((SMAP_DAYS - o.span) + ' ' + plural(SMAP_DAYS - o.span, 'день', 'дня', 'дней') + ' по календарю'); return a.join(', '); };
+const smapCap = (o, short) => o.st === 'done' ? 'закрыт' : o.st === 'hold' ? (short ? o.span + ' из ' + SMAP_DAYS : 'держишь ' + o.span + ' из ' + SMAP_DAYS + ' дней') : o.st === 'work' ? (o.was ? 'слетел' : 'слетает') : (short ? '—' : 'пока нет данных');
+/* карта на главной */
+function smapHome() {
+  const cl = smapClosed();
+  return '<section class="smap" aria-label="Карта звуков"><div class="smap-h"><h2>Карта звуков</h2><span class="muted small">закрыто ' + cl + ' из ' + SMAP.length + '</span></div>'
+    + '<div class="smap-g">' + SMAP.map(m => { const o = smapState(m[0]);
+      return '<a class="smt st-' + o.st + '" href="#lesson-' + m[0] + '" aria-label="' + esc(SMAP_NAME[m[0]] + ': ' + smapCap(o)) + '"><span class="g" aria-hidden="true">' + esc(SMAP_G[m[0]]) + '</span><span class="n">' + esc(SMAP_NAME[m[0]]) + '</span><span class="c">' + smapCap(o, true) + '</span>' + (o.st === 'hold' ? '<i style="width:' + Math.round(100 * o.pct) + '%"></i>' : '') + '</a>'; }).join('') + '</div>'
+    + '<p class="hint" style="margin:10px 0 0">Это звуки, по которым в тебе слышно русского. Звук закрывается, когда в звонках ты ' + SMAP_DAYS + ' дней подряд говоришь его как носитель: цифры на плитке показывают, сколько дней уже держишь. Нажми на звук: там что не так и как делать.</p></section>';
+}
+/* блок на странице урока */
+function smapCard(id) {
+  const o = smapState(id); if (!o) return '';
+  let t, d = '';
+  if (o.st === 'none') { t = 'Пока мало данных'; d = 'В звонках этот звук встретился ' + o.tot + ' ' + plural(o.tot, 'раз', 'раза', 'раз') + '. Позвони репетитору: после пары звонков здесь появится состояние.'; }
+  else if (o.st === 'done') { t = 'Звук закрыт'; d = 'В звонках держится на уровне носителя: ' + o.h + ' ' + plural(o.h, 'промах', 'промаха', 'промахов') + ' на ' + o.n + ' за ' + o.span + ' ' + plural(o.span, 'день', 'дня', 'дней') + '. Если начнёт слетать, карточка откроется снова.'; }
+  else if (o.st === 'hold') { t = 'Держишь ' + o.span + ' ' + plural(o.span, 'день', 'дня', 'дней') + ' из ' + SMAP_DAYS; d = 'Сейчас на уровне носителя: ' + o.h + ' ' + plural(o.h, 'промах', 'промаха', 'промахов') + ' на ' + o.n + '. До закрытия: ' + smapLeft(o) + '.'; }
+  else { t = o.was ? 'Слетел после закрытия' : 'Пока слетает'; d = 'В последнем звонке ' + o.last.h + ' ' + plural(o.last.h, 'промах', 'промаха', 'промахов') + ' из ' + o.last.n + ', носителю простительно не больше ' + o.allow + '. Отсчёт двух недель начнётся с первого чистого звонка.'; }
+  return '<div class="card smc st-' + o.st + '"><b>' + t + '</b><p class="muted small" style="margin:6px 0 0">' + d + '</p>'
+    + (o.st === 'hold' ? '<div class="bar" style="margin-top:10px"><i style="width:' + Math.round(100 * o.pct) + '%"></i></div>' : '')
+    + (o.words.length && o.st !== 'done' ? '<p class="small" style="margin:10px 0 0">Где слетало у тебя: <span class="ipa" lang="en">' + o.words.map(esc).join(', ') + '</span></p>' : '') + '</div>';
+}
+
 /* ---------- Цели и ачивки ---------- */
 const soundLessons = () => LESSONS.filter(l => !l.pack && !l.pro && l.ph && l.ph.length);
-/* звук закрыт, когда оценка 85+ держится хотя бы на 40 замерах: три удачные фразы ещё не результат */
-const closedSounds = () => soundLessons().filter(l => { const v = lessonScore(l), n = l.ph.reduce((a, p) => a + ((S.ph[p] || {}).n || 0), 0); return v != null && v >= 85 && n >= 40; }).length;
+const closedSounds = () => smapClosed();   // раньше «закрыт» считалось по тренировке (оценка 85 на 40 замерах), теперь по живым звонкам, см. карту звуков
 const bestIdx = () => (S.calls || []).reduce((m, c) => (c.words || 0) >= 150 && !c.aq ? Math.max(m, c.idx) : m, 0);   // короткие звонки рекорд не ставят: в них число слишком случайное
 const ACH = [
   { id:'first', n:'Первый подход', d:'Записать первую фразу', g:() => [S.reps, 1] },
@@ -3226,9 +3305,9 @@ const ACH = [
   { id:'i70', n:'Индекс 70', d:'Набрать 70 в звонке', g:() => [bestIdx(), 70] },
   { id:'i80', n:'Индекс 80', d:'Набрать 80 в звонке', g:() => [bestIdx(), 80] },
   { id:'i90', n:'Индекс 90', d:'Набрать 90 в звонке', g:() => [bestIdx(), 90] },
-  { id:'k1', n:'Первый звук закрыт', d:'Довести один звук до 85', g:() => [closedSounds(), 1] },
-  { id:'k5', n:'Пять звуков закрыто', d:'Довести пять звуков до 85', g:() => [closedSounds(), 5] },
-  { id:'kall', n:'Чистая речь', d:'Закрыть все звуки', g:() => [closedSounds(), soundLessons().length] }
+  { id:'k1', n:'Первый звук закрыт', d:'Закрыть один звук на карте', g:() => [closedSounds(), 1] },
+  { id:'k5', n:'Пять звуков закрыто', d:'Закрыть пять звуков на карте', g:() => [closedSounds(), 5] },
+  { id:'kall', n:'Чистая речь', d:'Закрыть все звуки', g:() => [closedSounds(), SMAP.length] }
 ];
 function toast(text) {
   let box = document.querySelector('.toasts'); if (!box) { box = document.createElement('div'); box.className = 'toasts'; document.body.appendChild(box); }
@@ -3256,12 +3335,12 @@ function sparkSvg(vals) {
   return '<svg class="spark" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" role="img" aria-label="Индекс акцента по звонкам: ' + vals.join(', ') + '"><polyline fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" points="' + vals.map((v, i) => x(i).toFixed(1) + ',' + y(v).toFixed(1)).join(' ') + '"/><circle cx="' + x(vals.length - 1).toFixed(1) + '" cy="' + y(vals[vals.length - 1]).toFixed(1) + '" r="4.5" fill="var(--accent)"/></svg>';
 }
 function progressTop() {
-  const calls = S.calls || [], last = calls[calls.length - 1], tot = soundLessons().length, cl = closedSounds();
+  const calls = S.calls || [], last = calls[calls.length - 1], tot = SMAP.length, cl = closedSounds();
   const lv = pronLevel(), top = lv ? lv.idx : last ? last.idx : null;
   let h = gameCard() + '<div class="card idxcard"><div class="scorerow"><div class="score ' + (top != null ? idxCls(top) : '') + '">' + (top != null ? top : '—') + '</div><div><div class="verdict">Индекс акцента' + (top != null ? ': ' + pronIdxWord(top) : '') + '</div><div class="muted small">'
     + (lv ? 'уровень по ' + (lv.calls > 1 ? lv.calls + ' последним звонкам' : 'одному звонку') + ', ' + lv.words + ' ' + plural(lv.words, 'слово', 'слова', 'слов') + (last ? ' · последний звонок ' + last.idx : '') : last ? 'последний звонок' : 'Появится после звонка репетитору: модель замерит звуки в живой речи.') + '</div></div></div>' + sparkSvg(calls.map(c => c.idx))
     + (last ? '<p class="hint" style="margin:8px 0 0">100 = как американец в живом разговоре. Считаются только замены, которые выдают русский акцент: «и» вместо короткого i (gym как «джиим»), «оу» вместо «оо», глухой конец слова, th как с или т. Один звонок меряет с разбросом около ±7, поэтому главное число здесь собрано по нескольким звонкам.</p>' : '')
-    + '<div class="goal-row"><span>Звуков закрыто</span><b>' + cl + ' из ' + tot + '</b></div><div class="bar"><i style="width:' + Math.round(100 * cl / Math.max(1, tot)) + '%"></i></div><div class="muted small" style="margin-top:6px">Звук закрыт, когда его оценка держится на 85 и выше.</div></div>';
+    + '<div class="goal-row"><span>Звуков закрыто</span><b>' + cl + ' из ' + tot + '</b></div><div class="bar"><i style="width:' + Math.round(100 * cl / Math.max(1, tot)) + '%"></i></div><div class="muted small" style="margin-top:6px">Звук закрыт, когда в звонках он ' + SMAP_DAYS + ' дней подряд держится на уровне носителя. Карта звуков на главной.</div></div>';
   const got = ACH.filter(a => (S.ach || {})[a.id]).length;
   h += '<h2>Ачивки <span class="muted" style="font-size:.7em">' + got + ' из ' + ACH.length + '</span></h2><div class="achs">' + ACH.map(a => { const on = !!(S.ach || {})[a.id], [v, goal] = a.g();
     return '<div class="ach' + (on ? ' on' : '') + '"><b>' + esc(a.n) + '</b><span>' + esc(a.d) + '</span>' + (on ? '<em>получена</em>' : '<div class="bar"><i style="width:' + Math.round(100 * Math.min(1, v / goal)) + '%"></i></div><em>' + Math.min(v, goal) + ' из ' + goal + '</em>') + '</div>'; }).join('') + '</div>';
@@ -3481,7 +3560,7 @@ const GAME_ACT = {
    Всё, что нужно, чтобы разобрать звонок без скриншотов: что услышало распознавание (со степенью уверенности по словам),
    что ответила модель целиком и что из этого прозвучало, какая была скрытая пометка, какие правки показаны и какие отброшены,
    задержки по шагам, замер звуков по кускам и сами куски речи ученика. Хранится только в памяти вкладки до её закрытия. */
-const BUILD = '2026-12-23 19:35 UTC';
+const BUILD = '2026-12-23 20:03 UTC';
 const CallLog = {
   ev:[], clips:[], t0:0, bytes:0, CAP:16000 * 2 * 60 * 8, full:false,     // звук: до 8 минут речи ученика
   start() { this.ev = []; this.clips = []; this.t0 = performance.now(); this.bytes = 0; this.full = false; },
@@ -4761,6 +4840,7 @@ function viewToday() {
   h += modeNote();
   if (!S.scans.length) h += '<div class="card" style="margin-top:14px"><b>Сначала диагностика</b><p class="muted small" style="margin:6px 0 12px">12 фраз, три минуты. Найду звуки, которые выдают акцент именно у тебя, и перестрою план под них.</p><button class="btn wide" data-act="scan">Пройти диагностику</button></div>';
   h += '<div class="stats"><div class="stat"><b>' + st + '</b><span>' + plural(st, 'день', 'дня', 'дней') + ' подряд</span></div><div class="stat"><b>' + S.reps + '</b><span>' + plural(S.reps, 'запись', 'записи', 'записей') + '</span></div>' + ((S.calls || []).length ? '<div class="stat"><b>' + S.calls[S.calls.length - 1].idx + '</b><span>индекс в последнем звонке</span></div>' : '<div class="stat"><b>' + (avg == null ? '—' : avg) + '</b><span>средняя оценка</span></div>') + '</div>';
+  h += smapHome();
   h += gameCard() + baCard();
   h += '<a class="callcard" href="#talk"><span class="orb" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span><span class="t">Позвонить репетитору</span><span class="d">' + (T && T.state !== 'done' ? 'Звонок идёт, вернуться' : 'Живой разговор голосом, осталось ' + mmss(talkLeft()) + ' на сегодня') + '</span></span></a>';
   h += '<h2>Ещё потренировать</h2><div class="list">' + baRow()
@@ -4784,6 +4864,7 @@ function viewLesson(id) {
   const it = itemsOf(l), s = lessonScore(l), t = S.tests[l.id];
   let h = '<a class="back" href="#sounds">‹ Все уроки</a><div class="lesson-head"><div class="glyph' + (l.ipa.length > 1 ? ' wide' : '') + '" aria-hidden="true">' + esc(l.ipa) + '</div><div><h1>' + esc(l.name) + '</h1>'
     + (s == null ? '' : '<span class="pill ' + cls(s) + '">оценка ' + s + '</span> ') + (t ? '<span class="pill ' + cls(t.best) + '">лучший тест ' + t.best + '</span>' : '') + '</div></div>';
+  h += smapCard(l.id);
   h += '<p>' + esc(l.ru) + '</p><div class="card"><b>Как делать</b><ol class="steps" style="margin-top:10px">' + l.how.map(x => '<li>' + esc(x) + '</li>').join('') + '</ol></div>';
   h += '<div class="row" style="margin-top:16px"><button class="btn primary" data-act="lesson-all" data-id="' + l.id + '">Начать урок</button>'
     + (it.long.length ? '<button class="btn" data-act="lesson-test" data-id="' + l.id + '">Тест по теме</button>' : '') + '</div>'
