@@ -26,6 +26,7 @@ self.addEventListener('fetch', e => {
   const u = new URL(req.url);
   if (req.headers.has('range')) return;
   if (u.origin === location.origin) {
+    if (u.pathname.endsWith('/version.txt')) return;   // номер сборки всегда из сети, иначе вкладка не узнает об обновлении
     if (req.mode === 'navigate' || u.pathname.endsWith('/') || u.pathname.endsWith('/index.html')) return e.respondWith(networkFirst(req));
     if (u.pathname.includes('/clips/')) return e.respondWith(cacheFirst(req, CLIPS));
     return e.respondWith(cacheFirst(req, SHELL));

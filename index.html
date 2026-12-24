@@ -110,6 +110,7 @@ code{font:500 14px ui-monospace,Menlo,Consolas,monospace;background:var(--raise)
 .stat span{font-size:12.5px;color:var(--muted)}
 
 /* звонок: карточка на главной и шар */
+.hearp{margin-top:12px} .hearp-g{display:flex;flex-wrap:wrap;gap:10px 18px;margin-top:10px} .hearp-r{display:flex;align-items:center;gap:8px} .hearp-r .sep{color:var(--muted)}
 .smap{margin:18px 0 14px}
 .smap-h{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
 .smap-h h2{margin:0}
@@ -536,8 +537,11 @@ const LESSONS = [
       'The bl[a]ck b[a]g in the b[a]ck of the v[a]n is p[a]cked with c[a]mera b[a]tteries.'] },
 
   { id:'ih', ipa:'ɪ', ph:['ɪ','i'], name:'Короткий I и долгий EE', ex:'ship',
-    ru:'Ship и sheep, live и leave сливаются в одно русское «и».',
-    how:['Короткий ɪ: рот расслаблен, звук между «и» и «э», очень короткий.','Долгий i: улыбка, язык напряжён, звук тянется.','Разница не только в длине. Меняется качество: sit ближе к «сэт», чем к «сиит».'],
+    ru:'В английском два разных «и». У тебя оба выходят как русское «и», поэтому live звучит как leave, а ship как sheep.',
+    how:['Короткий (sit, big, this, trip, live): говори русское «ы», только коротко и мягко. Sit = «сыт», big = «быг», trip = «трып». Губы не растягивай.',
+      'Долгий (see, seat, leave): обычное русское «и», только тяни и улыбайся. Seat = «сиит», leave = «лиив».',
+      'Где какой: одна буква i в слове = короткий (big, trip, six). Пишется ee или ea = долгий (see, leave).',
+      'Проверка: скажи live и leave подряд. Звучат одинаково? Значит, в live снова русское «и». Возвращайся к «ы».'],
     words:['s[i]t','b[i]g','th[i]s','l[i]ve','m[i]nute','b[u]siness','w[o]men','qu[i]ck'],
     pairs:[['sh[ee]p','sh[i]p'],['l[ea]ve','l[i]ve'],['s[ea]t','s[i]t'],['f[ee]l','f[i]ll'],['h[ea]t','h[i]t'],['r[ea]ch','r[i]ch']],
     phrases:['Th[i]s [i]s [i]t.','S[i]t [i]n th[i]s s[ea]t.','F[i]ll [i]t w[i]th m[i]lk.','[I]t [i]s a b[i]g b[u]siness tr[i]p.'],
@@ -1530,8 +1534,14 @@ const OWN_Z = ZG.makeZ(ZIPA_TOKENS), OWN_FB = ZG.makeFbank();
 // старая модель на 318 МБ больше не нужна: освобождаем место
 try { if (typeof caches !== 'undefined') caches.delete('accentgym-own-v1'); } catch (e) {}
 
-/* типичная русская замена этого звука (список общий с индексом акцента, PRON_MARK) */
-function ownSub(tok, alt, last) { if (!alt) return false; let M; try { M = PRON_MARK; } catch (e) { return false; } return ((M[tok + (last ? '#' : '')] || '') + ' ' + (M[tok] || '')).split(' ').includes(alt); }
+/* Русские замены и их вес: насколько (в логарифме) замена чаще у русских, чем у носителей. Выучено на архиве акцентов
+   (45 носителей и 31 русский читают один абзац; проверка на людях, которых модель не видела: 0.90 → 0.93), дополнено заменами
+   из индекса акцента (PRON_MARK) и тем, что слышно в записях тренировки 24.12 (х вместо h, в вместо w, э вместо æ). Ключ: звук|что услышано, # = конец слова */
+const OWN_RU = { 'i|ɪ':2.9, 'ɪ|i':2.0, 'z#|s':2.3, 'd#|t':1.6, 'g#|k':1.3, 'b#|p':1.5, 'v#|f':1.4, 'g|k':2.0, 'b|p':1.7, 'ð|z':1.9, 'ð|d':1.6, 'θ|f':1.7, 'θ|s':1.5, 'θ|t':1.0,
+  'æ|ɛ':1.8, 'æ|e':1.8, 'ɝ|ɪr':1.9, 'ɝ|ɔr':1.4, 'ɝ|ɔ':1.4, 'ɝ|o':1.4, 'ɝ|oʊ':1.4, 'ɔ|oʊ':1.6, 'ɔ|o':1.4, 'ɑ|oʊ':1.6, 'ɑ|o':1.6, 'ɑ|ɔ':1.2, 'ʊ|u':1.5,
+  'h|х':3, 'h|x':3, 'h|k':1.5, 'r|р':1.7, 'w|v':2.0, 'ŋ|n':1.0, 'ŋ|k':1.5, 'ŋ|g':1.5 };
+const OWN_RU_K = 4;      // баллов за единицу веса: носители в архиве почти не теряют (зачёт фраз 93% → 88%), русские 58% → около 42%
+function ownSub(tok, alt, last) { return alt ? ((last && OWN_RU[tok + '#|' + alt]) || OWN_RU[tok + '|' + alt] || 0) : 0; }
 const Own = {
   state:'off', pct:0, err:'', worker:null, seq:0, phon:null, preps:new Map(), loading:null,
   supported:typeof Worker !== 'undefined' && typeof WebAssembly !== 'undefined',
@@ -1621,6 +1631,7 @@ const Own = {
     sc.words.forEach(w => { const us = w.units.filter(u => u.t0 >= 0); w.t0 = us.length ? sec(us[0].t0) : -1; w.t1 = us.length ? sec(us[us.length - 1].t1) + 0.02 : -1; });
     // границы, где пауза уместна: после слова со знаком препинания
     const orig = text.split(/\s+/).filter(w => /[A-Za-z0-9]/.test(w)); let oi = 0;
+    const ruSubs = [];
     const words = sc.words.map((w, wi) => {
       const k = w.w.split(' ').length; oi += k; const brk = /[,.;:!?]$/.test(orig[oi - 1] || '');
       const calWord = !!cal && cal.has(wi + ':*');
@@ -1628,10 +1639,12 @@ const Own = {
         /* Поблажки (звук можно проглотить; оценщик не слышит его и у образца) не для русских замен. Запись 24.12: «ай хэв э бэт джоб» с х, т и о
            получала 97, потому что h и конечное d считались «необязательными», а æ и ɑ прощались по образцу. Теперь: если вместо звука
            уверенно слышна типичная русская замена или другой звук, не тот, что у образца, это ошибка */
-        const altS = u.alt ? GOP.show(u.alt) : '', loud = !!altS && (+u.altP || 0) >= 0.4, sub = ownSub(GOP.show(u.tok), altS, pi === w.units.length - 1);
+        const altS = u.alt ? GOP.show(u.alt) : '', loud = !!altS && (+u.altP || 0) >= 0.4, calAlt = cal ? cal.get(wi + ':' + pi) : undefined;
+        const sub = calAlt !== undefined && calAlt === altS ? 0 : ownSub(GOP.show(u.tok), altS, pi === w.units.length - 1);   // ту же «замену» оценщик слышит и у образца: слепое пятно, не акцент
+        if (sub && u.p < 0.5) ruSubs.push({ w:w.w, from:GOP.show(u.tok), to:altS, k:Math.min(3, sub) });
         const neutral = (u.opt || u.soft) && u.p < 0.25 && !sub;
         // смазанный или проглоченный звук (модель не услышала вместо него ничего определённого) и звук, который не слышен даже у образца, ошибкой не считаем
-        const calAlt = cal ? cal.get(wi + ':' + pi) : undefined, calHit = calAlt !== undefined && !sub && !(loud && altS !== calAlt);
+        const calHit = calAlt !== undefined && !sub && !(loud && altS !== calAlt);
         const pass = u.vague || calWord || calHit, sc0 = this.toScore(u.p);
         return { p:GOP.show(u.tok), score:pass ? Math.max(80, sc0) : sc0, alt:u.alt && u.p < 0.5 && !pass ? GOP.show(u.alt) : '', soft:neutral, raw:u.p, cand:u.cand, pass:pass && sc0 < 80, st:u.stress === 1 };
       });
@@ -1644,7 +1657,9 @@ const Own = {
     });
     if (words.every(w => w.err === 'Omission')) throw { code:'nomatch' };
     const said = words.filter(w => w.err !== 'Omission');
-    const acc = Math.round(words.reduce((a, w) => a + w.score, 0) / words.length);
+    // русские замены бьют по баллу отдельно: одно «сыт» вместо seat во фразе из чистых слов иначе тонет в среднем
+    const ruPen = Math.min(45, Math.round(OWN_RU_K * ruSubs.reduce((a, x) => a + x.k, 0)));
+    const acc = Math.max(0, Math.round(words.reduce((a, w) => a + w.score, 0) / words.length) - ruPen);
     const comp = Math.round(100 * said.length / words.length);
     // беглость: темп без пауз и лишние паузы (пороги по записям носителей и русскоязычных)
     let flu = null; const heard = said.filter(w => w.t0 >= 0);
@@ -1675,7 +1690,7 @@ const Own = {
     // общий балл = звуки. Паузы и темп считаются только там, где их и тренируют (связная речь, шедоуинг), иначе чистую фразу с запинкой не добить до 100
     const fluent = item.kind === 'shadow' || item.lesson === 'link' || item.lesson === 'shadow';
     const overall = Math.round(flu == null || !fluent ? acc : 0.8 * acc + 0.2 * flu);
-    return { engine:'own', overall, acc, flu, comp, pros, words, heard:sc.heard, ins, tone, fluInfo:fluInfo || null };
+    return { engine:'own', overall, acc, flu, comp, pros, words, heard:sc.heard, ins, tone, fluInfo:fluInfo || null, ru:ruSubs, ruPen };
   }
 };
 const CLIPSET = new Set(["1a30lw5","cl1gaq","1kht4r5","13jcroe","lxw1g4","uemiih","12afvjc","i03erh","61fpbw","qhu489","y7nhwo","16khnmt","17x5xlr","1ioshs6","17fjas3","wnhl8a","11ngxm3","1w1i8nw","16gp6on","bxi9iw","1g36htz","16yayuk","1y79qmz","1mr7hv4","rt4me5","1mzfmoc","1mr4q8h","mq8mq8","154gjfe","jk23qh","ijjgbq","1ysle0l","j3tt9c","15ohdlt","trgnxo","ouiood","ib5vmw","ucbrwt","1bgml24","11pfj41","rrk9jm","imhw37","ahnljy","1b8jrrj","ecbw02","zjjx5z","xvt0mm","12nofur","5vvkvw","1vz2kzj","1atxzts","83h6v7","gdrx2m","192p0r","2bjyn6","e7rmy7","az5j9h","bh06iw","lxp7zd","wrcbq4","16yor4i","t44z89","h0hf26","1e4pxph","1v2a08h","1yk8cr0","kbuqst","5ra0ag","1l3n7p4","1j34l43","1sjoamk","1yytwkn","1gw05mb","6qssei","p3kcjj","145rec6","135xugr","z7v4nu","5lmxun","odu37i","72zbbn","1kjuco2","1cwzk0n","p0m392","1kf8qv3","i8klfi","10t58hf","1dsds5e","6vfey0","yh2yeh","z1ogbg","1xjzcx9","ycibfs","1a2dkl1","nkltn8","1aseo8x","jrs51n","stcqu2","k4p5q7","1szh44e","xcfuvl","z1lpma","aumqj1","1lnbo9q","1vpcrc","16tf201","49ozvo","1qtau5","1y3r2m6","14g3x6j","6d3vky","1ya4u4v","1i6sd7h","1cdk1mm","p8qsm1","1oov4ay","1ojofra","zo3maz","15f0zru","6xoaun","1hxz4gg","1iht2b5","1i75pf8","1xrnxkl","w85mzn","ae1u5i","1ybeubr","15zyem2","ibjfbd","1m5jjmo","1h9yo7p","avki7w","ec6lvr","hdr18k","1o4qmhv","pkg580","9nyupq","19i9xi1","1nwekoq","ripyhx","1ncynpm","12ar5kd","13crm4m","1qq0v61","1eoib9g","1kzh4ct","n9rlyg","srksdd","3eqti0","qt2zib","3n3f8","jjingv","qv1rsy","1wpn8p9","e5wqla","erk9w9","19x1bcn","rxhtqk","14g9bhf","qyh3go","2s5ubo","qbwidn","1xnshig","1xni3an","9z2jwj","uw0nhi","1ynxgc7","mjj8qi","sl3x1e","o7dn5t","7e8o7i","xz31x9","1a4q5tt","1livmq6","1rbtx59","1jfi3hm","1wg8a8","7axqir","12zitv0","sshlin","qfsbrh","1gourg4","1pjqi8x","dx8n7c","hhfceg","1aj6cyz","1yu8778","1n3xbpj","cnl0v3","16nc1nu","qacoln","1ahyoza","1yey9fe","p5a60p","6wc0ny","ak0o0t","1fqgt48","v993i1","rilqik","qo1qp9","1fjkhw7","o48fkw","1yulmyz","or09pg","18pn5l3","19kggek","v4eptn","pl8ytc","13i91w3","41eoi0","1gb3ihz","1cyvlcc","1ll3hnx","1xmi6da","wfe13t","pgvwyi","1ulqwb9","6tn8pq","4zjv61","414r8i","dpokws","mzc8bp","pm1e74","1aicuft","5d8sr6","1wm92z7","1mofvym","977kdr","1dt0045","1a7fw7m","icjvhl","w8ohza","15x9qql","1fa9ca","zle2cp","1oqq9x2","gnlct3","12snt4s","1yad0z","6nkkpk","lgrt7w","k0nkfd","6nw3qg","zqsfp","1rdjuas","d3bs51","1ee5014","qbsb0p","1ngkivs","mjc7y7","ie40lo","wx06gj","dqh7n6","hvn59d","81cvkm","1cx7fqd","n1fe9w","fnhgmx","1n4hqy8","2uftw5","sguk17","pkf4ia","axq6n3","795vme","m28w5x","528q26","bosngh","etnx7e","xtzyf7","1urypp0","138kkbr","9bgxeg","r153r3","1vai202","1smqi6j","z9awr2","108a11f","1mcxn7m","5i3jxz","tp7ckm","335f6t","rcz5m8","4i6gll","e6tz4k","ccughx","9fvqny","11e8li9","1ftcb2y","1p5u1e2","oatyfp","103uszi","1p7noyh","8kanwj","1gutjv4","7oox2n","18hatvg","1st0ngc","14pj6sv","6of0iw","180ig57","ighptg","1hunex1","bqcoio","1jmm1bl","c0usiy","s58uhx","1qrhbcu","wzr13t","1sezpoy","xr5w0n","f3m2ta","wp8t5f","1qx2q4d","1ob0cl8","1ngw0nl","e4xyxs","1ulr0j1","qkbf4k","18aqx29","1fvsa4o","jyb46b","1lv04bm","u2sw2f","hgshqu","7sifd8","1hss7jj","1m0mgts","1ub14gz","y8a513","qx8byo","1dczsiz","o1qq44","c6z4ep","7m6b9y","ng0i2t","z1qn4q","1129sgi","1xwzss7","1qkjj06","1yd9wp7","ra42z3","16k0juw","5m8fjn","7sn7rw","aen49q","d9grxn","1fkqbfe","sbid2v","1y6ihxe","1f699lz","1p1x0qm","w2bzn","1mfnv2c","19jsru3","mpqnh4","1t2xwj3","w05m8k","1b4o5np","vfftq0","1qb576x","pcc9hh","1wax5ws","1wi0dw9","sz1mhc","kvfzgl","1cchk6w","r9j7gh","188b6hg","1uu3z6o","tp1wvt","1yhfpg4","wg87hp","iq7s4y","1wfwk17","1iey9by","1ymm61j","ctbkwq","1vttba9","1uhk6dy","hmpf1p","ey4vvd","1hwdg66","17juin9","1mo3boa","1lzpyet","1yhfija","dxvov5","1wpps2","1ux51fc","1ej1423","uz57c4","ghznaf","zpyrv0","w7iy4t","6amy00","1vfyqwx","1aofcnc","1bdrwx9","f1g3mc","158luk9","fi9yie","1lsa6q3","zwhnhe","4rehqv","5dfyga","cxnked","8u0iwe","65u3yh","1dbsck6","16nnaab","191x5gy","13gkhhb","2zsgww","10yxqup","74la8c","1get4nh","1woox9w","15cpcd7","1fmaoy0","pf6mu7","15112t5","19ikqba","10r302d","wqy502","xlmioe","11a896j","1mfzhu2","1t2zcsn","1f06szk","16ey2s5","1ffw4vg","17v5kap","17mufj8","h5gtz1","vuruvc","1gzo0dd","uvaq1z","netbto","8kr3qj","1hpc5yo","1ael59o","1hqfl8d","t2s1wo","1xhuy1","joghr6","1dzrncv","1qvo4pi","1gmtmpv","rxzgt0","3ufzll","a6oj8w","y3sek5","17d9q33","3lwopy","auncqj","1fzqmpe","izkm2u","1phbwl","f2cjoy","14zck1","6ew2z6","1cilgh","2hvpim","ig53xp","lnaf6m","1m5sqs5","1xagnsa","ukqm5t","7yjc2p","h6kzs6","1a2wmf1","17i8qaq","vcgapp","16volta","xm114h","uphxya","1i0j1vd","1u2tk1y","kz5lqd","1brlf4y","1xd2ft9","1kyuy9y","1kqtikp","19k902","xsgvh3","1cdkkse","nmtgdf","1vmjg4a","15d1v9w","1951spp","eqz10g","15ouf3t","1fm72ly","sejtcr","1b3iny2","isb4zz","1sbkg7i","1q0lfu9","1qjtriq","12qifth","49uclf","j7y8su","1rkh5bb","1b135bm","1j449w7","1q7d710","t08dl7","1qvgt9k","1g4tflu","ji7p01","12gb0mu","nhxndx","4fv1ty","1im41od","1so4nh6","1ut8o9t","pml8op","vnjhxy","hbsydh","136g8pu","wr1c4x","x10q18","1huwam5","1k8m0x4","1h0gp9n","yt52f8","1g1kx2f","dkn67k","1mf5cwj","1ocb804","ucecen","1k6jx2o","sb518r","f9noos","nh58pz","8gdjh4","q9e2a8","1fk8lzl","b888ec","f02xhx","1bvf0xb","op3jas","14lywvf","11uzd7k","1umu9mc","1kv1uwb","fv2448","1wysx8v","1toxdld","ckvuda","u7gpjx","gbgep6","d3kwon","7dn746","bbfxg3","n75byq","13pf4fo","vvow3l","ya64zs","1cyew85","5hfzvz","12oruq","12i59cb","17z0mge","153516t","1h1gg5c","orct15","1wj3qok","4odmy4","12yifor","1kjf1zk","1hul6n","giy0v4","1824689","eicslg","1jfb8i5","48e6er","8l1d40","swonzr","1yxut9w","1r3d313","1mn8qho","25zv9f","1o2fu7c","12pzse0","mj7t4z","1nxls98","1ivtihj","ysf9fe","ki95fn","66q2ja","17jn0y7","uik3ao","rjhv6l","1aafcn0","1ewwkwp","106lptc","1aghgah","1kmnf24","1hgunw5","1iv5nu2","wbapj3","98fiba","d0z8p7","1vf07lk","1omlk8p","10axi1g","1smwa5x","tvjh5c","6wi9e1","urv24","1ifk37p","5ls98k","l6vbp3","1qku5js","1qdoi6z","iwf2fl","1t0j0ng","1jj4zw5","q92mb4","18spgup","1d60bhu","177q9x9","faq64e","9uknf2","166kmov","chkcqy","8wwzhn","1oirjfh","qrsopu","w8ydax","1vw95ha","1q29w9y","ir496l","1d5i1sa","1ac015d","nc8p37","1k0ytc6","1e05bbb","1todqoa","1kgmlkj","6qaw76","8hloqn","rbl64u","1gcx3tw","134sltr","1ojy1d4","m63grn","kryu6m","1qfv93p","ep0u7u","18c5f1t","zg5nf9","4ss5ww","1cybukx","1qqwpks","15k1cgo","ipq6fb","1tjlhho","1p76p97","a2uqc7","1dmejlq","1pfxq3f","1e9tzn6","lrxq6j","x6w0ia","2e8pn3","mwylhi","1xmor0r","jdmpg2","1qt9c9b","195hjwm","lhd9lv","15cexqy","1bb2rtj","qtxmpa","1hho4j0","1o3suht","7edgow","5h0hdh","8t6lmd","1u76bym","1vebuu1","erio76","119oa4l","1pkbei2","p62w8x","1pvc752","y92xnw","19ei0pd","dkixfc","1azmarh","17vnrn1","1jfdxsi","bb01up","113ylrq","pti7kl","1coy3zs","1hw8ve1","b8sxek","1c7c5u4","vbridp","bchu2g","1cuuxmh","zaobhd","1tehyc","16aszpp","1i6zwds","cw8gm0","eqqcw9","1lb87fo","1amcglh","yua4u0","16d9pcx","1hwhm1g","17cleul","110c4s9","1hde44a","1pd536d","dtd0va","qny3q3","13pynlw","1af16yv","1f4iqtc","tpwtn6","1ibq6gn","1pjd3se","1il056r","10iwbre","1js7pyf","1q5o0li","qkesrn","1fz9crh","pm6kl6","1alb4zd","1ppmyqe","sjmxbr","1b2gz8w","nazsoj","1cwdcng","1t38xrf","lr84q4","117a73r","wxav14","6qcdng","ji5t5f","1f6bnls","1dr4p13","1chbyoz","1ewka7k","i1khcn","vm26ic","q9sjq2","yx2nwh","fczy5i","htgmp9","102zq15","1vntihc","1571ok5","9l59gc","vg8lq8","1uyuyen","16l1l3g","pk7j4r","pflq1u","ahfub","1ykypc6","1gxx6k7","ta7mgt","18eaec2","1az3081","1gxnlba","1o4dlb0","135nwu9","u9j9s","hknrnp","1rbzvhq","bch5al","g374a2","1fw6fx5","1koaq23","nyzho","olhs8n","1yhrkh4","1aez44","1pj22lf","19xaj6w","zzajwn","1d44wwz","16ecz2s","13kx8wf","1hg4ads","1urkfpl","61b4ci","1u4ir0l","61zkse","1k9vzm1","zhq3lq","1nog40t","18u52q","10tt5v","12v1r3s","8qp7z","c1ujw4","1c8mhu9","1urr67a","1um0um5","1p5qac2","1t5dr4u","1m3u1s9","17ijvdm","3h4411","o41go5","pnqoc4","1qsy3ih","eg0q54","1ynlkwy","11ytgnx","svjmxi","z0atbl","1krvkax","p0lih0","u91fwt","1xf7r54","1t08j73","1k17pvg","gx9b9n","1yst47c","990b3u","1i1ds85","1jvz50e","p5ns4p","1twhj7c","1sb2ykr","vbkess","1omsrdb","oudxrg","u3ir0p","1rxlv3c","1gekodx","8z2h4k","154i8ir","1u3ozow","xgq3lb","1v7sm9l","7ejg0y","a1i4r9","120v15q","c2yab4","16ohtx7","k172lo","1c3s5iv","1gyw7nv","rzh1dq","sbt1vb","dzcy2y","l5ybri","1v4znpd","1u8zfv6","1ebq7ad","yditxv","3xqy5a","1yxwczz","1vlq1ei","kfcxje","okuyql","5wjhna","l8ydgp","1bgl4vl","1fgo638","18t1ibh","14z8pow","12u8tr","aa5sv2","18oshln","12n7jvu","3v7xub","1enwtjy","15wumiv","1yln66q","1o899nn","1v087y2","1fp31jj","ds78dy","zp3v5z","1y5dvgs","1fu4e1f","1y5l17c","2kyrbz","uvp1bq","17ntthn","1gi4vv6","wr7pbn","844i2g","7t0mdj","15r35o","hidi77","17r2lo8","oup2kf","1i1xdys","13gvjwr","1ajolww","4j2ldz","1n7x7g","t2cwcj","vp7bwm","4do4tb","er0o4i","1zkksl","ajyr7o","qyxvoh","1i9b6rk","1qjwrt8","13nnk1l","1g3f48o","1yjh6z9","t7aptn","6mx07w","1813yuf","12yxv9k","uxt5zp","yn83p4","tbo0op","1mdqn1o","g8mnvc","1yjnagt","14dv14c","14vjekx","d7iskj","13yrew6","187c753","5oe2hm","au92yr","q4bjwm","1fm8lpr","cl05e","1vkhggk","w1zhrv","14vdzu0","1oz7rm7","9d72ra","4ibrun","2pzdne","qdrcpf","1jiwn1x","ml21le","1cw5x29","msqvoe","14hr2by","8np68h","vgjrve","1eelptp","ux7y5y","zkbe6h","hnd382","1hlffd1","a55x94","13jm6il","nhof8s","13ce6g1","3v8vn8","1phe049","1yhrwtc","ixxfw5","1sqwnj0","1h39k39","1oij4ko","ef82zl","19kvegw","acvypx","1tv514k","12sdvqh","uhdmeg","jg0y1h","y8euss","4ft7ax","tt09pg","1n8n7xp","qgwxg8","1bfa4xd","n9jetv","10tgx1o","149venb","1lpmusg","1ejp39z","u6agw2","172r8r","rj7fnq","19oe7mz","1spusfi","182hte7","1wv14ya","128peg3","egw6ae","1j0dbo7","1mip8nu","7norbg","eu634f","u59v0w","1tcnf3n","2n5nb9","1333dei","eabv5d","o9gj4m","14qmivz","1pntn94","pzyl0j","bh0sbg","19ka2pw","h3y61v","o8lgmg","1u57wvb","r509or","aoa4j6","1mocpm7","1wx479y","1ircc4f","1frwdp0","pgwncj","16qfem0","xok9u1","1ifq7du","ders25","psh1dy","1e3ql8x","qev7vo","1k9a50t","obr8wg","1a6542z","1rzf9yy","1muapjz","1tz1k7y","1aayk8j","13va3li","1qmik2v","13ponve","1bkf1ex","iea2s2","sf4v9p","gbq7km","13d8mc","1jfpugd","1tjdslc","163y16x","2bkcu8","1mbyud1","msj60c","11nj3ht","18nxh4m","1bl0of9","hxgtde","3hbpcx","uss6ns","1clqiq3","brhp6k","1aki9an","8jgubw","5nrm0f","1alitjk","y8rn6b","1q97f6e","1vg2u63","1k4672a","t7ii87","x2ybvx","19k393i","38mfip","1pdi5eq","51fdko","76g4an","1yzs80k","1ai5x23","kftpgs","1wy6g35","1wg00p4","1p9iwwd","98xl02","yw1cgn","11yh2za","1a9ljkb","1k7egde","9in6vv","1r5klpq","1qnqguf","1ildu7o","1pnivx3","1f09k2g","1ymjtgb","1yqm7o8","14o7d0d","6278fo","1bm2qih","tgibve","37u2uv","1xu97ba","1k9pj5f","e22i9q","wylhkp","1nmzfii","16v1net","oiavro","1up5o3h","147yrmo","gnrbs9","wfd9l9","9stedw","1b8jstt","1l1ff60","16wpugf","hd101s","1e43d7v","xev2t8","1gku4g1","1b8apbi","1ksthdx","17zvmbm","1a4wjfy","16zrult","18zy02a","osgf6t","cams29","1tt144q","pod111","xdu9ke","1nx2a24","1ub3hjj","10e3s54","ejkm7v","186cqsh","1t0jahq","xjkq7h","76pg6i","1ekk08e","h919in","1wbylvu","6rjz6z","1t9xbft","1a3qedi","1bgx2cd","esmane","1wgzb4m","15aht7","1xswywq","ipz87z","oiketg","qkpapz","7vwdi0","11pa5rv","9u5cof","29p9zo","1o188v7","1loka1k","1kpgb6a","15s8nyp","1esq8z2","6sze99","18quk7n","ct6z5u","do9adj","x730h2","c5b6rx","fcq6as","i4bo9t","1bdq6tk","1roj3te","r4p5i3","4g2ws6","16cdkm7","15kzfoo","iylcf3","1ezk0y4","g4tp7n","wdf0uc","1tzxmsl","1fx3qrk","aqyfqp","1pwrb1s","4swgqv","qhjdb8","1rhn2ez","1jbbhkk","1b9sz6x","q1h9q0","1qu9uot","wxqjna","1iypj95","jqfi4a","kajm0d","1nyyemy","1ug9p4v","vszvpq","3748ir","1x5lzr8","htso4r","116t7rs","11a225b","1rwhkmc","12aol97","z7w65c","b0edjb","86278","13g6g55","iop45s","3znfp1","1qz222m","1b6w1f3","1h5jhb6","u63l77","17faf6n","13osl7q","12m4wmj","1sh5qia","o5bmzb","1updlxs","48ler","1ab8fmk","1ydcr61","19czo2k","14o0wfx","ms69eo","1tjbu1n","1ydtcq4","m9060v","1qq2xxs","de6how","1cv1cpj","1riu0ho","81ao5f","1ovfglg","5gwafz","h72yhs","1m642sr","7qsggt","867jn8","pyf2u1","15i0b1c","1lzw7ex","olu1ik","1psit8d","1qt2nps","4mf85b","5kc396","5dwxur","jg8by","186jqhw","qncitt","2ux5ko","1mwzkzp","19kj8kq","q3xo77","1aey4x2","qxm5lr","1l96kxh","50xl2e","gbeo69","rg9fqq","1lyeztw","ehc12t","1lx2tu0","ee63s9","1mt7lbb","17omajm","1nmq4cr","11nqyba","1ladf0u","1bhylx7","pgy0ma","c09evj","1jlysei","5cf29r","16u40m6","sfqhr7","1gpz5sv","1ep0ivq","58bq6r","2jlvi2","inr9os","19uo7ir","sri8rc","hb92bj","oa1p5h","lqmj1g","kgqnpl","xeqm88","mw3akn","1l9ywd0","14xt5az","2wcda0","1jlyz26","1x6xhp3","24lwb6","t9hymj","1baia6t","1ltv2va","be85gx","1ywhale","via35b","lw3fgg","qbwwiz","war3ng","1ive7ex","15zi7qy","1tgv7zp","lp4kbq","nyy6t3","1x8v948","11gm4sr","qp884c","qtupjr","1xehtqs","cpmyi3","wsedco","t4w8it","wvztp0","1wdcmm9","1jw2h00","1e2v14v","1qvqpya","1hyr0rn","1otp4ue","bauuta","1v0h1vv","l0sx42","44ma1r","1sf02cu","n4y8a3","17uy9ju","su29rr","wxv1ky","1e51vb9","15y4u46","18rq595","15vp31r","17jwhjc","jqs0eb","nl3xgs","1sfmned","n54gsm","g2dpu9","dssyaq","1faemvc","1quvyln","1h488k4","1wk22pj","keb6ko","17kd7k1","qtuq9w","1sz7f1","3xbm1q","1t4d809","1g9c3t6","13uxjh1","3qhlhx","dktezm","1jkrkqp","1nsf39q","1r3yuyk","18u02lh","s88rso","1c1n8y9","a7v7bg","1l1cmbh","1ptcf8o","1705ykp","yn6rqq","19r7k9a","1g3e2tp","ts7o3d","j5bmv3","19hrv0b","v5afo1","1uumflh","19472yc","1jmamkw","1ibjf8w","6dsnw","rscofg","hccdxs","129ieka","30f6bq","hayaxd","830lr1","1ph26zb","bdo1e3","1oqtngd","1pu6mgh","sdzhz0","dra4t4","dg1xue","1jkbq3e","3uqx1c","vryvz8","omtlku","1y6pad6","u396ce","vhaacq","1fhe71i","dchoa","3a1el7","17bgriv","hwrp0q","aq7t26","1y1si8h","1ui1yr1","1681gqy","1nqkx92","17pdsoj","14ddlyn","1yh5k7k","1mejm58","c8s8jf","zaeguf","186vgcq","1tuwoda","1i372ji","l0mr6q","16m4qbd","16nvmxp","9k840k","9hha48","1plhugt","j6j58x","9c48il","yuj7ox","a3eg0n","2rx0hf","sx1ncl","ig5k41","y3eibj","ldc65v","1ra4ae9","17lz76l","127m5if","6m4swb","apsz5z","dmxdy3","1243lc7","gghdy3","kb6ek6","cp1t42","10u7ok0","ljzex0","1e66cec","aka6wo","14h88dw","kolds8","14i15n5","7emp45","1voeqv3","ce0eob","zv399s","8htfrw","1k313ti","5y3fky","jdvgeo","1r0jp3o","1qj5k7i","1e3xzju","425kxk","1wy0swk","w11hzk","1wy5c6s","1ejph6k","1sub9u8","g12kzt","10q1v0t","umkuwl","1lq6gap","slwvg","r3voi0","1ab4m8l","gh02xl","nbt2qk","uqyfgo","118k7uw","gu7acc","1thxijt","tpdr31","1u6wobe","ne152m","1gnbxm8","yd0ru4","1x75tp5","1frc4dp","1q9p59w","1p6uqb4","p16gah","ie5gph","1x6ts8w","tqrv3o","18ius71","w9sxa9","19jaf0f","tsa8qb","qwnpyo","13vpj30","l5a6d5","30x1al","2624hu","1ttru0m","z2ziu0","156yg0s","1kwkyz1","8izqzl","e3vwkb","1y2qx1r","1t81opw","1dxvn08","ippcd5","o2u1rp","r4708y","6mx1we","197ibka","5co986","1uxc9wm","10w4cmq","ksdytk","10cfevg","4rl7n8","yclrc0","e34gyr","1p6c793","14rl6r7","yhvhgn","wwnzq7","4qrnub","vksdal","43n675","jfqafu","hv8wzy","ew238k","1mcz6rs","kiqq38","4rqjt4","1aqegpi","mkl4sq","v8ihio","ltksz0","1ehg09n","mbjodr","18gq957","k1eh9r","1pli8c9","fo6jl9","16e00wu","1rbxaki","5f28z3","18cgj4b","3psyay","1k9y58u","7ot1u9","1t9mjol","1hbz8zr","1vre3vf","7zwb5i","19q1b22","c39fza","zhfj22","1i9nm0d","1sp0la9","56h703","1yjd6zz","yye4f6","mvs6cu","a85cg3","if5ryn","1utj55e","jwlse","r8zfme","1bxzix6","10rs9zd","11elmdx","yectnb","mnb6b","1hf1n5x","qpanfl","bmzez7","1jf55zr","vfdmmq","qmatee","1n2hkk0","1onuibg","7s03nl","mh06d","u0cbyn","12joh2z","15mjbsc","khnxnk","gkfyl6","snxgz2","167y8vf","1kik1j3","swvccn","1qu5ghv","ktkvas","ym7uow","pctemc","u2zbdc","f34vqp","1tow3z1","f4hfxv","u4lszj","1qjjz28","z367kc","62ooa9","dfb9l1","lvs1sn","abhbob","wzwtjn","icracf","1bua84j","e8yuof","r40q5m","1wf6uba","1ixi7zi","t5atiq","ghqqy1","1z03kw5","s7wc9j","12u88pf","1izgy87","135cty3","t1jh93","1usvxzf","nn5sfl","oxfws5","gbbpxl","1nphd0d","1qow5qq","1nis4im","19ciiy9","q4js25","1xsx4v","8h2bqj","83rnc5","1w05dlt","l8j0sy","tw9vni","15knqrr","1rixw7n","1bi7s2a","zofdcm","1q4md7","sq96cv","1cgqlx0","ojfrx4","nkklup","1vikak5","1lgrx9s","14i0tr8","1yaj16b","1ey68z3","1ek91vj","nra6cz","ytp14l","1ucsb7l","1bo2b70","1gb29yo","rl9v3m","1w45t6m"]);
@@ -1964,6 +1979,8 @@ const talkNameRu = () => { const v = TALK_VOICES.find(x => x[0] === ((T && T.voi
 let T = null;          // текущий звонок
 let talkTick = null;
 
+/* подсказка распознавателю: свои имена и названия (см. memKeyterms) */
+function talkKeyterms() { try { if (S.memOff) return ''; const k = memKeyterms(); CallLog.add('keyterms', { k }); return k.map(w => '&keyterm=' + encodeURIComponent(w)).join(''); } catch (e) { return ''; } }
 function talkDay() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
 function talkUsed() { return S.talk && S.talk.d === talkDay() ? S.talk.ms : 0; }
 function talkLeft() { return Math.max(0, TALK_LIMIT_MS - talkUsed()); }
@@ -1975,7 +1992,7 @@ function talkRestore() { try { const t = JSON.parse(sessionStorage.getItem('ag.t
 /* ---------- Мозги: запрос к Claude прямо из браузера, ответ потоком ----------
    Размышления модели выключаем: в разговоре они дают только задержку и съедают лимит ответа. */
 const hasAk = () => !!S.ak || Tester.on(), hasDk = () => !!S.dk || Tester.on();
-async function claude(system, messages, maxTokens, onText, signal, model) {
+async function claude(system, messages, maxTokens, onText, signal, model, think) {
   const base = { model:model || S.am || TALK_MODELS[0][0], max_tokens:maxTokens, stream:true, system:[{ type:'text', text:system, cache_control:{ type:'ephemeral' } }], messages };
   const send = async extra => {
     let r;
@@ -2001,9 +2018,9 @@ async function claude(system, messages, maxTokens, onText, signal, model) {
     return full.trim();
   };
   const modes = [{ thinking:{ type:'disabled' } }, { thinking:{ type:'adaptive' }, output_config:{ effort:'low' } }, {}];
-  let i = claude.mode[base.model] || 0;
+  const mk = base.model + (think ? '+t' : ''); let i = claude.mode[mk] != null ? claude.mode[mk] : think ? 1 : 0;   // think: работа не на скорость (память после звонка), модели можно подумать
   for (;;) {
-    try { const t = await send(modes[i]); claude.mode[base.model] = i; return t; }
+    try { const t = await send(modes[i]); claude.mode[mk] = i; return t; }
     catch (e) { if (e.code === 'api' && e.status === 400 && /thinking|effort|output_config/i.test(e.detail) && i < modes.length - 1) { i++; continue; } throw e; }
   }
 }
@@ -2037,7 +2054,7 @@ function talkSystem(topic) {
     + 'You only receive the text of their speech from speech recognition, not the sound. You can judge words and grammar, but not the accent itself. If they ask about their accent or a specific sound, say so honestly in one sentence and point out words that came through wrong in recognition, since that usually means the pronunciation slipped; add that the sound trainer in the app scores each sound. '
     + 'This is a voice call: every word you write is spoken aloud. In normal chat never talk about their English at all: no corrections, no "you said X", no "the word you wanted is", no praise of their phrasing ("that is a natural way to say it"), no offers to repeat a sentence, no "quick note" or "heads-up". Their mistakes are collected silently by the app and shown to them after the call, so you have nothing to add. '
     + 'Coach mode starts only when their last message asks for it in words (can you correct me, what mistakes did I make, how do I say this, explain this word). Making a mistake, sharing something personal or sounding unsure is not a request. '
-    + 'Never comment on how they say names, places or non-English words. Their words reach you through speech recognition that often mishears names, places and accented words: when a word looks odd ("Surveyor" where Serbia fits), silently take the meaning that fits the context and never tell them what you think they said or meant. '
+    + 'Never comment on how they say names, places or non-English words. Their words reach you through speech recognition that often mishears names, places and accented words: when a word looks odd ("Surveyor" where Serbia fits), silently take the meaning that fits the context and never tell them what you think they said or meant. The recognition also drops short words like "not" and "don\'t": if a message suddenly says the opposite of what they have been saying all along ("I want him to suffer" right after explaining they care about him), take the meaning that fits the story and carry on, without reacting to the odd version. '
     + 'Speak only English, simple enough for their level, in a single paragraph. Topic if the chat needs one: ' + t[2] + '. '
     + 'When a recognized word looks wrong but the meaning is obvious from context, just go with the meaning. When you are not sure what they meant, do not invent a story: ask a quick casual question like "wait, you grabbed what?" '
     + 'If a reply of yours is marked as cut off, they interrupted you: do not repeat it, just respond to what they said. When they say goodbye, say a short goodbye and nothing else. '
@@ -2191,8 +2208,10 @@ function talkFixParse(raw, user, lc) {
   if (gone.length && !added.length && gone.every(w => FIX_FILL.has(w))) return null;          // убрали только слова-паразиты
   if ((lc || []).some(w => gone.includes(w) || (A.includes(w) && !/^(a|an|the|to|of|in|on|at)$/.test(w)))) return null;                                    // распознавание само не уверено в этом слове
   // сам поправился дальше в той же реплике: новые слова правки идут у него подряд после ошибки («spends spends in… spend the night»)
-  if (user != null && added.length >= 2) { let at = -1; for (let k = 0, q = 0; k < U.length && q < A.length; k++) if (U[k] === A[q]) { q++; at = k; }
-    for (let s0 = at + 1; s0 + added.length <= U.length; s0++) if (added.every((w, k) => U[s0 + k] === w || fixSimilar(U[s0 + k], w))) return null; }
+  if (user != null && added.length >= 1) { let at = -1; for (let k = 0, q = 0; k < U.length && q < A.length; k++) if (U[k] === A[q]) { q++; at = k; }
+    if (added.length >= 2) { for (let s0 = at + 1; s0 + added.length <= U.length; s0++) if (added.every((w, k) => U[s0 + k] === w || fixSimilar(U[s0 + k], w))) return null; }
+    // одно новое слово: правка целиком уже звучит у него сразу после ошибки («it will took me it will take me»)
+    else if (B.length >= 2) { for (let s0 = at + 1; s0 + B.length <= U.length && s0 <= at + 9; s0++) if (B.every((w, k) => U[s0 + k] === w)) return null; } }
 
   if (now.split(/\s+/).some(w => /^[A-Z][a-z]/.test(w) && !/^I('|$)/.test(w) && !A.includes(fixToks(w)[0]))) return null;   // поправка на имя или название
   if (!gone.length && !added.length && /\balready\b/i.test(was)) return null;                   // «I told you already» тоже верно
@@ -2452,7 +2471,8 @@ const Ears = {
   },
   /* соединение с распознаванием. Время слов у Deepgram отсчитывается от начала соединения: запоминаем, с какого отсчёта оно началось */
   async connect() {
-    const ws = await dgOpen('wss://api.deepgram.com/v2/listen?model=flux-general-en&encoding=linear16&sample_rate=' + this.rate + '&eot_threshold=0.8&eager_eot_threshold=0.45&eot_timeout_ms=4500');
+    const url = 'wss://api.deepgram.com/v2/listen?model=flux-general-en&encoding=linear16&sample_rate=' + this.rate + '&eot_threshold=0.8&eager_eot_threshold=0.45&eot_timeout_ms=4500', kt = talkKeyterms();
+    let ws; try { ws = await dgOpen(url + kt); } catch (e) { if (!kt) throw e; CallLog.add('keyterms_off', {}); ws = await dgOpen(url); }   // подсказки не приняты: звоним без них
     if (this.closing) { try { ws.close(); } catch (e) {} return; }
     ws.onmessage = e => { if (this.ws !== ws || typeof e.data !== 'string') return; this.nMsg++; this.lastMsg = Date.now(); let d; try { d = JSON.parse(e.data); } catch (er) { return; } this.msg(d, ws); };
     ws.onclose = ev => this.closed(ws, ev);
@@ -2650,7 +2670,7 @@ function talkPaint() {
 }
 function talkStatus() {
   const n = talkNameRu();
-  return T.state === 'connecting' ? 'Соединяю' : T.state === 'think' ? n + ' думает' : T.state === 'speak' ? n + ' говорит. Можно перебить' : T.hearing ? 'Слушаю' : 'Говори, я слушаю';
+  return T.state === 'connecting' ? 'Соединяю' : T.state === 'think' ? n + ' думает' : T.state === 'speak' ? n + ' говорит. Можно перебить' : T.hearing ? 'Слушаю' : T.hold ? 'Дослушиваю, вдруг ты не договорил' : 'Говори, я слушаю';
 }
 
 /* Ответ репетитора. draft: человек, похоже, договорил, готовим ответ заранее, но молчим до подтверждения. */
@@ -2699,8 +2719,8 @@ function talkReplyStart(user, draft) {
 /* подтвердить реплику человека и ответить на неё */
 /* Недосказанное: распознавание ставит точку в конце законченной мысли, а на «It's always» или «about our life, the» не ставит.
    В таких местах человек ищет слово: ждём ещё и приклеиваем продолжение к началу */
-const TALK_HOLD_MS = 2800;
-function talkUnfinished(t) { t = String(t || '').trim(); return !!t && (!/[.?!]["')]*$/.test(t) || /\.\.\.$/.test(t)) && !TALK_BYE.test(t) && !talkToks(t).every(w => TALK_BACK.has(w) || /^(hey|hi|hello|there|no|nope|well|so)$/.test(w)); }
+const TALK_HOLD_MS = 2200;   // было 2.8 с: вместе с порогом 0.8 тишина выходила слишком долгой (звонок 24.12, «залагал и молчал»)
+function talkUnfinished(t) { t = String(t || '').trim().replace(/[\s,]+$/, ''); return !!t && (!/[.?!]["')]*$/.test(t) || /\.\.\.$/.test(t)) && !TALK_BYE.test(t) && !talkToks(t).every(w => TALK_BACK.has(w) || /^(hey|hi|hello|there|no|nope|well|so)$/.test(w)); }
 function talkHold(text, words) {
   if (T.draft) { T.draft.cancel(); T.draft = null; }
   CallLog.add('hold', { text });
@@ -3040,11 +3060,13 @@ const pronIdx = a => Math.round(100 * Math.exp(-0.5 * Math.max(0, a)));
 const pronIdxWord = i => i >= 85 ? 'почти как носитель' : i >= 70 ? 'лёгкий акцент' : i >= 50 ? 'заметный акцент' : 'сильный акцент';
 const idxCls = i => i >= 70 ? 'good' : i >= 45 ? 'mid' : 'bad';
 /* Один звонок меряет неточно: половины одного и того же звонка расходятся на 6–20 пунктов. Показываем честный разброс по числу слов */
-const pronErr = words => Math.max(4, Math.min(15, Math.round(7 * Math.sqrt(250 / Math.max(30, words)))));
-/* Уровень: последние звонки вместе, пока не наберётся около 800 слов. Он скачет заметно меньше одного звонка */
+/* Проверено на звонках одного человека за одну неделю: 46–72, а в один день 70 и 35. Дело не только в числе слов: в одном разговоре
+   пять раз звучит trip, в другом таких слов нет. Поэтому даже длинный звонок даёт ±12, короткий до ±18 */
+const pronErr = words => Math.max(12, Math.min(18, Math.round(12 * Math.sqrt(600 / Math.max(30, words)))));
+/* Уровень: последние звонки вместе, пока не наберётся около 2500 слов (до шести звонков). Он скачет заметно меньше одного звонка */
 function pronLevel() {
   const c = (S.calls || []).filter(x => x.v === 3 && x.it && !x.old && !x.aq), it = {}; let w = 0, n = 0;
-  for (let i = c.length - 1; i >= 0 && w < 800 && n < 6; i--) { for (const t in c[i].it) { const k = it[t] || (it[t] = [0, 0]); k[0] += c[i].it[t][0]; k[1] += c[i].it[t][1]; } w += c[i].words; n++; }
+  for (let i = c.length - 1; i >= 0 && w < 2500 && n < 6; i--) { for (const t in c[i].it) { const k = it[t] || (it[t] = [0, 0]); k[0] += c[i].it[t][0]; k[1] += c[i].it[t][1]; } w += c[i].words; n++; }
   return n ? { idx:pronIdx(pronStrength(it)), words:w, calls:n } : null;
 }
 /* старые звонки (до версии 3): точного счёта замен в них нет, есть только средние по звукам. Переводим приблизительно:
@@ -3130,7 +3152,7 @@ const Pron = {
       w.ph.forEach((p, pi) => {
         if (p.soft || p.pass || p.p === 'ɾ') return;
         const t = pronType(p, pi === w.ph.length - 1, key), mk = !!t && pronMark(t, p);
-        if (t) { const k = a.it[t] || (a.it[t] = [0, 0]); k[0]++; if (mk) k[1]++; }
+        if (t) { const ck = t + '|' + key, cn = (a.cap || (a.cap = {}))[ck] = ((a.cap || {})[ck] || 0) + 1; if (cn <= 2) { const k = a.it[t] || (a.it[t] = [0, 0]); k[0]++; if (mk) k[1]++; } }
         const x = a.ph[p.p] || (a.ph[p.p] = { n:0, m:0, e:0, sum:0, w:{} }); x.n++; x.sum += p.score; if (t) x.m++; if (mk) x.e++; a.n++; a.sum += p.score;
         const y = x.w[key] || (x.w[key] = { n:0, e:0, sum:0, alt:{} }); y.n++; y.sum += p.score; if (mk) y.e++;
         if (mk) { y.alt[p.alt] = (y.alt[p.alt] || 0) + 1; if (!y.low || p.score < y.low.s) y.low = { s:p.score, ph:w.ph.map(q => ({ p:q.p, st:q.st ? 1 : 0, alt:(q === p ? q.score < 60 : q.score < 40) && !q.soft && !q.pass ? q.alt || '' : '' })) }; }
@@ -3183,8 +3205,10 @@ function pronHero(rep, errs) {
   let h = '<div class="card hero2">';
   if (s) {
     const lv = pronLevel();
-    h += '<div class="scorerow"><div class="score ' + idxCls(s.idx) + '">' + s.idx + '</div><div><div class="verdict">Индекс акцента: ' + pronIdxWord(s.idx) + '</div>'
-      + '<div class="muted small">' + 'этот звонок: ±' + pronErr(s.words) + ' · ' + s.words + ' ' + plural(s.words, 'слово', 'слова', 'слов') + (lv && lv.calls > 1 ? '<br>уровень по ' + lv.calls + ' ' + plural(lv.calls, 'звонку', 'звонкам', 'звонкам') + ': <b>' + lv.idx + '</b>' : '') + '</div></div></div>' + (s.aq && s.aq.bad ? '<div class="note" style="margin-top:10px">' + AQ_TEXT[s.aq.bad] + '</div>' : '');
+    const many = lv && lv.calls > 1, big = many ? lv.idx : s.idx;
+    h += '<div class="scorerow"><div class="score ' + idxCls(big) + '">' + big + '</div><div><div class="verdict">Индекс акцента: ' + pronIdxWord(big) + '</div>'
+      + '<div class="muted small">' + (many ? 'по ' + lv.calls + ' последним звонкам, ' + lv.words + ' ' + plural(lv.words, 'слово', 'слова', 'слов') + '<br>этот звонок: <b>' + s.idx + '</b> ±' + pronErr(s.words) + ' · один звонок скачет, смотри на большое число'
+        : 'один звонок: ±' + pronErr(s.words) + ' · ' + s.words + ' ' + plural(s.words, 'слово', 'слова', 'слов') + '<br>число станет точнее после 3–4 звонков') + '</div></div></div>' + (s.aq && s.aq.bad ? '<div class="note" style="margin-top:10px">' + AQ_TEXT[s.aq.bad] + '</div>' : '');
   } else if (T.measuring) h += '<p class="muted" style="margin:0">Досчитываю звуки из разговора…</p>';
   else if (!S.own && Own.supported) h += '<b>Звуки в этом звонке не замерялись</b><p class="muted small" style="margin:6px 0 10px">Включи модель оценки, и после звонка будет видно, какие звуки проседают в живой речи. Она слушает твои реплики прямо на устройстве.</p><div id="own-box">' + ownBox() + '</div>';
   else h += '<b>Мало речи для замера звуков</b><p class="muted small" style="margin:6px 0 0">Нужно хотя бы пару десятков слов. Поговори подольше.</p>';
@@ -3346,7 +3370,7 @@ function progressTop() {
   const lv = pronLevel(), top = lv ? lv.idx : last ? last.idx : null;
   let h = gameCard() + '<div class="card idxcard"><div class="scorerow"><div class="score ' + (top != null ? idxCls(top) : '') + '">' + (top != null ? top : '—') + '</div><div><div class="verdict">Индекс акцента' + (top != null ? ': ' + pronIdxWord(top) : '') + '</div><div class="muted small">'
     + (lv ? 'уровень по ' + (lv.calls > 1 ? lv.calls + ' последним звонкам' : 'одному звонку') + ', ' + lv.words + ' ' + plural(lv.words, 'слово', 'слова', 'слов') + (last ? ' · последний звонок ' + last.idx : '') : last ? 'последний звонок' : 'Появится после звонка репетитору: модель замерит звуки в живой речи.') + '</div></div></div>' + sparkSvg(calls.map(c => c.idx))
-    + (last ? '<p class="hint" style="margin:8px 0 0">100 = как американец в живом разговоре. Считаются только замены, которые выдают русский акцент: «и» вместо короткого i (gym как «джиим»), «оу» вместо «оо», глухой конец слова, th как с или т. Один звонок меряет с разбросом около ±7, поэтому главное число здесь собрано по нескольким звонкам.</p>' : '')
+    + (last ? '<p class="hint" style="margin:8px 0 0">100 = как американец в живом разговоре. Считаются только замены, которые выдают русский акцент: «и» вместо короткого i (gym как «джиим»), «оу» вместо «оо», глухой конец слова, th как с или т. Один звонок скачет на ±12 и больше (в одном разговоре пять раз попалось trip, в другом таких слов нет), поэтому главное число здесь собрано по нескольким звонкам.</p>' : '')
     + '<div class="goal-row"><span>Звуков закрыто</span><b>' + cl + ' из ' + tot + '</b></div><div class="bar"><i style="width:' + Math.round(100 * cl / Math.max(1, tot)) + '%"></i></div><div class="muted small" style="margin-top:6px">Звук закрыт, когда в звонках он ' + SMAP_DAYS + ' дней подряд держится на уровне носителя. Карта звуков на главной.</div></div>';
   const got = ACH.filter(a => (S.ach || {})[a.id]).length;
   h += '<h2>Ачивки <span class="muted" style="font-size:.7em">' + got + ' из ' + ACH.length + '</span></h2><div class="achs">' + ACH.map(a => { const on = !!(S.ach || {})[a.id], [v, goal] = a.g();
@@ -3567,7 +3591,7 @@ const GAME_ACT = {
    Всё, что нужно, чтобы разобрать звонок без скриншотов: что услышало распознавание (со степенью уверенности по словам),
    что ответила модель целиком и что из этого прозвучало, какая была скрытая пометка, какие правки показаны и какие отброшены,
    задержки по шагам, замер звуков по кускам и сами куски речи ученика. Хранится только в памяти вкладки до её закрытия. */
-const BUILD = '2026-12-24 15:05 UTC';
+const BUILD = '2026-12-24 16:07 UTC';
 const CallLog = {
   ev:[], clips:[], t0:0, bytes:0, CAP:16000 * 2 * 60 * 8, full:false,     // звук: до 8 минут речи ученика
   start() { this.ev = []; this.clips = []; this.t0 = performance.now(); this.bytes = 0; this.full = false; },
@@ -3787,6 +3811,15 @@ function memWhen(x, now) {
   return { d:null, en:ago < 1 ? 'mentioned today, no exact date' : 'mentioned ' + (ago === 1 ? 'yesterday' : ago + ' days ago') + ' without an exact date, you do not know whether it has happened yet', ru:'без даты' };
 }
 /* прошедшее давно и лишнее убираем: события через 30 дней после даты, без даты через 60, дальше самое старое и неважное */
+/* Свои слова для распознавателя: имена и названия из памяти (Novi Sad, Carhartt, имя человека). Deepgram получает их подсказкой (keyterm)
+   и реже превращает в «Avenue South York». Только имена собственные из записей памяти, не больше 20 */
+const MEM_KT_STOP = new Set('They Their Them The A An He She His Her It Its In On At For And But Or So Also Has Have Had Is Are Was Were Will Would Plan Plans Monday Tuesday Wednesday Thursday Friday Saturday Sunday January February March April May June July August September October November December New Year Eve Christmas AM PM I'.split(' '));
+function memKeyterms() {
+  const out = [];
+  memList().forEach(x => { if (memPrivate(x)) return; (String(x.en || '').match(/[A-Z][A-Za-z'’]+(?: [A-Z][A-Za-z'’]+){0,2}/g) || []).forEach(p => {
+    const w = p.split(' ').filter(t => !MEM_KT_STOP.has(t)).join(' ').replace(/[’']s$/, ''); if (w.length >= 3 && !out.includes(w)) out.push(w); }); });
+  return out.slice(-20);
+}
 /* то, что по правилам не храним (здоровье, вредные привычки, деньги, документы): убираем и из старых записей, сделанных до фильтра */
 const memPrivate = x => M_PRIV.test((x && x.en) || '') || M_PRIV_RU.test((x && x.ru) || '');
 function memPurge() { const l = memList(), k = l.filter(x => !memPrivate(x)); if (k.length < l.length) { S.mem = k; memSave(); } return l.length - k.length; }
@@ -3831,7 +3864,7 @@ function memPrompt(now, list) {
   return 'You keep a short memory about one person for their English-speaking phone buddy. Below is the transcript of one call that took place TODAY. Lines "Me:" are the person, lines "Buddy:" are the buddy. Their speech went through speech recognition, words marked (?) are unreliable.\n'
     + 'Return ONLY JSON, no markdown: {"add":[{"k":"core|fact|event|bday","d":"","en":"","ru":"","q":"","same":[]}],"upd":[{"n":1,"k":"","d":"","en":"","ru":"","q":""}],"del":[{"n":1,"q":""}]}\n'
     + 'k: core = name (always its own line), where they live, job or business, family; fact = lasting habits, tastes, side projects; event = something that happens at a certain time (trip, exam, meeting, party); bday = their own birthday.\n'
-    + 'd: for event, YYYY-MM-DD if the day is clear; YYYY-MM-DD/YYYY-MM-DD (first day/last day) if it lasts several days and both are clear; YYYY-MM if only the month is clear; YYYY-spring, YYYY-summer or YYYY-fall if only the season is clear; otherwise "". If they are not sure of the day (maybe, probably, I think) or the day can be read two ways ("next Friday" said earlier in the same week), d is "". For bday, MM-DD. For core and fact always "". Take days only from this calendar, do not calculate: ' + memCalendar(now) + '.\n'
+    + 'd: for event, YYYY-MM-DD if the day is clear; YYYY-MM-DD/YYYY-MM-DD (first day/last day) if it lasts several days and both are clear; YYYY-MM if only the month is clear; YYYY-spring, YYYY-summer or YYYY-fall if only the season is clear; otherwise "". The day must come from what the person said in this call (a weekday, a date, "tomorrow"): a day that only the buddy mentioned does not count, and "early January" or "in February" is only a month, never invent the exact days. If they are not sure of the day (maybe, probably, I think) or the day can be read two ways ("next Friday" said earlier in the same week), d is "". For bday, MM-DD. For core and fact always "". Take days only from this calendar, do not calculate: ' + memCalendar(now) + '.\n'
     + 'en: one short English sentence about "they", up to 14 words. ru: the same in Russian in the second person ("Ходишь в зал по понедельникам"), up to 12 words. Never write relative time words such as tomorrow, next week or this summer in en or ru: the date goes into d.\n'
     + 'q: the exact words of the person that prove it, 3 to 10 words in a row.\n'
     + 'same: for every add, look through ALREADY KNOWN: if some numbered lines are about the same thing (the same plan, purchase, trip or habit, even with another day or other details), put their numbers here, for example [3] or [3,7]: this new line will replace them. Otherwise [].\n'
@@ -3839,11 +3872,44 @@ function memPrompt(now, list) {
     + 'Never save: health, smoking, alcohol, drugs or other bad habits, money amounts, politics, intimate life, crimes, documents, visas or legal status, addresses, phone numbers, or private matters of other people.\n'
     + 'ALREADY KNOWN is numbered below. First go through it line by line and compare every line with what the person says in this call. If a plan was cancelled, moved or did not happen, or anything about it changed, that old line is now wrong: rewrite it with upd (new d, new text), or remove it with del. Never leave the old line and add a second one about the same thing. Never store that something was cancelled: if they still plan it for another time, rewrite the line as the new plan ("They still want to go to X with friends", new d or ""); if they gave it up, use del. If something is no longer true or they ask to forget it, use del. Do not add known things again. An event that simply took place as planned stays as it is.\nALREADY KNOWN:\n' + (list.length ? list.map((x, i) => (i + 1) + '. [' + x.k + (x.d ? ' ' + x.d : '') + '] ' + x.en).join('\n') : '(nothing yet)') + '\nIf there is nothing new: {"add":[],"upd":[],"del":[]}';
 }
+/* Дата события должна опираться на слова самого человека в этом звонке. Модель любит дописать точный день сама
+   («в начале января» → 5–10 января) или взять «завтра» из вопроса репетитора. Нет опоры на день → оставляем месяц, нет и месяца → без даты */
+const M_WDAY = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'], M_MONTH = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+const M_ORD = ' first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth thirteenth fourteenth fifteenth sixteenth seventeenth eighteenth nineteenth twentieth'.split(' ');
+const M_NUM = { one:1, two:2, three:3, four:4, five:5, six:6, seven:7, eight:8, nine:9, ten:10 };
+function memAnchor(d, now, text) {
+  if (!d || text == null || /spring|summer|fall/.test(d)) return d;
+  const t = ' ' + String(text).toLowerCase().replace(/[^a-z0-9]+/g, ' ') + ' ', has = re => re.test(t);
+  const monthOk = (y, m) => { const ny = +mIso(now).slice(0, 4), nm = +mIso(now).slice(5, 7), diff = (y - ny) * 12 + (m - nm);
+    return t.includes(' ' + M_MONTH[m - 1] + ' ') || (diff === 0 && has(/ this month | end of the month /)) || (diff === 1 && has(/ next month | in a month /)) || (m === 1 && diff >= 0 && diff <= 12 && has(/ new year/)); };
+  const dayOk = n => { const dt = new Date(n * 86400000), wd = dt.getUTCDay(), dom = dt.getUTCDate(), mon = dt.getUTCMonth() + 1, k = n - now;
+    if (t.includes(' ' + M_WDAY[wd] + ' ')) return true;
+    if ((k === 0 && has(/ (today|tonight|this (morning|afternoon|evening)) /)) || (k === 1 && has(/ tomorrow /) && !has(/ day after tomorrow /)) || (k === 2 && has(/ day after tomorrow /)) || (k === -1 && has(/ yesterday /))) return true;
+    if ((wd === 6 || wd === 0) && has(/ weekend /)) return true;
+    if (mon === 12 && dom === 25 && has(/ christmas /)) return true; if (((mon === 12 && dom === 31) || (mon === 1 && dom === 1)) && has(/ new year/)) return true;
+    if (k > 1 && k <= 10 && (has(new RegExp(' in ' + k + ' days ')) || Object.keys(M_NUM).some(w => M_NUM[w] === k && has(new RegExp(' in ' + w + ' days '))))) return true;
+    const ord = dom <= 20 ? M_ORD[dom] : dom < 30 ? 'twenty ' + M_ORD[dom - 20] : dom === 30 ? 'thirtieth' : 'thirty first';
+    return t.includes(' ' + M_MONTH[mon - 1] + ' ') && (has(new RegExp(' ' + dom + '(st|nd|rd|th)? ')) || t.includes(' ' + ord + ' ')); };
+  const first = d.split('/')[0], n = mParse(first);
+  if (n != null) { if (dayOk(n)) return d; const y = +first.slice(0, 4), m = +first.slice(5, 7); return monthOk(y, m) ? first.slice(0, 7) : ''; }
+  const mm = d.match(/^(\d{4})-(\d\d)$/); return mm ? (monthOk(+mm[1], +mm[2]) ? d : '') : d;
+}
+/* два события про одно и то же (один поход в молл, записанный дважды): слова по существу совпадают → оставляем одно */
+const M_DUP_STOP = new Set('they their them plan plans planning planned going still want wants would like also then with from that this will have around about some there first visit trip week next when after before them into more over'.split(' ').concat(M_WDAY, M_MONTH));
+const memKey = s => new Set(String(s || '').toLowerCase().replace(/[^a-z ]+/g, ' ').split(' ').filter(w => w.length >= 4 && !M_DUP_STOP.has(w)));
+function memSame(a, b) { const A = memKey(a), B = memKey(b); let n = 0; A.forEach(w => { if (B.has(w)) n++; }); return n >= 3 || (n >= 2 && Math.min(A.size, B.size) <= 3); }
+function memDedupe(list, fresh) {
+  const rank = (x, i) => (fresh.includes(x.id) ? 4 : 0) + (x.d ? 2 : 0) + i / 1000, gone = new Set();
+  for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) { const a = list[i], b = list[j];
+    if (gone.has(i) || gone.has(j) || a.k !== 'event' || b.k !== 'event' || !memSame(a.en, b.en)) continue; gone.add(rank(a, i) > rank(b, j) ? j : i); }
+  return list.filter((x, i) => !gone.has(i));
+}
 /* ответ модели → проверенный список: цитата должна быть в словах человека, дата должна существовать, относительных слов нет */
-function memApply(raw, now, list, said) {
+function memApply(raw, now, list, said, mineText) {
   let j; try { j = JSON.parse(String(raw).slice(String(raw).indexOf('{'), String(raw).lastIndexOf('}') + 1)); } catch (e) { return null; }
   const at = mIso(now), rm = new Set(), out = list.map(x => Object.assign({}, x)), fresh = [];
-  const clean = x => {
+  const mt = mineText == null ? null : ' ' + String(mineText).toLowerCase().replace(/[^a-z0-9]+/g, ' ') + ' ';
+  const clean = (x, old) => {
     if (!x || !MEM_K.includes(x.k) || !said(String(x.q || ''))) return null;
     const en = String(x.en || '').trim().slice(0, 140), ru = String(x.ru || '').trim().slice(0, 140); if (!en || !ru || !/[а-яё]/i.test(ru)) return null;
     let d = String(x.d || ''); const n = mParse(d);
@@ -3853,6 +3919,9 @@ function memApply(raw, now, list, said) {
     else if (/^\d{4}-(spring|summer|fall)$/.test(d)) { const y = +d.slice(0, 4) - +mIso(now).slice(0, 4); if (y < 0 || y > 2) d = ''; }
     else if (n != null ? n < now - 60 || n > now + 500 : !/^\d{4}-(0[1-9]|1[0-2])$/.test(d)) d = '';
     if (M_REL.test(en) || M_PRIV.test(en) || M_PRIV_RU.test(ru)) return null;
+    // день недели в записи, которого человек в этом звонке не называл, модель придумала сама («now planned for Thursday»): такую запись не берём
+    if (mt && x.k === 'event' && !(old && old.en === en) && M_WDAY.some(w => new RegExp('\\b' + w + '\\b', 'i').test(en) && !mt.includes(' ' + w + ' ') && !(old && new RegExp('\\b' + w + '\\b', 'i').test(old.en)))) return null;
+    if (x.k === 'event' && d && !(old && old.d === d)) d = memAnchor(d, now, mineText);
     return { k:x.k, d, en, ru, at };
   };
   // «same»: новая строка про то же самое, что уже записано. Первую старую переписываем, остальные убираем: двух планов про один поход в молл быть не должно
@@ -3860,10 +3929,10 @@ function memApply(raw, now, list, said) {
   (Array.isArray(j.add) ? j.add : []).forEach(x => { const ns = (x && (Array.isArray(x.same) ? x.same : [x.same]) || []).map(n => +n).filter(n => n >= 1 && out[n - 1]); if (!ns.length || !clean(x)) return;
     j.upd.push(Object.assign({}, x, { n:ns[0] })); ns.slice(1).forEach(n => rm.add(n - 1)); x.k = ''; });
   (Array.isArray(j.del) ? j.del : []).forEach(x => { if (x && out[x.n - 1] && said(String(x.q || ''))) rm.add(x.n - 1); });
-  (Array.isArray(j.upd) ? j.upd : []).forEach(x => { const c = clean(x), o = x && out[x.n - 1]; if (c && o) { Object.assign(o, c); delete o.asked; fresh.push(o.id); } });
+  (Array.isArray(j.upd) ? j.upd : []).forEach(x => { const o = x && out[x.n - 1], c = clean(x, o); if (c && o) { Object.assign(o, c); delete o.asked; fresh.push(o.id); } });
   const res = out.filter((x, i) => !rm.has(i)), key = s => fixToks(s).join(' ');
   (Array.isArray(j.add) ? j.add : []).slice(0, 8).forEach(x => { const c = clean(x); if (!c || res.some(y => key(y.en) === key(c.en))) return; if (c.k === 'bday') { const b = res.findIndex(y => y.k === 'bday'); if (b >= 0) res.splice(b, 1); } c.id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6); res.push(c); fresh.push(c.id); });
-  return { list:memTrim(res, now), fresh, gone:rm.size };
+  return { list:memTrim(memDedupe(res, fresh), now), fresh, gone:rm.size };
 }
 async function memAfterCall() {
   if (!T || !memOn()) return; const t = T, mine = t.msgs.filter(x => x.who === 'me'); if (!mine.length) return;
@@ -3873,9 +3942,13 @@ async function memAfterCall() {
   if (mine.length < 3) return;
   const list = memList().slice(), script = t.msgs.map(x => x.who === 'me' ? 'Me: ' + (!x.lc || !x.lc.length ? x.text : x.text.split(/(\s+)/).map(w => x.lc.includes(fixToks(w)[0]) ? w + '(?)' : w).join('')) : 'Buddy: ' + x.text).join('\n');
   try {
-    const raw = await claude(memPrompt(now, list), [{ role:'user', content:script }], 1600, null, null, TALK_MODELS[0][0]);
-    const r = memApply(raw, now, list, q => fixToks(q).length >= 2 && mine.some(x => memSaid(x.text, q)));
-    CallLog.add('mem', { raw:raw.slice(0, 3000), saved:r ? r.fresh.length : -1 });
+    // Память разбирает модель посильнее и не на скорость. На трёх настоящих звонках быстрая модель справилась в 3 разборах из 9
+    // (придумывала точные дни, оставляла два плана про один поход), сильная в 9 из 9. Это один запрос на звонок
+    let raw, by = TALK_MODELS[1][0];
+    try { raw = await claude(memPrompt(now, list), [{ role:'user', content:script }], 2400, null, null, by, true); }
+    catch (e) { by = TALK_MODELS[0][0]; raw = await claude(memPrompt(now, list), [{ role:'user', content:script }], 1600, null, null, by); }
+    const r = memApply(raw, now, list, q => fixToks(q).length >= 2 && mine.some(x => memSaid(x.text, q)), mine.map(x => x.text).join(' . '));
+    CallLog.add('mem', { raw:raw.slice(0, 3000), saved:r ? r.fresh.length : -1, by });
     if (!r || !memOn()) return;
     const now2 = memList(), was = new Set(list.map(x => x.id)); // пока ждали ответа, человек мог что-то стереть: не возвращаем
     S.mem = r.list.filter(x => !was.has(x.id) || now2.some(y => y.id === x.id)); if (T === t) t.memNew = r.fresh; memSave(); talkSave(); renderTalk();
@@ -3974,7 +4047,7 @@ const TrainLog = {
     const s = this.s; if (!s || !R) return;
     try {
       const o = { t:Date.now() - s.t0, text:item.text, kind:item.kind || '', lesson:item.lesson || '', engine:R.engine || '', iso:!!R.iso,
-        overall:R.overall, acc:R.acc, flu:R.flu, heard:R.heard || '', ins:R.ins || [],
+        overall:R.overall, acc:R.acc, flu:R.flu, heard:R.heard || '', ins:R.ins || [], ru:R.ru || [], ruPen:R.ruPen || 0, build:BUILD,
         words:(R.words || []).map(w => ({ w:w.w, score:w.score, err:w.err, hw:w.hw || '', ph:(w.ph || []).map(p => [p.p, p.score, p.alt || '', p.soft ? 1 : 0, p.pass ? 1 : 0]) })) };
       if (pcm && s.bytes + pcm.length * 2 <= this.CAP) { const i16 = new Int16Array(pcm.length); for (let i = 0; i < pcm.length; i++) { const v = Math.max(-1, Math.min(1, pcm[i])); i16[i] = v < 0 ? v * 0x8000 : v * 0x7FFF; } o.pcm = i16; s.bytes += i16.length * 2; }
       s.tries.push(o);
@@ -4681,7 +4754,7 @@ function viewResult(item) {
     ? (pass ? 'Засчитано' : R.overall >= 70 ? 'Почти' : 'Пока мимо')
     : (R.overall === 100 ? 'Все слова распознались' : R.overall >= 60 ? 'Часть слов распозналась не так' : 'Браузер тебя почти не понял');
   const sub = az
-    ? (badW.length ? 'Поправь: <span lang="en">' + badW.slice(0, 4).map(esc).join(', ') + '</span>' : pass ? (R.overall === 100 ? 'Чище некуда' : 'Все слова чистые') : 'Слова понятны, но звуки плывут. Послушай образец')
+    ? (R.ru && R.ru.length ? 'Слышно русские звуки: <span lang="en">' + [...new Set(R.ru.map(x => x.w))].slice(0, 4).map(esc).join(', ') + '</span>. Нажми на слово, там разбор' : badW.length ? 'Поправь: <span lang="en">' + badW.slice(0, 4).map(esc).join(', ') + '</span>' : pass ? (R.overall === 100 ? 'Чище некуда' : 'Все слова чистые') : 'Слова понятны, но звуки плывут. Послушай образец')
     : 'Доля распознанных слов. Базовый режим звуки по отдельности не оценивает';
   let h = '<div class="res card"><div class="scorerow"><div class="score ' + c + '">' + R.overall + '</div><div><div class="verdict">' + verdict + (az && pass ? ' <span class="tick" aria-hidden="true">✓</span>' : '') + '</div>'
     + '<div class="muted small">' + sub + '</div></div></div>';
@@ -4848,7 +4921,7 @@ function viewToday() {
     + '<button class="btn primary wide big" data-act="session">Начать тренировку</button><p class="hint" style="text-align:center;margin-bottom:0">Около 10 минут. В плане: ' + esc(names) + '.</p></section>';
   h += modeNote();
   if (!S.scans.length) h += '<div class="card" style="margin-top:14px"><b>Сначала диагностика</b><p class="muted small" style="margin:6px 0 12px">12 фраз, три минуты. Найду звуки, которые выдают акцент именно у тебя, и перестрою план под них.</p><button class="btn wide" data-act="scan">Пройти диагностику</button></div>';
-  h += '<div class="stats"><div class="stat"><b>' + st + '</b><span>' + plural(st, 'день', 'дня', 'дней') + ' подряд</span></div><div class="stat"><b>' + S.reps + '</b><span>' + plural(S.reps, 'запись', 'записи', 'записей') + '</span></div>' + ((S.calls || []).length ? '<div class="stat"><b>' + S.calls[S.calls.length - 1].idx + '</b><span>индекс в последнем звонке</span></div>' : '<div class="stat"><b>' + (avg == null ? '—' : avg) + '</b><span>средняя оценка</span></div>') + '</div>';
+  h += '<div class="stats"><div class="stat"><b>' + st + '</b><span>' + plural(st, 'день', 'дня', 'дней') + ' подряд</span></div><div class="stat"><b>' + S.reps + '</b><span>' + plural(S.reps, 'запись', 'записи', 'записей') + '</span></div>' + ((S.calls || []).length ? '<div class="stat"><b>' + ((pronLevel() || {}).idx != null ? pronLevel().idx : S.calls[S.calls.length - 1].idx) + '</b><span>индекс акцента</span></div>' : '<div class="stat"><b>' + (avg == null ? '—' : avg) + '</b><span>средняя оценка</span></div>') + '</div>';
   h += smapHome();
   h += gameCard() + baCard();
   h += '<a class="callcard" href="#talk"><span class="orb" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span><span class="t">Позвонить репетитору</span><span class="d">' + (T && T.state !== 'done' ? 'Звонок идёт, вернуться' : 'Живой разговор голосом, осталось ' + mmss(talkLeft()) + ' на сегодня') + '</span></span></a>';
@@ -4875,14 +4948,13 @@ function viewLesson(id) {
     + (s == null ? '' : '<span class="pill ' + cls(s) + '">оценка ' + s + '</span> ') + (t ? '<span class="pill ' + cls(t.best) + '">лучший тест ' + t.best + '</span>' : '') + '</div></div>';
   h += smapCard(l.id);
   h += '<p>' + esc(l.ru) + '</p><div class="card"><b>Как делать</b><ol class="steps" style="margin-top:10px">' + l.how.map(x => '<li>' + esc(x) + '</li>').join('') + '</ol></div>';
+  // разницу проще услышать, чем прочитать: две первые пары урока голосом
+  if (l.pairs && l.pairs.length) h += '<div class="card hearp"><b>Послушай разницу</b><div class="hearp-g">' + l.pairs.slice(0, 2).map(p => '<div class="hearp-r">' + p.map(w => '<button class="btn small" data-act="lesson-hear" data-w="' + esc(plain(w)) + '" lang="en">' + markup(w) + '</button>').join('<span class="sep" aria-hidden="true">/</span>') + '</div>').join('') + '</div></div>';
   h += '<div class="row" style="margin-top:16px"><button class="btn primary" data-act="lesson-all" data-id="' + l.id + '">Начать урок</button>'
     + (it.long.length ? '<button class="btn" data-act="lesson-test" data-id="' + l.id + '">Тест по теме</button>' : '') + '</div>'
     + (it.long.length ? '<p class="hint">В уроке трудные места отмечены маркером. В тесте пять длинных фраз без подсказок, оценка сохраняется.</p>' : '');
   const parts = [['words', 'Слова'], ['pairs', 'Пары'], ['phrases', 'Фразы'], ['long', 'Длинные']].filter(p => it[p[0]].length);
   if (parts.length > 1) h += '<div class="row" style="margin-top:6px">' + parts.map(p => '<button class="btn" data-act="lesson-part" data-id="' + l.id + '" data-part="' + p[0] + '">' + p[1] + '</button>').join('') + '</div>';
-  h += '<h2>Что внутри</h2><div class="card ipa inside" lang="en">'
-    + (l.words.length ? '<p>' + l.words.map(markup).join(', ') + '</p>' : '') + (l.pairs.length ? '<p>' + l.pairs.map(p => markup(p[0]) + ' / ' + markup(p[1])).join(';  ') + '</p>' : '')
-    + l.phrases.concat(l.long || []).map(x => '<p>' + markup(x) + '</p>').join('') + '</div>';
   return h;
 }
 function splitText(t) {
@@ -5016,6 +5088,7 @@ const ACT = {
   },
   'own-off'() { S.own = false; save(); render(); },
   'own-del'() { ask('Удалить скачанную модель с этого устройства? Режим выключится.', 'Удалить', async () => { S.own = false; save(); await Own.remove(); render(); }); },
+  'lesson-hear'(d) { earSay(d.w); },
   'ear-next'() {
     const E = P.ear || (P.ear = earNew()); if (E.n >= EAR_ROUNDS) return;
     const it = cur(), pool = earPool(it, it.lesson && L(it.lesson));
@@ -5078,6 +5151,20 @@ document.addEventListener('keydown', e => {
 window.addEventListener('hashchange', () => { if (P) closePlayer(); else render(); window.scrollTo(0, 0); });
 window.addEventListener('pagehide', () => { Rec.close(); });
 if (window.speechSynthesis) { speechSynthesis.getVoices(); try { speechSynthesis.addEventListener('voiceschanged', () => { if (Voice.state !== 'downloading' && Voice.state !== 'loading' && !(document.activeElement && document.activeElement.id === 'dvoice')) nvRefresh(); }); } catch (e) {} }
+/* Новая версия. Вкладку держат открытой днями, без перезагрузки обновление не приходит (24.12 два звонка и тренировка прошли на вчерашней сборке).
+   Раз в несколько минут смотрим version.txt; если там сборка новее, перезагружаемся, когда человек не в звонке и не в тренировке */
+const Ver = { at:0, next:'',
+  async check() { if (Date.now() - this.at < 180000 || !/^https?:$/.test(location.protocol)) return; this.at = Date.now();
+    try { const r = await fetch('version.txt?t=' + Date.now(), { cache:'no-store' }); if (!r.ok) return; const v = (await r.text()).trim(); if (/^\d{4}-\d\d-\d\d \d\d:\d\d UTC$/.test(v) && v > BUILD) this.next = v; } catch (e) {}
+    this.apply(); },
+  apply() { if (!this.next || P || (T && (T.state !== 'done' || T.reporting))) return;   // разбор законченного звонка после перезагрузки восстановится
+    let tried = ''; try { tried = sessionStorage.getItem('ag-ver') || ''; } catch (e) {}
+    const [tv, tt] = tried.split('|');                                 // уже пробовали, а сеть ещё отдаёт старую страницу (хостинг держит её до 10 минут): по кругу не перезагружаемся, повторяем через 11 минут
+    if (tv === this.next && Date.now() - (+tt || 0) < 660000) return;
+    try { sessionStorage.setItem('ag-ver', this.next + '|' + Date.now()); } catch (e) {} save(); location.reload(); } };
+setTimeout(() => Ver.check(), 2500);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') Ver.check(); });
+window.addEventListener('hashchange', () => { Ver.check(); });
 /* Работа без интернета и иконка на экране телефона: файл sw.js лежит рядом с сайтом */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
