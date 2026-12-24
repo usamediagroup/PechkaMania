@@ -3591,7 +3591,7 @@ const GAME_ACT = {
    Всё, что нужно, чтобы разобрать звонок без скриншотов: что услышало распознавание (со степенью уверенности по словам),
    что ответила модель целиком и что из этого прозвучало, какая была скрытая пометка, какие правки показаны и какие отброшены,
    задержки по шагам, замер звуков по кускам и сами куски речи ученика. Хранится только в памяти вкладки до её закрытия. */
-const BUILD = '2026-12-24 16:12 UTC';
+const BUILD = '2026-12-24 16:14 UTC';
 const CallLog = {
   ev:[], clips:[], t0:0, bytes:0, CAP:16000 * 2 * 60 * 8, full:false,     // звук: до 8 минут речи ученика
   start() { this.ev = []; this.clips = []; this.t0 = performance.now(); this.bytes = 0; this.full = false; },
@@ -3813,10 +3813,10 @@ function memWhen(x, now) {
 /* прошедшее давно и лишнее убираем: события через 30 дней после даты, без даты через 60, дальше самое старое и неважное */
 /* Свои слова для распознавателя: имена и названия из памяти (Novi Sad, Carhartt, имя человека). Deepgram получает их подсказкой (keyterm)
    и реже превращает в «Avenue South York». Только имена собственные из записей памяти, не больше 20 */
-const MEM_KT_STOP = new Set('They Their Them The A An He She His Her It Its In On At For And But Or So Also Has Have Had Is Are Was Were Will Would Plan Plans Monday Tuesday Wednesday Thursday Friday Saturday Sunday January February March April May June July August September October November December New Year Eve Christmas AM PM I'.split(' '));
+const MEM_KT_STOP = new Set('They Their Them The A An He She His Her It Its In On At For And But Or So Also Has Have Had Is Are Was Were Will Would Plan Plans Monday Tuesday Wednesday Thursday Friday Saturday Sunday January February March April May June July August September October November December New Year Eve Christmas AM PM I Mondays Tuesdays Wednesdays Thursdays Fridays Saturdays Sundays English Russian American'.split(' '));
 function memKeyterms() {
   const out = [];
-  memList().forEach(x => { if (memPrivate(x)) return; (String(x.en || '').match(/[A-Z][A-Za-z'’]+(?: (?:of |and )?[A-Z][A-Za-z'’]+){0,2}/g) || []).forEach(p => {
+  memList().forEach(x => { if (memPrivate(x)) return; (String(x.en || '').match(/[A-Z][A-Za-z'’]+(?: (?:of )?[A-Z][A-Za-z'’]+){0,2}/g) || []).forEach(p => {
     const t = p.split(' ').map(t => t.replace(/[’']s$/, '')); while (t.length && MEM_KT_STOP.has(t[0])) t.shift(); while (t.length && MEM_KT_STOP.has(t[t.length - 1])) t.pop();
     const w = t.some(u => MEM_KT_STOP.has(u) ) ? '' : t.join(' '); if (w.length >= 3 && !out.includes(w)) out.push(w); }); });
   return out.slice(-20);
@@ -3992,6 +3992,8 @@ const MEM_ACT = {
   'mem-clear'() { ask('Стереть всё, что репетитор о тебе знает?', 'Стереть', () => { S.mem = []; S.memCall = ''; memSave(); render(); }); },
   'mem-toggle'() { S.memOff = !S.memOff; save(); render(); }
 };
+/* при открытии приложения: убрать запретное и старые повторы, не дожидаясь звонка */
+setTimeout(() => { try { if (typeof S !== 'undefined' && S && S.mem) memPurge(); } catch (e) {} }, 1500);
 /* ---------- Тестовый доступ по приглашению. ВРЕМЕННО: до своего сервера с аккаунтами ----------
    Тестер открывает ссылку #invite=<код>: ключи Anthropic и Deepgram ему не нужны, запросы идут через наш сервер.
    После каждого звонка и тренировки лог (с записями речи) уходит на сервер, оттуда к нам в закрытый репозиторий. */
