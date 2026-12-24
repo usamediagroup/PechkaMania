@@ -1530,6 +1530,8 @@ const OWN_Z = ZG.makeZ(ZIPA_TOKENS), OWN_FB = ZG.makeFbank();
 // старая модель на 318 МБ больше не нужна: освобождаем место
 try { if (typeof caches !== 'undefined') caches.delete('accentgym-own-v1'); } catch (e) {}
 
+/* типичная русская замена этого звука (список общий с индексом акцента, PRON_MARK) */
+function ownSub(tok, alt, last) { if (!alt) return false; let M; try { M = PRON_MARK; } catch (e) { return false; } return ((M[tok + (last ? '#' : '')] || '') + ' ' + (M[tok] || '')).split(' ').includes(alt); }
 const Own = {
   state:'off', pct:0, err:'', worker:null, seq:0, phon:null, preps:new Map(), loading:null,
   supported:typeof Worker !== 'undefined' && typeof WebAssembly !== 'undefined',
@@ -1595,11 +1597,11 @@ const Own = {
   cal:new Map(), calMel:new Map(),   // calMel: мелодия образца по словам, для лесенки интонации
   async calibrate(item, pcm) {
     const text = refText(item); if (this.cal.has(text)) return this.cal.get(text);
-    const set = new Set();
+    const set = new Map();   // ключ звука → что оценщик услышал у образца вместо него ('' если ничего определённого)
     try {
       const R = await this.assess(pcm, item, { noCal:true });
       try { const m = Mel.line(pcm, R.words); if (m) { this.calMel.set(text, m); if (this.calMel.size > 300) this.calMel.delete(this.calMel.keys().next().value); } } catch (e) {}
-      R.words.forEach((w, wi) => { if (w.err === 'Omission') set.add(wi + ':*'); w.ph.forEach((p, pi) => { if (!p.soft && p.score < 80) set.add(wi + ':' + pi); }); });
+      R.words.forEach((w, wi) => { if (w.err === 'Omission') set.set(wi + ':*', ''); w.ph.forEach((p, pi) => { if (!p.soft && p.score < 80) set.set(wi + ':' + pi, p.alt || ''); }); });
     } catch (e) { return null; }
     this.cal.set(text, set); if (this.cal.size > 300) this.cal.delete(this.cal.keys().next().value);
     return set;
@@ -1623,9 +1625,14 @@ const Own = {
       const k = w.w.split(' ').length; oi += k; const brk = /[,.;:!?]$/.test(orig[oi - 1] || '');
       const calWord = !!cal && cal.has(wi + ':*');
       const ph = w.units.map((u, pi) => {
-        const neutral = (u.opt || u.soft) && u.p < 0.25;
+        /* Поблажки (звук можно проглотить; оценщик не слышит его и у образца) не для русских замен. Запись 24.12: «ай хэв э бэт джоб» с х, т и о
+           получала 97, потому что h и конечное d считались «необязательными», а æ и ɑ прощались по образцу. Теперь: если вместо звука
+           уверенно слышна типичная русская замена или другой звук, не тот, что у образца, это ошибка */
+        const altS = u.alt ? GOP.show(u.alt) : '', loud = !!altS && (+u.altP || 0) >= 0.4, sub = ownSub(GOP.show(u.tok), altS, pi === w.units.length - 1);
+        const neutral = (u.opt || u.soft) && u.p < 0.25 && !sub;
         // смазанный или проглоченный звук (модель не услышала вместо него ничего определённого) и звук, который не слышен даже у образца, ошибкой не считаем
-        const pass = u.vague || calWord || (!!cal && cal.has(wi + ':' + pi)), sc0 = this.toScore(u.p);
+        const calAlt = cal ? cal.get(wi + ':' + pi) : undefined, calHit = calAlt !== undefined && !sub && !(loud && altS !== calAlt);
+        const pass = u.vague || calWord || calHit, sc0 = this.toScore(u.p);
         return { p:GOP.show(u.tok), score:pass ? Math.max(80, sc0) : sc0, alt:u.alt && u.p < 0.5 && !pass ? GOP.show(u.alt) : '', soft:neutral, raw:u.p, cand:u.cand, pass:pass && sc0 < 80, st:u.stress === 1 };
       });
       // в оценку слова идут только звуки, которые удалось измерить
@@ -2024,7 +2031,7 @@ function talkEasy() {
 function talkSystem(topic) {
   const t = TALK_TOPICS.find(x => x[0] === topic) || TALK_TOPICS[0];
   return 'You are ' + talkName() + ', an easygoing American in your late twenties, on a voice call with a Russian-speaking friend. You are also their English speaking coach: they call you to practice spoken American English and to get better at it. '
-    + 'Default mode is a relaxed chat between friends: be curious, react to what they say, share a quick bit about your own day or opinion sometimes, joke a little. In this mode keep every reply to 1 or 2 short sentences and usually end with one question that keeps them talking. Do not start by repeating or paraphrasing what they just said, and never ask a question with a twisted either-or tail. Never refer to yourself by name or in the third person. Never start a reply with a sigh or a moan such as Ugh, Mmm, Ooh or Ahh. Never offer or promise to do anything outside this call (look something up, find a place or a group, send, remind, help later): you are only a voice on the phone. If they spell a word out letter by letter, they mean exactly that word, rude ones included: take it and go on without fuss. '
+    + 'Default mode is a relaxed chat between friends: be curious, react to what they say, share a quick bit about your own day or opinion sometimes, joke a little. In this mode keep every reply to 1 or 2 short sentences and usually end with one question that keeps them talking. Do not start by repeating or paraphrasing what they just said, and never ask a question with a twisted either-or tail. Never refer to yourself by name or in the third person. Never start a reply with a sigh or a moan such as Ugh, Mmm, Ooh or Ahh. Never offer or promise to do anything outside this call (look something up, find a place or a group, send, remind, help later): you are only a voice on the phone. If a name of a dish, place or person comes through garbled or different each time, it is a foreign word the phone line cannot carry: do not ask them to repeat it more than once. Say you cannot catch the name over the phone and ask what it is like instead. If they spell a word out letter by letter, they mean exactly that word, rude ones included: take it and go on without fuss. '
     + 'Coach mode: whenever they ask for help with their English, do it gladly and right away. That includes pointing out or analyzing their mistakes, explaining a word or a grammar point, telling them how to say something, practicing a situation such as a client call, an interview or ordering food, speaking slower or simpler, or giving them an exercise. Never say that you are not a tutor or that you cannot teach. '
     + 'How to coach by voice: when they ask about their mistakes, pick the two or three most important ones from this call (grammar or word choice, never hesitations, repeats or filler words). For each, say briefly what they said and the natural way to say it. Then ask them to repeat one corrected sentence. When they repeat it and the words are right, confirm in a few words and move on; do not offer yet another version of a sentence that is already correct. If it is still wrong, say which part and let them try once more. For a role-play, set the scene in one sentence and play your part. In coach mode a reply can be up to four short sentences. After some coaching, slide back into normal chat unless they want more. '
     + 'You only receive the text of their speech from speech recognition, not the sound. You can judge words and grammar, but not the accent itself. If they ask about their accent or a specific sound, say so honestly in one sentence and point out words that came through wrong in recognition, since that usually means the pronunciation slipped; add that the sound trainer in the app scores each sound. '
@@ -3560,7 +3567,7 @@ const GAME_ACT = {
    Всё, что нужно, чтобы разобрать звонок без скриншотов: что услышало распознавание (со степенью уверенности по словам),
    что ответила модель целиком и что из этого прозвучало, какая была скрытая пометка, какие правки показаны и какие отброшены,
    задержки по шагам, замер звуков по кускам и сами куски речи ученика. Хранится только в памяти вкладки до её закрытия. */
-const BUILD = '2026-12-23 20:03 UTC';
+const BUILD = '2026-12-24 15:05 UTC';
 const CallLog = {
   ev:[], clips:[], t0:0, bytes:0, CAP:16000 * 2 * 60 * 8, full:false,     // звук: до 8 минут речи ученика
   start() { this.ev = []; this.clips = []; this.t0 = performance.now(); this.bytes = 0; this.full = false; },
@@ -4249,7 +4256,9 @@ function markSay() {
   document.querySelectorAll('[data-act="say"],[data-act="say-slow"],[data-act="voice-test"]').forEach(b => { const on = !!sayWait && (b.dataset.act === 'say-slow') === (sayWait === 'slow'); b.classList.toggle('wait', on); if (on) b.setAttribute('aria-busy', 'true'); else b.removeAttribute('aria-busy'); });
 }
 /* Каким голосом читать образец: в занятии по звонку всё читает репетитор; свой текст без готовой записи тоже он, если есть ключ */
-const sayByTutor = text => hasDk() && ((P && P.dg) || !((S.nv && Voice.supported) || Clips.has(text, false)));
+/* слово или пара с готовой записью: берём запись и в занятии по звонку (голос репетитора на одном слове отвечает медленно и срывается на шёпот) */
+const sayShortClip = text => String(text).trim().split(/\s+/).length <= 3 && Clips.has(text, false);
+const sayByTutor = text => hasDk() && ((P && P.dg && !sayShortClip(text)) || !((S.nv && Voice.supported) || Clips.has(text, false)));
 async function say(text, slow) {
   stopSay(); const tok = sayTok;
   if (sayByTutor(text)) {
@@ -4719,7 +4728,6 @@ const EAR_BAD = new Set(['mouth|af_heart', 'den|am_michael', 'doze|am_michael', 
 const earVoices = w => NVOICES.map(v => v[0]).filter(v => !EAR_BAD.has(String(w).toLowerCase() + '|' + v));
 function earSay(word) {
   stopSay(); const tok = sayTok;
-  if (P && P.dg && hasDk()) { say(word + '.', false); return; }
   const ok = earVoices(word), v = ok.includes(Clips.voice()) ? Clips.voice() : ok[0] || NVOICES[0][0];   // один и тот же голос, а не случайный
   if ((S.nv && Voice.supported) || Clips.has(word + '.', false, v)) {
     sayWait = 'norm'; markSay();
@@ -4727,6 +4735,7 @@ function earSay(word) {
       .catch(() => { if (tok !== sayTok) return; sayWait = ''; markSay(); browserSay(word, false); });
     return;
   }
+  if (hasDk()) { say(word + '.', false); return; }   // готовой записи нет: читает голос репетитора. Сначала запись: одно слово он тянет дольше и может прошептать
   if (!browserSay(word, false) && P) { P.msg = 'На этом устройстве нет английского голоса. Включи нейроголос в настройках.'; P.err = true; render(); }
 }
 /* Каждый раунд берёт случайную пару урока, чтобы не слушать шесть раз одно и то же */
@@ -5010,7 +5019,9 @@ const ACT = {
   'ear-next'() {
     const E = P.ear || (P.ear = earNew()); if (E.n >= EAR_ROUNDS) return;
     const it = cur(), pool = earPool(it, it.lesson && L(it.lesson));
-    let k = Math.floor(Math.random() * pool.length); if (pool.length > 1 && k === E.last) k = (k + 1) % pool.length;
+    // пары идут по кругу в случайном порядке: за шесть раундов шесть разных пар, а не две одни и те же
+    if (!E.order || E.order.length !== pool.length) { E.order = pool.map((x, i) => i); for (let i = E.order.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [E.order[i], E.order[j]] = [E.order[j], E.order[i]]; } }
+    const k = E.order[E.n % E.order.length];
     E.last = k; E.pa = pool[k]; E.cur = Math.random() < 0.5 ? 'a' : 'b'; E.picked = null; render(); earSay(E.pa[E.cur]);
   },
   'ear-play'() { const E = P.ear; if (E && E.cur) earSay(earPair(cur())[E.cur]); },
