@@ -3591,7 +3591,7 @@ const GAME_ACT = {
    Всё, что нужно, чтобы разобрать звонок без скриншотов: что услышало распознавание (со степенью уверенности по словам),
    что ответила модель целиком и что из этого прозвучало, какая была скрытая пометка, какие правки показаны и какие отброшены,
    задержки по шагам, замер звуков по кускам и сами куски речи ученика. Хранится только в памяти вкладки до её закрытия. */
-const BUILD = '2026-12-24 16:07 UTC';
+const BUILD = '2026-12-24 16:12 UTC';
 const CallLog = {
   ev:[], clips:[], t0:0, bytes:0, CAP:16000 * 2 * 60 * 8, full:false,     // звук: до 8 минут речи ученика
   start() { this.ev = []; this.clips = []; this.t0 = performance.now(); this.bytes = 0; this.full = false; },
@@ -3816,13 +3816,15 @@ function memWhen(x, now) {
 const MEM_KT_STOP = new Set('They Their Them The A An He She His Her It Its In On At For And But Or So Also Has Have Had Is Are Was Were Will Would Plan Plans Monday Tuesday Wednesday Thursday Friday Saturday Sunday January February March April May June July August September October November December New Year Eve Christmas AM PM I'.split(' '));
 function memKeyterms() {
   const out = [];
-  memList().forEach(x => { if (memPrivate(x)) return; (String(x.en || '').match(/[A-Z][A-Za-z'’]+(?: [A-Z][A-Za-z'’]+){0,2}/g) || []).forEach(p => {
-    const w = p.split(' ').filter(t => !MEM_KT_STOP.has(t)).join(' ').replace(/[’']s$/, ''); if (w.length >= 3 && !out.includes(w)) out.push(w); }); });
+  memList().forEach(x => { if (memPrivate(x)) return; (String(x.en || '').match(/[A-Z][A-Za-z'’]+(?: (?:of |and )?[A-Z][A-Za-z'’]+){0,2}/g) || []).forEach(p => {
+    const t = p.split(' ').map(t => t.replace(/[’']s$/, '')); while (t.length && MEM_KT_STOP.has(t[0])) t.shift(); while (t.length && MEM_KT_STOP.has(t[t.length - 1])) t.pop();
+    const w = t.some(u => MEM_KT_STOP.has(u) ) ? '' : t.join(' '); if (w.length >= 3 && !out.includes(w)) out.push(w); }); });
   return out.slice(-20);
 }
 /* то, что по правилам не храним (здоровье, вредные привычки, деньги, документы): убираем и из старых записей, сделанных до фильтра */
 const memPrivate = x => M_PRIV.test((x && x.en) || '') || M_PRIV_RU.test((x && x.ru) || '');
-function memPurge() { const l = memList(), k = l.filter(x => !memPrivate(x)); if (k.length < l.length) { S.mem = k; memSave(); } return l.length - k.length; }
+/* чистка при загрузке: запретное и старые повторы (один поход в молл, записанный дважды) */
+function memPurge() { const l = memList(), k = memDedupe(l.filter(x => !memPrivate(x)), []); if (k.length < l.length) { S.mem = k; memSave(); } return l.length - k.length; }
 function memTrim(list, now) {
   let l = list.filter(x => { if (x.k !== 'event') return true; const w = memWhen(x, now); return w.d != null ? w.d >= -30 : now - (mParse(x.at) || now) <= 60; });
   while (l.length > MEM_MAX) { const rank = x => ({ event:0, fact:1, core:2, bday:3 })[x.k] * 1e6 + (mParse(x.at) || 0); let k = 0; l.forEach((x, i) => { if (rank(x) < rank(l[k])) k = i; }); l.splice(k, 1); }
