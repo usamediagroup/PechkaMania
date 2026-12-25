@@ -1984,7 +1984,7 @@ let T = null;          // текущий звонок
 let talkTick = null;
 
 /* подсказка распознавателю: свои имена и названия (см. memKeyterms) */
-function talkKeyterms() { try { if (S.memOff) return ''; const k = memKeyterms(); CallLog.add('keyterms', { k }); return k.map(w => '&keyterm=' + encodeURIComponent(w)).join(''); } catch (e) { return ''; } }
+function talkKeyterms() { try { if (S.memOff) return ''; const k = memKeyterms(); talkKeyterms.last = k; talkKeyterms.off = false; return k.map(w => '&keyterm=' + encodeURIComponent(w)).join(''); } catch (e) { return ''; } }
 function talkDay() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
 function talkUsed() { return S.talk && S.talk.d === talkDay() ? S.talk.ms : 0; }
 function talkLeft() { return Math.max(0, TALK_LIMIT_MS - talkUsed()); }
@@ -2476,7 +2476,7 @@ const Ears = {
   /* соединение с распознаванием. Время слов у Deepgram отсчитывается от начала соединения: запоминаем, с какого отсчёта оно началось */
   async connect() {
     const url = 'wss://api.deepgram.com/v2/listen?model=flux-general-en&encoding=linear16&sample_rate=' + this.rate + '&eot_threshold=0.8&eager_eot_threshold=0.45&eot_timeout_ms=4500', kt = talkKeyterms();
-    let ws; try { ws = await dgOpen(url + kt); } catch (e) { if (!kt) throw e; CallLog.add('keyterms_off', {}); ws = await dgOpen(url); }   // подсказки не приняты: звоним без них
+    let ws; try { ws = await dgOpen(url + kt); } catch (e) { if (!kt) throw e; talkKeyterms.off = true; ws = await dgOpen(url); }   // подсказки не приняты: звоним без них
     if (this.closing) { try { ws.close(); } catch (e) {} return; }
     ws.onmessage = e => { if (this.ws !== ws || typeof e.data !== 'string') return; this.nMsg++; this.lastMsg = Date.now(); let d; try { d = JSON.parse(e.data); } catch (er) { return; } this.msg(d, ws); };
     ws.onclose = ev => this.closed(ws, ev);
@@ -2840,7 +2840,7 @@ async function talkCall() {
   if (!T || T.id !== id) { Ears.stop(); Mouth.stop(); return; }
   talkCall.err = ''; talkStartTick(); T.state = 'think'; renderTalk();
   Pron.reset(); if (S.own && Own.supported) Own.ensure().catch(() => {});
-  CallLog.start(); CallLog.add('start', { build:BUILD, voice:T.voice, model:S.am || TALK_MODELS[0][0], topic:T.topic, own:!!S.own, opener:T.opener, mem:T.memTxt, memAsk:T.memAsk || '' });
+  CallLog.start(); CallLog.add('start', { build:BUILD, voice:T.voice, model:S.am || TALK_MODELS[0][0], topic:T.topic, own:!!S.own, opener:T.opener, mem:T.memTxt, memAsk:T.memAsk || '', kt:talkKeyterms.last || [], ktOff:!!talkKeyterms.off });   // подсказки имён уходят до начала записи лога, поэтому пишем их здесь
   T.reply = talkReplyStart(null, false);
 }
 /* кнопка-шар: пока репетитор говорит — перебить; пока слушаем — «я договорил» */
@@ -3602,7 +3602,7 @@ const GAME_ACT = {
    Всё, что нужно, чтобы разобрать звонок без скриншотов: что услышало распознавание (со степенью уверенности по словам),
    что ответила модель целиком и что из этого прозвучало, какая была скрытая пометка, какие правки показаны и какие отброшены,
    задержки по шагам, замер звуков по кускам и сами куски речи ученика. Хранится только в памяти вкладки до её закрытия. */
-const BUILD = '2026-12-25 17:59 UTC';
+const BUILD = '2026-12-25 18:03 UTC';
 const CallLog = {
   ev:[], clips:[], t0:0, bytes:0, CAP:16000 * 2 * 60 * 8, full:false,     // звук: до 8 минут речи ученика
   start() { this.ev = []; this.clips = []; this.t0 = performance.now(); this.bytes = 0; this.full = false; },
