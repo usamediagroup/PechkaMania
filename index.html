@@ -1526,7 +1526,37 @@ function makeFbank(opt = {}) {
   };
 }
 
-return { makeZ, zscore, makeFbank };
+/* Детектор «з/с вместо th» для режима тренировки. Модель оценки русское «з» в this в 3 случаях из 4 принимает за правильный th.
+   Здесь отдельная проверка по спектру вокруг звука: линейная модель, обучена на Speech Accent Archive (45 носителей, 31 русский),
+   метки = запись фонетистов. Проверка «без своего диктора»: при этом пороге ловит 43% замен (из тех, что модель оценки пропустила, 28%),
+   ложных у носителей-чтецов 0.8%, на образцах нейроголоса 0 из 662. В разговоре у носителей ложных 6%, поэтому в звонке НЕ используется.
+   После шипящего (is the, it's the) не применяется: там и носители сливают звуки, а в обучении таких мест не было.
+   Как получено: /home/claude/det (extract.mjs, labels.py, train.py, export.py) */
+const THZ_W = [-0.0234, 0.0729, 0.0693, 0.02, 0.1222, -0.0241, 0.0684, -0.0525, -0.1622, -0.1884, 0.0822, -0.7132, -0.2805, 0.3555, 0.9204, -0.0817, 0.3187, 0.2165, 0.0052, 0.1813, -0.4941, -0.3632, -0.536, 0.1878, -1.6554, 0.0425, 0.9201, 0.5088, -0.8548, 0.3704, -0.5253, -0.1196, 1.0646, -1.1988, 0.1243, 0.8693, -1.087, 0.3769, -0.5406, 0.8036, 0.158, -0.0195, -0.0512, -0.0088, 0.0589, 0.0061, -0.1518, 0.0707, -0.1823, 0.0022, 0.1848, -0.1565, -0.1232, -0.1962, -0.1857, 0.0834, -0.0411, -0.0508, 0.0317, 0.1189, -0.1154, 0.1778, 0.0714, 0.0802, 0.2746, -0.1963, 0.0704, -0.2766, 0.657, -0.1469, -0.0321, 0.1624, -0.1784, -0.1151, -0.0791, -0.3846, -0.0446, 0.0021, 0.4893, 0.0886, -0.2281, -1.2472, -0.0646, -2.293, 0.2222, -1.6728, 1.0299];
+const THZ_B = 0.8733, THZ_THR = 2.78;
+const THZ_SIB = new Set(['s', 'z', 'ʃ', 'ʒ', 'tʃ', 'dʒ']);
+/* feats: fbank всей записи (T кадров по 80 полос, 10 мс); t0, t1: кадры модели оценки (по 20 мс); p, altP: её сырые уверенности (до возведения в квадрат) */
+function thzScore(feats, T, t0, t1, p, altP) {
+  const NB = 80, a = Math.max(0, 2 * t0 - 4), b = Math.min(T, 2 * t1 + 6), n = b - a; if (n < 2 || t0 < 0) return -99;
+  const r2 = v => Math.round(v * 100) / 100, mean = new Float64Array(NB); for (let f = 0; f < T; f++) for (let k = 0; k < NB; k++) mean[k] += feats[f * NB + k] / T;
+  for (let k = 0; k < NB; k++) mean[k] = r2(mean[k]);
+  const row = (i, k) => r2(feats[(a + i) * NB + k]) - mean[k];
+  const off = 2 * t0 - a, len = 2 * (t1 - t0 + 1), ub = Math.min(n, off + Math.max(1, len));
+  let u0 = off, u1 = ub; if (u1 <= u0) { u0 = 0; u1 = n; }
+  const stat = (i0, i1) => { const m = new Float64Array(NB), s = new Float64Array(NB), c = i1 - i0; for (let i = i0; i < i1; i++) for (let k = 0; k < NB; k++) m[k] += row(i, k) / c; for (let i = i0; i < i1; i++) for (let k = 0; k < NB; k++) s[k] += (row(i, k) - m[k]) ** 2 / c; return { m, s:s.map(Math.sqrt) }; };
+  const pool = v => { const o = []; for (let k = 0; k < NB; k += 4) o.push((v[k] + v[k + 1] + v[k + 2] + v[k + 3]) / 4); return o; };
+  const U = stat(u0, u1), x = pool(U.m), nU = u1 - u0;
+  x.push(...(nU > 1 ? pool(U.s) : new Array(20).fill(0)));
+  const p0 = Math.max(0, off - 4); x.push(...(off > p0 ? pool(stat(p0, off).m) : pool(U.m)));
+  const q1 = Math.min(n, ub + 4); x.push(...(q1 > ub ? pool(stat(ub, q1).m) : pool(U.m)));
+  const e = []; for (let i = Math.max(0, off - 2); i < Math.min(n, ub + 2); i++) { let s = 0; for (let k = 0; k < NB; k++) s += row(i, k); e.push(s / NB); }
+  const em = e.reduce((s, v) => s + v, 0) / e.length, d = e.slice(1).map((v, i) => v - e[i]); let turns = 0; for (let i = 1; i < d.length; i++) if (Math.sign(d[i]) !== Math.sign(d[i - 1])) turns++;
+  x.push(Math.max(...e) - Math.min(...e), Math.sqrt(e.reduce((s, v) => s + (v - em) ** 2, 0) / e.length), nU, d.length ? d.reduce((s, v) => s + Math.abs(v), 0) / d.length : 0, turns, p, altP);
+  let s = THZ_B; for (let i = 0; i < x.length; i++) s += THZ_W[i] * x[i]; return s;
+}
+const thzHit = (score, prev) => score > THZ_THR && !THZ_SIB.has(prev);
+
+return { makeZ, zscore, makeFbank, thzScore, thzHit };
 })();
 /* ---------- Своя модель: ZIPA small (Zhu и др., 2025, CC BY 4.0) прямо в браузере ---------- */
 const OWN_MODEL_URL = 'https://huggingface.co/anyspeech/zipa-small-crctc-500k/resolve/main/model.int8.onnx';
@@ -1624,11 +1654,13 @@ const Own = {
     await this.ensure();
     const text = refText(item), prep = await this.prep(text), cal = opt && opt.noCal ? null : this.cal.get(text);
     if (pcm.length < 3200) throw { code:'nomatch' };
-    const fb = OWN_FB(pcm);
+    const fb = OWN_FB(pcm), thF = fb.feats.slice(0), thT = fb.T;   // копия спектра для проверки th: сам массив уходит в фоновый поток
     const r = await this.call({ cmd:'run', feats:fb.feats, T:fb.T, bins:fb.bins }, [fb.feats.buffer]);
     if (r.T < 3) throw { code:'nomatch' };
     // ZIPA уверена резче прежней модели: квадрат уверенности держит те же пороги (проверено на архиве акцентов)
     const sc = ZG.zscore(r.logits, r.T, r.V, prep, OWN_Z, { show:GOP.show, altBelow:0.707 });
+    /* «з/с вместо th»: модель оценки чаще всего этого не слышит, поэтому отдельная проверка по спектру (engine/thz.mjs). Только в тренировке */
+    if (!(opt && opt.noThz)) sc.units.forEach((u, i) => { const t = GOP.show(u.tok); if ((t === 'ð' || t === 'θ') && u.t0 >= 0) { const s = ZG.thzScore(thF, thT, u.t0, u.t1, +u.p.toFixed(3), +(+u.altP || 0).toFixed(2)); if (ZG.thzHit(s, i ? GOP.show(sc.units[i - 1].tok) : '')) u.thz = +s.toFixed(1); } });
     sc.units.forEach(u => { u.p = u.p * u.p; });
     const T = r.T;
     const sec = f => f < 0 ? -1 : (2 * f + 3) * 0.01;      // кадр ZIPA = 2 кадра fbank по 10 мс
@@ -1646,10 +1678,13 @@ const Own = {
         const altS = u.alt ? GOP.show(u.alt) : '', loud = !!altS && (+u.altP || 0) >= 0.4, calAlt = cal ? cal.get(wi + ':' + pi) : undefined;
         const sub = calAlt !== undefined && calAlt === altS ? 0 : ownSub(GOP.show(u.tok), altS, pi === w.units.length - 1);   // ту же «замену» оценщик слышит и у образца: слепое пятно, не акцент
         if (sub && u.p < 0.5) ruSubs.push({ w:w.w, from:GOP.show(u.tok), to:altS, k:Math.min(3, sub) });
+        const tokS = GOP.show(u.tok), thz = u.thz != null && !(sub && u.p < 0.5), thTo = tokS === 'ð' ? 'z' : 's';
+        if (thz) ruSubs.push({ w:w.w, from:tokS, to:thTo, k:OWN_RU[tokS + '|' + thTo], by:'thz', s:u.thz });
         const neutral = (u.opt || u.soft) && u.p < 0.25 && !sub;
         // смазанный или проглоченный звук (модель не услышала вместо него ничего определённого) и звук, который не слышен даже у образца, ошибкой не считаем
         const calHit = calAlt !== undefined && !sub && !(loud && altS !== calAlt);
         const pass = u.vague || calWord || calHit, sc0 = this.toScore(u.p);
+        if (thz) return { p:tokS, score:Math.min(55, sc0), alt:thTo, soft:false, raw:Math.min(u.p, 0.2), cand:u.cand, pass:false, st:u.stress === 1, thz:true };
         return { p:GOP.show(u.tok), score:pass ? Math.max(80, sc0) : sc0, alt:u.alt && u.p < 0.5 && !pass ? GOP.show(u.alt) : '', soft:neutral, raw:u.p, cand:u.cand, pass:pass && sc0 < 80, st:u.stress === 1 };
       });
       // в оценку слова идут только звуки, которые удалось измерить
@@ -3602,7 +3637,7 @@ const GAME_ACT = {
    Всё, что нужно, чтобы разобрать звонок без скриншотов: что услышало распознавание (со степенью уверенности по словам),
    что ответила модель целиком и что из этого прозвучало, какая была скрытая пометка, какие правки показаны и какие отброшены,
    задержки по шагам, замер звуков по кускам и сами куски речи ученика. Хранится только в памяти вкладки до её закрытия. */
-const BUILD = '2026-12-25 18:03 UTC';
+const BUILD = '2026-12-25 18:37 UTC';
 const CallLog = {
   ev:[], clips:[], t0:0, bytes:0, CAP:16000 * 2 * 60 * 8, full:false,     // звук: до 8 минут речи ученика
   start() { this.ev = []; this.clips = []; this.t0 = performance.now(); this.bytes = 0; this.full = false; },
