@@ -2901,12 +2901,14 @@ async function talkCall() {
   catch (e) {
     if (!T || T.id !== id) return;
     Ears.stop(); Mouth.stop(); T = null; talkAwake(false);
+    Tester.note('callfail', { err:String((e && (e.name || e.code || e.message)) || e).slice(0, 200), msg:String((e && e.message) || '').slice(0, 300) });
     talkCall.err = e && (e.name === 'NotAllowedError' || e.name === 'NotFoundError') ? errText(e) : 'Deepgram не подключился. Проверь ключ в настройках и интернет.'; render(); return;
   }
   if (!T || T.id !== id) { Ears.stop(); Mouth.stop(); return; }
   talkCall.err = ''; talkStartTick(); T.state = 'think'; renderTalk();
   Pron.reset(); if (S.own && Own.supported) Own.ensure().catch(() => {});
   CallLog.start(); CallLog.add('start', { build:BUILD, voice:T.voice, model:S.am || TALK_MODELS[0][0], topic:T.topic, own:!!S.own, opener:T.opener, mem:T.memTxt, memAsk:T.memAsk || '', kt:talkKeyterms.last || [], ktOff:!!talkKeyterms.off });   // подсказки имён уходят до начала записи лога, поэтому пишем их здесь
+  Tester.note('callstart', { own:!!S.own, voice:T.voice });
   T.reply = talkReplyStart(null, false);
 }
 /* кнопка-шар: пока репетитор говорит — перебить; пока слушаем — «я договорил» */
@@ -2924,6 +2926,10 @@ async function talkFinish(byLimit) {
   if (T.reply) T.reply.cancel(); if (T.draft) T.draft.cancel();
   Ears.stop(); Mouth.stop(); clearInterval(talkTick); talkAwake(false);
   CallLog.add('finish', { byLimit:!!byLimit, ms:T.ms || 0 });
+  // сразу, не дожидаясь разбора: если вкладку закроют, у нас останется хотя бы текст звонка и последние события
+  try { const ev = CallLog.ev || [], cnt = {}; ev.forEach(e => { cnt[e.type] = (cnt[e.type] || 0) + 1; });
+    Tester.note('callend', { ms:T.ms || 0, me:T.msgs.filter(x => x.who === 'me' && x.text).length, ai:T.msgs.filter(x => x.who === 'ai' && x.text).length, err:T.err || '', byLimit:!!byLimit, ev:cnt,
+      tail:ev.slice(-25).map(e => { const o = {}; for (const k in e) if (typeof e[k] !== 'object') o[k] = typeof e[k] === 'string' ? e[k].slice(0, 120) : e[k]; return o; }), msgs:T.msgs.filter(x => x.text).map(x => (x.who === 'me' ? 'M: ' : 'A: ') + x.text).join('\n').slice(-30000) }); } catch (e) {}
   T.state = 'done'; T.byLimit = !!byLimit; T.cut = false;
   T.msgs = T.msgs.filter(x => x.text);
   const pp = talkPron(), mp = memAfterCall();
@@ -3668,7 +3674,7 @@ const GAME_ACT = {
    Всё, что нужно, чтобы разобрать звонок без скриншотов: что услышало распознавание (со степенью уверенности по словам),
    что ответила модель целиком и что из этого прозвучало, какая была скрытая пометка, какие правки показаны и какие отброшены,
    задержки по шагам, замер звуков по кускам и сами куски речи ученика. Хранится только в памяти вкладки до её закрытия. */
-const BUILD = '2026-12-26 19:46 UTC';
+const BUILD = '2026-12-26 19:55 UTC';
 const CallLog = {
   ev:[], clips:[], t0:0, bytes:0, CAP:16000 * 2 * 60 * 8, full:false,     // звук: до 8 минут речи ученика
   start() { this.ev = []; this.clips = []; this.t0 = performance.now(); this.bytes = 0; this.full = false; },
@@ -4097,6 +4103,16 @@ const Tester = {
     const s = new Blob([text]).stream().pipeThrough(new CompressionStream('gzip'));
     return { body:await new Response(s).blob(), enc:'gzip' };
   },
+  /* Короткая отметка без звука: зашёл, начал звонок, звонок не начался, положил трубку. Нужна потому, что полный лог уходит только после разбора:
+     если тестер закрыл вкладку раньше, не дал микрофон или его не было слышно, мы не узнавали вообще ничего. keepalive: запрос переживает закрытие вкладки (до 64 КБ) */
+  note(kind, data) {
+    if (!this.on()) return;
+    try { const body = JSON.stringify(Object.assign({ v:1, kind, at:new Date().toISOString(), build:BUILD, tester:S.invName || '?', ua:navigator.userAgent, scr:innerWidth + 'x' + innerHeight, pwa:!!(window.matchMedia && matchMedia('(display-mode: standalone)').matches) }, data || {})).slice(0, 60000);
+      fetch(SRV + '/log', { method:'POST', keepalive:true, headers:this.hdr({ 'content-type':'application/octet-stream', 'x-kind':kind }), body }).catch(() => {}); } catch (e) {}
+  },
+  /* раз в день на устройство: видно, что человек вообще открыл приложение по приглашению */
+  visit() { if (!this.on()) return; const d = new Date().toISOString().slice(0, 10); try { if (localStorage.getItem('ag-visit') === d) return; localStorage.setItem('ag-visit', d); } catch (e) {}
+    this.note('visit', { calls:(S.calls || []).length, own:!!S.own, lang:navigator.language || '', mic:!!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia) }); },
   /* make(audio) собирает лог; если со звуком он не влезает в 23 МБ, отправляем без звука */
   async send(kind, make) {
     if (!this.on()) return { skip:true };
@@ -4148,7 +4164,7 @@ const TrainLog = {
 /* экран приглашения */
 function viewInvite(code) {
   if (code && code !== S.inv) { S.inv = code; S.invOk = null; save(); }
-  if (S.invOk == null && S.inv) Tester.ping(S.inv).then(r => { S.invOk = r.err ? (r.err === 'invite' ? false : null) : true; if (r.name) S.invName = r.name; save(); if (/^#invite/.test(location.hash)) render(); });
+  if (S.invOk == null && S.inv) Tester.ping(S.inv).then(r => { S.invOk = r.err ? (r.err === 'invite' ? false : null) : true; if (r.name) S.invName = r.name; save(); if (S.invOk) Tester.visit(); if (/^#invite/.test(location.hash)) render(); });
   let h = '<h1>Тестовый доступ</h1>';
   if (!SRV) return h + '<p class="muted">В этой версии тестовый доступ выключен.</p>';
   if (S.invOk === false) return h + '<div class="card"><b>Приглашение не действует</b><p class="muted small" style="margin:6px 0 0">Попроси новую ссылку у того, кто её прислал.</p></div>';
@@ -4188,6 +4204,10 @@ const TESTER_ACT = {
   },
   'tester-resend'() { if (T) testerAfterCall([]); }
 };
+setTimeout(() => { try { Tester.visit(); } catch (e) {} }, 5000);
+/* ошибки страницы у тестера: не больше трёх за запуск */
+(() => { let n = 0; const send = (msg, src) => { if (n++ < 3) Tester.note('jserr', { msg:String(msg || '').slice(0, 300), src:String(src || '').slice(0, 200), hash:location.hash.split('=')[0] }); };
+  window.addEventListener('error', e => send(e.message, (e.filename || '').split('/').pop() + ':' + e.lineno)); window.addEventListener('unhandledrejection', e => send((e.reason && (e.reason.message || e.reason.code)) || e.reason, 'promise')); })();
 
 </script>
 <script>
