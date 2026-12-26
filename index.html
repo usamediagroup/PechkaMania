@@ -864,6 +864,11 @@ const NATIVE = {
 
 /* конкретные подмены: ожидался > прозвучал */
 const SUBS = {
+  'ə>aɪ':'Конец прозвучал как «ай». Нужен короткий смазанный «э», почти без гласного: gotta = «гадэ», sofa = «соуфэ».',
+  'ə>eɪ':'Конец прозвучал как «эй». Нужен короткий смазанный «э», почти без гласного: gotta = «гадэ», sofa = «соуфэ».',
+  'r>р':'Прозвучала русская «р». Американская r без удара: кончик языка никуда не касается, язык оттянут назад, губы чуть округлены.',
+  'ɚ>р':'Прозвучала русская «р». Кончик языка не бьёт по нёбу: оттяни язык назад и просто «подкрась» гласный, как в her.',
+  'ɝ>р':'Прозвучала русская «р». Кончик языка не бьёт по нёбу: оттяни язык назад и тяни один звук, как в her, work.',
   'ɔ>oʊ':'Получилось закрытое «оу», как в русском «кол». Нужен открытый звук, почти «а»: call ближе к «кал», saw к «са». Челюсть вниз, губы не в трубочку.',
   'ɔ>o':'Получилось закрытое русское «о». Нужен открытый звук, почти «а»: call ближе к «кал», saw к «са». Челюсть вниз, губы не в трубочку.',
   'θ>s':'Вместо TH прозвучало «с». Высунь кончик языка между зубами.',
@@ -1009,7 +1014,11 @@ async function prepare(text, phonemize, vocab) {
   const words = clean.split(/\s+/).map(w => w.replace(/^[^A-Za-z0-9']+|[^A-Za-z0-9']+$/g, '')).filter(Boolean);
   // «live» отдельным словом (sit. big. live. / leave. live.) espeak читает как прилагательное «лайв». В уроках это всегда глагол с коротким i
   const lone = t => t.replace(/(^|[.!?,;:]\s*)live(?=\s*(?:[.!?,;:]|$))/gi, '$1liv');
-  const cut = async t => (await phonemize(lone(t))).join(' ').split(/\s+/).filter(Boolean).map(c => ({ ipa:c, toks:tokenize(c) })).filter(c => c.toks.length);
+  // espeak превращает конечное «э» в «эр», если следующее слово начинается на r (gotta run → «gotter run», pizza run). В американском такого нет:
+  // фразу «I gotta run» из-за этого нельзя было сдать. Если в конце написания слова нет буквы r, возвращаем обычное «э»
+  const noR = (cs, t) => { const ws = lone(t).split(/\s+/).map(w => w.replace(/[^A-Za-z']/g, '')).filter(Boolean); if (ws.length !== cs.length) return cs;
+    cs.forEach((c, i) => { if (i + 1 < cs.length && /ɚ$/.test(c.ipa) && /^[ˈˌ]?ɹ/.test(cs[i + 1].ipa) && !/r/i.test(ws[i].slice(-3))) { c.ipa = c.ipa.replace(/ɚ$/, 'ə'); c.toks = tokenize(c.ipa); } }); return cs; };
+  const cut = async t => noR((await phonemize(lone(t))).join(' ').split(/\s+/).filter(Boolean).map(c => ({ ipa:c, toks:tokenize(c) })).filter(c => c.toks.length), t);
   let chunks = await cut(clean);
   let groups; // groups[j] = слова текста, попавшие в j-й кусок espeak
   // espeak и склеивает слова (out of → aʊɾəv), и делит одно слово на несколько (TikTok → tɪk tɑk, 25 → twenty five).
@@ -1574,7 +1583,8 @@ try { if (typeof caches !== 'undefined') caches.delete('accentgym-own-v1'); } ca
 const OWN_RU = { 'i|ɪ':2.9, 'ɪ|i':2.0, 'z#|s':2.3, 'd#|t':1.6, 'g#|k':1.3, 'b#|p':1.5, 'v#|f':1.4, 'g|k':2.0, 'b|p':1.7, 'ð|z':1.9, 'ð|d':1.6, 'θ|f':1.7, 'θ|s':1.5, 'θ|t':1.0,
   'æ|ɛ':1.8, 'æ|e':1.8, 'ɝ|ɪr':1.9, 'ɝ|ɔr':1.4, 'ɝ|ɔ':1.4, 'ɝ|o':1.4, 'ɝ|oʊ':1.4, 'ɔ|oʊ':1.6, 'ɔ|o':1.4, 'ɑ|oʊ':1.6, 'ɑ|o':1.6, 'ɑ|ɔ':1.2, 'ʊ|u':1.5,
   'h|х':3, 'h|x':3, 'h|k':1.5, 'r|р':1.7, 'w|v':2.0, 'ŋ|n':1.0, 'ŋ|k':1.5, 'ŋ|g':1.5 };
-const OWN_RU_K = 4;      // баллов за единицу веса: носители в архиве почти не теряют (зачёт фраз 93% → 88%), русские 58% → около 42%
+const OWN_RU_K = 4;
+const OWN_RR = (() => { const ids = Array.isArray(ZIPA_TOKENS) ? ZIPA_TOKENS : Object.keys(ZIPA_TOKENS), ix = t => ids.indexOf(t); return { tr:[ix('r'), ix('ʀ')], tap:[ix('ɾ'), ix('ɽ')], thr:0.25 }; })();   // дрожащая и одноударная «р» в алфавите модели оценки      // баллов за единицу веса: носители в архиве почти не теряют (зачёт фраз 93% → 88%), русские 58% → около 42%
 function ownSub(tok, alt, last) { return alt ? ((last && OWN_RU[tok + '#|' + alt]) || OWN_RU[tok + '|' + alt] || 0) : 0; }
 const Own = {
   state:'off', pct:0, err:'', worker:null, seq:0, phon:null, preps:new Map(), loading:null,
@@ -1661,6 +1671,15 @@ const Own = {
     const sc = ZG.zscore(r.logits, r.T, r.V, prep, OWN_Z, { show:GOP.show, altBelow:0.707 });
     /* «з/с вместо th»: модель оценки чаще всего этого не слышит, поэтому отдельная проверка по спектру (engine/thz.mjs). Только в тренировке */
     if (!(opt && opt.noThz)) sc.units.forEach((u, i) => { const t = GOP.show(u.tok); if ((t === 'ð' || t === 'θ') && u.t0 >= 0) { const s = ZG.thzScore(thF, thT, u.t0, u.t1, +u.p.toFixed(3), +(+u.altP || 0).toFixed(2)); if (ZG.thzHit(s, i ? GOP.show(sc.units[i - 1].tok) : '')) u.thz = +s.toFixed(1); } });
+    /* Рычащая «р». Модель оценки ставит ошибку, только когда русская «р» победила американскую. Но и когда не победила, след остаётся:
+       у носителей (чтение 717 звуков, разговор 1122), у нейроголоса (940) и в чистых тренировках Ильи (223) сумма вероятностей дрожащей и
+       одноударной «р» ни разу не превысила 0.25, а в его же намеренно русских попытках превышает в 55% звуков (обычное правило ловило 48%).
+       Рядом с быстрым «д» (gotta) и после th (three) одноударную не считаем: там она законная */
+    if (!(opt && opt.noRr)) { const lg = r.logits, V = r.V, at = (f, k) => k >= 0 ? Math.exp(lg[f * V + k]) : 0;
+      sc.units.forEach((u, i) => { const t = GOP.show(u.tok); if (!(t === 'r' || t === 'ɚ' || t === 'ɝ') || u.t0 < 0) return;
+        const nb = [i ? GOP.show(sc.units[i - 1].tok) : '', i + 1 < sc.units.length ? GOP.show(sc.units[i + 1].tok) : ''], tapOk = !nb.some(x => x === 'ɾ' || x === 'θ'); let m = 0;
+        for (let f = Math.max(0, u.t0 - 1); f <= Math.min(r.T - 1, u.t1 + 1); f++) m = Math.max(m, at(f, OWN_RR.tr[0]) + at(f, OWN_RR.tr[1]) + (tapOk ? at(f, OWN_RR.tap[0]) + at(f, OWN_RR.tap[1]) : 0));
+        if (m >= OWN_RR.thr) u.rr = +m.toFixed(2); }); }
     sc.units.forEach(u => { u.p = u.p * u.p; });
     const T = r.T;
     const sec = f => f < 0 ? -1 : (2 * f + 3) * 0.01;      // кадр ZIPA = 2 кадра fbank по 10 мс
@@ -1676,15 +1695,24 @@ const Own = {
            получала 97, потому что h и конечное d считались «необязательными», а æ и ɑ прощались по образцу. Теперь: если вместо звука
            уверенно слышна типичная русская замена или другой звук, не тот, что у образца, это ошибка */
         const altS = u.alt ? GOP.show(u.alt) : '', loud = !!altS && (+u.altP || 0) >= 0.4, calAlt = cal ? cal.get(wi + ':' + pi) : undefined;
-        const sub = calAlt !== undefined && calAlt === altS ? 0 : ownSub(GOP.show(u.tok), altS, pi === w.units.length - 1);   // ту же «замену» оценщик слышит и у образца: слепое пятно, не акцент
+        /* Ту же «замену» оценщик слышит и у образца: обычно это его слепое пятно, а не акцент, и звук прощаем. Но не для главных русских примет
+           (вес от 1.9: i↔ɪ, х вместо h, в вместо w, з вместо th, глухой конец), когда замена слышна уверенно. Запись 26.12: big сказано как «бик»
+           с долгим «и», образец читал голос репетитора, оценщик и в нём услышал «и», и ошибка прошла как норма */
+        const sub0 = ownSub(GOP.show(u.tok), altS, pi === w.units.length - 1), strong = sub0 >= 1.9 && (+u.altP || 0) >= 0.8 && u.p < 0.1;
+        const sub = calAlt !== undefined && calAlt === altS && !strong ? 0 : sub0;
         if (sub && u.p < 0.5) ruSubs.push({ w:w.w, from:GOP.show(u.tok), to:altS, k:Math.min(3, sub) });
         const tokS = GOP.show(u.tok), thz = u.thz != null && !(sub && u.p < 0.5), thTo = tokS === 'ð' ? 'z' : 's';
         if (thz) ruSubs.push({ w:w.w, from:tokS, to:thTo, k:OWN_RU[tokS + '|' + thTo], by:'thz', s:u.thz });
+        const rr = u.rr != null && !(sub && u.p < 0.5);
+        if (rr) ruSubs.push({ w:w.w, from:tokS, to:'р', k:OWN_RU['r|р'], by:'rr', s:u.rr });
+        // «for-» без редукции (forgot как «форгат») говорят и американцы, в словаре оба варианта: ошибкой не считаем
+        const orOk = tokS === 'ɚ' && altS === 'ɔr' && /or/i.test(w.w) && (+u.altP || 0) >= 0.4 && !rr;
         const neutral = (u.opt || u.soft) && u.p < 0.25 && !sub;
         // смазанный или проглоченный звук (модель не услышала вместо него ничего определённого) и звук, который не слышен даже у образца, ошибкой не считаем
         const calHit = calAlt !== undefined && !sub && !(loud && altS !== calAlt);
-        const pass = u.vague || calWord || calHit, sc0 = this.toScore(u.p);
+        const pass = u.vague || calWord || calHit || orOk, sc0 = this.toScore(u.p);
         if (thz) return { p:tokS, score:Math.min(55, sc0), alt:thTo, soft:false, raw:Math.min(u.p, 0.2), cand:u.cand, pass:false, st:u.stress === 1, thz:true };
+        if (rr) return { p:tokS, score:Math.min(55, sc0), alt:'р', soft:false, raw:Math.min(u.p, 0.2), cand:u.cand, pass:false, st:u.stress === 1, rr:true };
         return { p:GOP.show(u.tok), score:pass ? Math.max(80, sc0) : sc0, alt:u.alt && u.p < 0.5 && !pass ? GOP.show(u.alt) : '', soft:neutral, raw:u.p, cand:u.cand, pass:pass && sc0 < 80, st:u.stress === 1 };
       });
       // в оценку слова идут только звуки, которые удалось измерить
@@ -1751,7 +1779,10 @@ function voiceWorkerMain(ort, phonemize, VOCAB, ORT_PATH) {
   const PUNCT = /(\s*[;:,.!?¡¿—…"«»“”()]+\s*)+/g;
   async function espeak(text) {
     const parts = []; let last = 0;
-    const word = async t => { if (t.trim()) parts.push((await phonemize(/^\s*live\s*$/i.test(t) ? 'liv' : t, 'en-us')).join(' ')); };   // «live» отдельным словом иначе читается «лайв»
+    // gotta run: espeak делает из конечного «э» перед r «эр» («gotter run»), в американском такого нет
+    const noR = (ph, t) => { const ps = ph.split(/\s+/).filter(Boolean), ws = t.trim().split(/\s+/).map(w => w.replace(/[^A-Za-z']/g, '')).filter(Boolean); if (ps.length !== ws.length) return ph;
+      return ps.map((q, i) => i + 1 < ps.length && /ɚ$/.test(q) && /^[ˈˌ]?ɹ/.test(ps[i + 1]) && !/r/i.test(ws[i].slice(-3)) ? q.replace(/ɚ$/, 'ə') : q).join(' '); };
+    const word = async t => { if (t.trim()) parts.push(noR((await phonemize(/^\s*live\s*$/i.test(t) ? 'liv' : t, 'en-us')).join(' '), t)); };   // «live» отдельным словом иначе читается «лайв»
     for (const m of text.matchAll(PUNCT)) { await word(text.slice(last, m.index)); parts.push(m[0]); last = m.index + m[0].length; }
     await word(text.slice(last));
     return parts.join('').trim();
@@ -3637,7 +3668,7 @@ const GAME_ACT = {
    Всё, что нужно, чтобы разобрать звонок без скриншотов: что услышало распознавание (со степенью уверенности по словам),
    что ответила модель целиком и что из этого прозвучало, какая была скрытая пометка, какие правки показаны и какие отброшены,
    задержки по шагам, замер звуков по кускам и сами куски речи ученика. Хранится только в памяти вкладки до её закрытия. */
-const BUILD = '2026-12-25 18:37 UTC';
+const BUILD = '2026-12-26 19:46 UTC';
 const CallLog = {
   ev:[], clips:[], t0:0, bytes:0, CAP:16000 * 2 * 60 * 8, full:false,     // звук: до 8 минут речи ученика
   start() { this.ev = []; this.clips = []; this.t0 = performance.now(); this.bytes = 0; this.full = false; },
