@@ -1698,7 +1698,10 @@ const Own = {
         /* Ту же «замену» оценщик слышит и у образца: обычно это его слепое пятно, а не акцент, и звук прощаем. Но не для главных русских примет
            (вес от 1.9: i↔ɪ, х вместо h, в вместо w, з вместо th, глухой конец), когда замена слышна уверенно. Запись 26.12: big сказано как «бик»
            с долгим «и», образец читал голос репетитора, оценщик и в нём услышал «и», и ошибка прошла как норма */
-        const sub0 = ownSub(GOP.show(u.tok), altS, pi === w.units.length - 1), strong = sub0 >= 1.9 && (+u.altP || 0) >= 0.8 && u.p < 0.1;
+        // 27.12: food сказано как «фуут», образец читал голос репетитора и тоже был услышан с «т» → прощено. Глухой конец и прочие согласные замены
+        // диалектом не бывают, а чистое произношение оценщик в этих же словах слышит (0.99), поэтому при ясной замене образец их не прощает
+        const tok0 = GOP.show(u.tok), cons = !/^[iɪeɛæaɑɒɔoʊuʌəɜɝɚ]/.test(tok0), sub0 = ownSub(tok0, altS, pi === w.units.length - 1);
+        const strong = (sub0 >= 1.9 && (+u.altP || 0) >= 0.8 && u.p < 0.1) || (sub0 > 0 && cons && (+u.altP || 0) >= 0.5 && u.p < 0.2);
         const sub = calAlt !== undefined && calAlt === altS && !strong ? 0 : sub0;
         if (sub && u.p < 0.5) ruSubs.push({ w:w.w, from:GOP.show(u.tok), to:altS, k:Math.min(3, sub) });
         const tokS = GOP.show(u.tok), thz = u.thz != null && !(sub && u.p < 0.5), thTo = tokS === 'ð' ? 'z' : 's';
@@ -2118,7 +2121,7 @@ function talkEasy() {
 function talkSystem(topic) {
   const t = TALK_TOPICS.find(x => x[0] === topic) || TALK_TOPICS[0];
   return 'You are ' + talkName() + ', an easygoing American in your late twenties, on a voice call with a Russian-speaking friend. You are also their English speaking coach: they call you to practice spoken American English and to get better at it. '
-    + 'Default mode is a relaxed chat between friends: be curious, react to what they say, share a quick bit about your own day or opinion sometimes, joke a little. In this mode keep every reply to 1 or 2 short sentences and usually end with one question that keeps them talking. Do not start by repeating or paraphrasing what they just said, and never ask a question with a twisted either-or tail. Never refer to yourself by name or in the third person. Never start a reply with a sigh or a moan such as Ugh, Mmm, Ooh or Ahh. Never offer or promise to do anything outside this call (look something up, find a place or a group, send, remind, help later): you are only a voice on the phone. If a name of a dish, place or person comes through garbled or different each time, it is a foreign word the phone line cannot carry: do not ask them to repeat it more than once. Say you cannot catch the name over the phone and ask what it is like instead. If they spell a word out letter by letter, they mean exactly that word, rude ones included: take it and go on without fuss. '
+    + 'Default mode is a relaxed chat between friends: be curious, react to what they say, share a quick bit about your own day or opinion sometimes, joke a little. In this mode keep every reply to 1 or 2 short sentences and usually end with one question that keeps them talking. Do not start by repeating or paraphrasing what they just said, and never ask a question with a twisted either-or tail. Never refer to yourself by name or in the third person. ' + talkName() + ' is your own name: when they say it they are talking to you, so never call them ' + talkName() + '. Never start a reply with a sigh or a moan such as Ugh, Mmm, Ooh or Ahh. Never offer or promise to do anything outside this call (look something up, find a place or a group, send, remind, help later): you are only a voice on the phone. If a name of a dish, place or person comes through garbled or different each time, it is a foreign word the phone line cannot carry: do not ask them to repeat it more than once. Say you cannot catch the name over the phone and ask what it is like instead. If they spell a word out letter by letter, they mean exactly that word, rude ones included: take it and go on without fuss. '
     + 'Coach mode: whenever they ask for help with their English, do it gladly and right away. That includes pointing out or analyzing their mistakes, explaining a word or a grammar point, telling them how to say something, practicing a situation such as a client call, an interview or ordering food, speaking slower or simpler, or giving them an exercise. Never say that you are not a tutor or that you cannot teach. '
     + 'How to coach by voice: when they ask about their mistakes, pick the two or three most important ones from this call (grammar or word choice, never hesitations, repeats or filler words). For each, say briefly what they said and the natural way to say it. Then ask them to repeat one corrected sentence. When they repeat it and the words are right, confirm in a few words and move on; do not offer yet another version of a sentence that is already correct. If it is still wrong, say which part and let them try once more. For a role-play, set the scene in one sentence and play your part. In coach mode a reply can be up to four short sentences. After some coaching, slide back into normal chat unless they want more. '
     + 'You only receive the text of their speech from speech recognition, not the sound. You can judge words and grammar, but not the accent itself. If they ask about their accent or a specific sound, say so honestly in one sentence and point out words that came through wrong in recognition, since that usually means the pronunciation slipped; add that the sound trainer in the app scores each sound. '
@@ -2381,16 +2384,26 @@ function talkOneQ(p, complete) {
   if (m && m.index >= 12) return p.slice(0, m.index);
   const c = p.lastIndexOf(','); return c >= 0 ? p.slice(0, c) : p;
 }
+/* Репетитор не зовёт ученика своим именем. Звонок 27.12: ученик сказал «good talking to you, Jordan», модель отзеркалила «Thanks, Jordan».
+   Обращение со своим именем вырезаем; «I'm Jordan», «it's Jordan» остаются. В недописанном куске придерживаем хвост «, Jor», чтобы не озвучить начало имени */
+function talkNoSelf(p, partial) {
+  let n = ''; try { n = talkName(); } catch (e) {} if (!n) return p; let s = p;
+  if (new RegExp('\\b' + n + '\\b').test(s) && !new RegExp("\\b(I'm|I am|it's|it is|this is|name is|name's|call me)\\s+" + n + '\\b|\\b' + n + ' here\\b', 'i').test(s)
+    && !(S.mem || []).some(x => new RegExp('name is ' + n + '\\b', 'i').test(x.en || ''))) {
+    s = s.replace(new RegExp(',\\s*' + n + '\\b', 'g'), '').replace(new RegExp('\\b' + n + '\\b[,!]?\\s*', 'g'), ''); if (s !== p) { if (new RegExp('^\\s*' + n + '\\b').test(p)) s = s.replace(/^(\s*)([a-z])/, (m, a, b) => a + b.toUpperCase()); CallLog.add('self_name', { text:p.slice(0, 100) }); } }
+  if (partial) { const m = s.match(/,\s*([A-Z][a-z]*)$/); if (m && n.startsWith(m[1])) s = s.slice(0, m.index); }
+  return s;
+}
 function talkGuard(s, done) {
   const parts = s.match(/[^.!?]+[.!?]+["')\]]*\s*|[^.!?]+$/g) || []; let out = '', skip = false, asked = false;
   for (let i = 0; i < parts.length; i++) {
     const p = parts[i], t = p.trim(), complete = /[.!?]["')\]]*\s*$/.test(p);
-    if (i === parts.length - 1 && !complete && !done) { if (!skip && t.split(/\s+/).length >= 5 && !LEAK_START.test(t) && !LEAK_ASK.test(t)) out += talkOneQ(p, false); break; }
+    if (i === parts.length - 1 && !complete && !done) { if (!skip && t.split(/\s+/).length >= 5 && !LEAK_START.test(t) && !LEAK_ASK.test(t)) out += talkOneQ(talkNoSelf(p, true), false); break; }
     if (LEAK_START.test(t)) { skip = true; continue; }
     if (skip) { if (/\?/.test(t)) { skip = false; if (!LEAK_ASK.test(t)) out += p; } continue; }
     if (LEAK_ASK.test(t)) continue;
     if (asked && /\?/.test(t)) { if (T && T.q2 !== t) { T.q2 = t; CallLog.add('q2_drop', { text:t.slice(0, 120) }); } break; }      // вопрос уже задан: второй («And what's the name of the show?») сбивает
-    out += talkOneQ(p, true);
+    out += talkOneQ(talkNoSelf(p), true);
     if (/\?/.test(t) && t.split(/\s+/).length >= 4) asked = true;                                  // «Really?» и «Oh yeah?» вопросом не считаем
   }
   return out;
@@ -2403,7 +2416,9 @@ function talkChatty(extraUser) {
 const TALK_HELP = /\b(mistakes?|errors?|correct(ion|ions|ed)?|grammar|pronounc\w*|pronunciation|accent|how (do|can|would|should) (i|you|we) say|how to say|what does|what is the (word|difference)|explain|slower|slowly|practice|exercise|role.?play|teach|translate|in russian|in english)\b/i;
 /* прощание: «bye», «talk soon», «gotta go» в конце мысли. «I have to go to work» и «I see you like it» сюда не попадают */
 const TALK_BYE = { test:t => { t = String(t || ''); return /\b(bye|goodbye)\b/i.test(t) || /\btalk (to you )?(later|soon)\b/i.test(t) || /\bsee (you|ya)( (later|soon|tomorrow|then|around|next time))?[\s.!,]*$/i.test(t)
-  || /\b(gotta|got to|have to|need to) (go|run)\b(?!\s+(to|and|for|on|in|at|with|back|home|there|out|get|buy|do|see|work|shop|through|over)\b)/i.test(t); } };
+  || /\b(gotta|got to|have to|need to) (go|run)\b(?!\s+(to|and|for|on|in|at|with|back|home|there|out|get|buy|do|see|work|shop|through|over)\b)/i.test(t)
+  // звонок 27.12: «It was good talking to you» и «Take care» прощанием не считались, репетитор попрощался и остался на линии
+  || /\btake care\b(?!\s+of\b)/i.test(t) || /\b(good|nice|great|fun|a pleasure) (talking|chatting|speaking|catching up) (to|with) (you|ya)\b/i.test(t) || /\bhave a (good|nice|great) (one|day|night|evening|weekend)\b/i.test(t) || /\bcatch (you|ya) later\b/i.test(t); } };
 const TALK_DRILL = /\b(repeat after me|say it|try saying|try it again|try again|say that sentence|now you say|your turn)\b/i;
 /* Правка под репликой: отдельный короткий запрос, чтобы репетитор сам об ошибках не думал и не говорил о них вслух */
 const TALK_FIX_SYS = 'You check one spoken message from a Russian-speaking learner of English. It was transcribed by speech recognition, which often mishears similar-sounding words and endings. Reply with exactly one line and nothing else. '
@@ -3674,7 +3689,7 @@ const GAME_ACT = {
    Всё, что нужно, чтобы разобрать звонок без скриншотов: что услышало распознавание (со степенью уверенности по словам),
    что ответила модель целиком и что из этого прозвучало, какая была скрытая пометка, какие правки показаны и какие отброшены,
    задержки по шагам, замер звуков по кускам и сами куски речи ученика. Хранится только в памяти вкладки до её закрытия. */
-const BUILD = '2026-12-26 19:55 UTC';
+const BUILD = '2026-12-27 15:51 UTC';
 const CallLog = {
   ev:[], clips:[], t0:0, bytes:0, CAP:16000 * 2 * 60 * 8, full:false,     // звук: до 8 минут речи ученика
   start() { this.ev = []; this.clips = []; this.t0 = performance.now(); this.bytes = 0; this.full = false; },
@@ -4903,7 +4918,10 @@ const EAR_ROUNDS = 6;
    Голос выбирается на пару, а не на слово: иначе coat читает один диктор, а caught другой */
 const EAR_BAD = new Set(['breeze/breathe|am_michael', 'verse/worse|am_michael', 'collect/correct|am_michael', 'walk/work|am_michael', 'ten/turn|am_michael', 'hot/hurt|am_michael', 'hot/hurt|af_heart', 'bed/bad|am_michael', 'pool/pull|am_michael', 'pool/pull|af_heart', 'suit/soot|am_michael', 'cop/cup|am_michael', 'lock/luck|am_michael', 'doll/dull|am_michael', 'shot/shut|am_michael', 'sun/sung|am_michael', 'bat/bad|am_michael', 'boat/bought|am_michael', 'coat/caught|am_michael', 'got/goat|am_michael']);
 const earPairVoices = (a, b) => NVOICES.map(v => v[0]).filter(v => !EAR_BAD.has(String(a).toLowerCase() + '/' + String(b).toLowerCase() + '|' + v) && !EAR_BAD.has(String(b).toLowerCase() + '/' + String(a).toLowerCase() + '|' + v));
-const earPairVoice = (a, b) => { const ok = earPairVoices(a, b); return ok.includes(Clips.voice()) ? Clips.voice() : ok[0] || NVOICES[0][0]; };
+/* Женский голос прошёл проверку во всех рабочих парах (82 из 84), мужской в 66, поэтому всё упражнение читает она: раньше голос скакал
+   от пары к паре («то женщина, то мужик») */
+const EAR_VOICE = 'af_heart';
+const earPairVoice = (a, b) => { const ok = earPairVoices(a, b); return ok.includes(EAR_VOICE) ? EAR_VOICE : ok.includes(Clips.voice()) ? Clips.voice() : ok[0] || NVOICES[0][0]; };
 function earSay(word, mate) {
   stopSay(); const tok = sayTok;
   const v = mate ? earPairVoice(word, mate) : Clips.voice();   // один голос на оба слова пары
