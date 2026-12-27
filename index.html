@@ -149,6 +149,16 @@ code{font:500 14px ui-monospace,Menlo,Consolas,monospace;background:var(--raise)
 @keyframes dots{0%,100%{opacity:.3;transform:translateY(0)}50%{opacity:1;transform:translateY(-6px)}}
 .callhero{display:flex;align-items:center;gap:20px;background:var(--card);border:1px solid var(--line);border-radius:26px;padding:20px;margin:16px 0 4px}
 .callhero .num{display:block;font:800 60px/1 var(--disp)}
+.tcards{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 2px}
+.tcard{display:block;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:12px 14px;color:inherit;font:inherit;cursor:pointer}
+.tcard.wide{flex:1 0 100%}
+.tcard:not(.wide){padding:9px 14px;border-radius:999px}
+.tcard:not(.wide) b{font-size:14px;font-weight:600}
+.tcap{margin:8px 2px 0;min-height:2.7em}
+.tcard b{display:block;font-size:15px}
+.tcard span{display:block;margin-top:4px;font-size:13px;line-height:1.35;color:var(--muted)}
+.tcard.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset;background:var(--accent-wash)}
+.tcard:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .callhero span{font-size:14px;color:var(--muted)}
 .callbar{position:sticky;bottom:0;display:flex;flex-direction:column;align-items:center;gap:10px;padding:26px 0 calc(env(safe-area-inset-bottom) + 14px);margin-top:6px;background:linear-gradient(to top,var(--bg) 72%,transparent)}
 .live{min-height:1.5em;max-width:100%;text-align:center;font:400 19px/1.4 var(--ipa);color:var(--muted);overflow-wrap:anywhere}
@@ -2028,13 +2038,14 @@ const Mel = {
    Лимит: 30 минут в день, счётчик обнуляется в полночь по местному времени. */
 const TALK_LIMIT_MS = 30 * 60 * 1000;
 const TALK_MODELS = [['claude-haiku-5-5', 'Haiku 5.5: быстрый и дешёвый'], ['claude-sonnet-5-5', 'Sonnet 5.5: умнее, дороже']];
+/* тема звонка: [ключ, название, тема для репетитора, подпись на карточке]. Первая стоит по умолчанию: человеку не надо придумывать, о чём говорить */
 const TALK_TOPICS = [
-  ['free', 'Свободная тема', 'anything the learner wants'],
-  ['intro', 'Знакомство', 'getting to know each other: work, city, hobbies'],
-  ['work', 'Работа и созвоны', 'a client call or a work meeting; the learner runs a video and marketing business'],
-  ['travel', 'Путешествия', 'travel plans, hiking, airports, hotels'],
-  ['cafe', 'Кафе и магазины', 'ordering food and coffee, shopping, small everyday situations'],
-  ['smalltalk', 'Small talk', 'casual American small talk: weekend, weather, sports, movies']
+  ['free', 'Просто поболтать', 'anything the learner wants', 'Тему придумывать не надо: он сам спросит и поведёт разговор. Говорить можно о чём угодно.'],
+  ['intro', 'Знакомство', 'getting to know each other: work, city, hobbies', 'Кто ты, откуда, чем занимаешься. Как первый разговор с новым знакомым.'],
+  ['cafe', 'Кафе и магазины', 'ordering food and coffee, shopping, small everyday situations', 'Заказать еду и кофе, спросить цену, вернуть покупку.'],
+  ['travel', 'Путешествия', 'travel plans, hiking, airports, hotels', 'Планы на поездку, аэропорт, отель, маршруты.'],
+  ['work', 'Работа и созвоны', 'a client call or a work meeting, and what the learner does for a living', 'Созвон с клиентом, встреча, рассказать о своей работе.'],
+  ['smalltalk', 'Small talk', 'casual American small talk: weekend, weather, sports, movies', 'Выходные, погода, спорт, кино: лёгкая болтовня ни о чём.']
 ];
 const TALK_VOICES = [['flux-jordan-en', 'Джордан, мужской'], ['flux-cole-en', 'Коул, мужской'], ['flux-cliff-en', 'Клифф, мужской'], ['flux-miles-en', 'Майлз, мужской'],
   ['flux-sienna-en', 'Сиенна, женский'], ['flux-jess-en', 'Джесс, женский'], ['flux-hannah-en', 'Ханна, женский'],
@@ -3016,12 +3027,15 @@ function viewTalk() {
     + '<div class="card" style="margin-top:14px"><b>Нужны два ключа</b><ul class="rep" style="margin-top:8px"><li>' + (S.ak ? 'Anthropic: есть' : 'Anthropic: мозги репетитора') + '</li><li>' + (S.dk ? 'Deepgram: есть' : 'Deepgram: слух и голос') + '</li></ul><a class="btn primary wide" href="#settings" style="margin-top:14px;text-decoration:none">Открыть настройки</a></div>' + testerPaste();
   if (!T) {
     const left = talkLeft();
-    return '<h1>Звонок репетитору</h1><p class="muted">Как звонок другу: он сразу о чём-нибудь спросит, ты отвечаешь. Кнопки жать не надо, перебивать можно. Ошибки поправит по ходу, полный разбор в конце.</p>'
+    const cur = TALK_TOPICS.some(t => t[0] === S.tt) ? S.tt : 'free';
+    return '<h1>Звонок репетитору</h1><p class="muted">Как звонок другу: он сам начнёт и будет спрашивать, тебе остаётся отвечать. О чём говорить, думать не надо. Перебивать можно, разбор ошибок в конце.</p>'
       + '<div class="callhero"><span class="orb big s-idle" aria-hidden="true">' + ORB + '</span><div><b class="num">' + mmss(left) + '</b><span>осталось сегодня из 30 минут</span></div></div>'
-      + '<label class="f" for="talk-topic">Тема</label><select class="in" id="talk-topic">' + TALK_TOPICS.map(t => '<option value="' + t[0] + '"' + (t[0] === (S.tt || 'free') ? ' selected' : '') + '>' + esc(t[1]) + '</option>').join('') + '</select>'
-      + '<label class="f" for="talk-voice">Голос</label><div class="row" style="flex-wrap:nowrap"><select class="in" id="talk-voice" style="flex:1;min-width:0">' + TALK_VOICES.map(v => '<option value="' + v[0] + '"' + (v[0] === talkVoice() ? ' selected' : '') + '>' + esc(v[1]) + '</option>').join('') + '</select><button class="btn" data-act="talk-hear" style="flex:none">Послушать</button></div>'
+      + '<div class="f" id="tt-l">О чём поговорим</div><input type="hidden" id="talk-topic" value="' + cur + '"><div class="tcards" role="radiogroup" aria-labelledby="tt-l">'
+      + TALK_TOPICS.map(t => '<button type="button" class="tcard' + (t[0] === cur ? ' on' : '') + (t[0] === 'free' ? ' wide' : '') + '" role="radio" aria-checked="' + (t[0] === cur) + '" data-act="talk-topic" data-v="' + t[0] + '"><b>' + esc(t[1]) + '</b>' + (t[0] === 'free' ? '<span>' + esc(t[3]) + '</span>' : '') + '</button>').join('') + '</div>'
+      + '<p class="tcap muted small" id="tt-cap">' + esc(cur === 'free' ? 'Или выбери ситуацию: он поведёт разговор в эту сторону.' : TALK_TOPICS.find(t => t[0] === cur)[3]) + '</p>'
       + '<div class="hint err" id="talk-msg" role="status">' + esc(talkCall.err || '') + '</div>'
       + '<button class="btn primary wide big" data-act="talk-start" style="margin-top:16px"' + (left <= 0 ? ' disabled' : '') + '>' + (left <= 0 ? 'Лимит на сегодня закончился' : 'Позвонить') + '</button>'
+      + '<label class="f" for="talk-voice">Голос</label><div class="row" style="flex-wrap:nowrap"><select class="in" id="talk-voice" style="flex:1;min-width:0">' + TALK_VOICES.map(v => '<option value="' + v[0] + '"' + (v[0] === talkVoice() ? ' selected' : '') + '>' + esc(v[1]) + '</option>').join('') + '</select><button class="btn" data-act="talk-hear" style="flex:none">Послушать</button></div>'
       + '<p class="hint" style="text-align:center">Лучше в наушниках: так репетитор не слышит сам себя.</p>' + memLink() + (Tester.on() && !S.ak ? testerNotice() : '');
   }
   if (T.state === 'done') return viewTalkDone();
@@ -3036,6 +3050,7 @@ function viewTalk() {
 }
 
 const TALK_ACT = {
+  'talk-topic'(d) { S.tt = d.v; save(); const h = $('#talk-topic'); if (h) h.value = d.v; document.querySelectorAll('.tcard').forEach(b => { const on = b.dataset.v === d.v; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); }); const c = $('#tt-cap'), t = TALK_TOPICS.find(x => x[0] === d.v); if (c && t) c.textContent = d.v === 'free' ? 'Или выбери ситуацию: он поведёт разговор в эту сторону.' : t[3]; },
   'talk-start'() { talkCall(); },
   'talk-orb'() { talkOrb(); },
   'talk-end'() { talkFinish(false); },
@@ -3689,7 +3704,7 @@ const GAME_ACT = {
    Всё, что нужно, чтобы разобрать звонок без скриншотов: что услышало распознавание (со степенью уверенности по словам),
    что ответила модель целиком и что из этого прозвучало, какая была скрытая пометка, какие правки показаны и какие отброшены,
    задержки по шагам, замер звуков по кускам и сами куски речи ученика. Хранится только в памяти вкладки до её закрытия. */
-const BUILD = '2026-12-27 15:51 UTC';
+const BUILD = '2026-12-27 16:10 UTC';
 const CallLog = {
   ev:[], clips:[], t0:0, bytes:0, CAP:16000 * 2 * 60 * 8, full:false,     // звук: до 8 минут речи ученика
   start() { this.ev = []; this.clips = []; this.t0 = performance.now(); this.bytes = 0; this.full = false; },
