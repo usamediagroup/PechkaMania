@@ -146,6 +146,27 @@ code{font:500 14px ui-monospace,Menlo,Consolas,monospace;background:var(--raise)
 @keyframes talk{0%,100%{height:14px}50%{height:52px}}
 .orb.big.s-think i,.orb.big.s-connecting i{background:var(--muted);height:10px;border-radius:50%;animation:dots 1.1s ease-in-out infinite}
 .orb.big.s-think i:nth-child(2),.orb.big.s-connecting i:nth-child(2){animation-delay:.15s}.orb.big.s-think i:nth-child(3),.orb.big.s-connecting i:nth-child(3){animation-delay:.3s}.orb.big.s-think i:nth-child(4),.orb.big.s-connecting i:nth-child(4){animation-delay:.45s}
+.orb.big.dog{--m:0;width:164px;height:164px;gap:0;overflow:visible;background:var(--raise)}
+.orb.big.dog svg{display:block;flex:none;width:176px;height:176px;margin-top:-20px;overflow:visible;pointer-events:none}
+.orb.big.dog.s-speak{background:var(--raise);box-shadow:0 0 0 2px var(--accent),0 0 0 10px var(--accent-wash)}
+.callhero .orb.big.dog{--m:.32;width:104px;height:104px}
+.callhero .orb.big.dog svg{width:112px;height:112px;margin-top:-13px}
+.dg-head{transform-origin:100px 168px;transition:transform .25s}
+.dg-ear{transition:transform .12s}
+.dg-ear.l{transform-origin:68px 84px}.dg-ear.r{transform-origin:132px 84px}
+.dg-eyes{transform-origin:100px 106px;animation:dgblink 4.8s infinite}
+.dg-pup{transition:transform .25s}
+.dg-in{transform-origin:100px 149px;transform:scaleY(var(--m))}
+.dg-jaw{transform:translateY(calc(var(--m)*13px))}
+.s-listen .dg-ear.l{transform:rotate(calc(-2deg - var(--lvl)*10deg))}
+.s-listen .dg-ear.r{transform:rotate(calc(2deg + var(--lvl)*10deg))}
+.s-listen.hearing .dg-head{transform:rotate(4deg)}
+.s-think .dg-head,.s-connecting .dg-head{animation:dgtilt 2.2s ease-in-out infinite}
+.s-think .dg-pup,.s-connecting .dg-pup{transform:translate(-2px,-2.5px)}
+.s-idle .dg-head{animation:dgbreath 3.2s ease-in-out infinite}
+@keyframes dgblink{0%,94%,100%{transform:scaleY(1)}96.5%{transform:scaleY(.08)}}
+@keyframes dgtilt{0%,100%{transform:rotate(-7deg)}50%{transform:rotate(-11deg)}}
+@keyframes dgbreath{0%,100%{transform:translateY(0)}50%{transform:translateY(-2.5px)}}
 @keyframes dots{0%,100%{opacity:.3;transform:translateY(0)}50%{opacity:1;transform:translateY(-6px)}}
 .callhero{display:flex;align-items:center;gap:20px;background:var(--card);border:1px solid var(--line);border-radius:26px;padding:20px;margin:16px 0 4px}
 .callhero .num{display:block;font:800 60px/1 var(--disp)}
@@ -2547,7 +2568,11 @@ const Ears = {
     if (IOS) this.ctx = new C(); else { try { this.ctx = new C({ sampleRate:16000 }); } catch (e) { this.ctx = new C(); } }
     if (this.ctx.state !== 'running') { try { await this.ctx.resume(); } catch (e) {} }
     const rate = this.rate = this.ctx.sampleRate; this.buf = []; this.off = 0; this.zero = 0; this.tries = 0;
-    this.ctx.onstatechange = () => CallLog.add('audio_ctx', { state:this.ctx ? this.ctx.state : 'closed' });
+    this.ctx.onstatechange = () => { CallLog.add('audio_ctx', { state:this.ctx ? this.ctx.state : 'closed' }); if (this.ctx && this.ctx.state !== 'running' && !this.closing) talkRevive('ears'); };
+    try { const tr = this.stream.getAudioTracks()[0]; if (tr) {
+      tr.onmute = () => CallLog.add('mic', { ev:'mute' }); tr.onunmute = () => { CallLog.add('mic', { ev:'unmute' }); talkRevive('unmute'); };
+      tr.onended = () => { CallLog.add('mic', { ev:'ended' }); if (!this.closing && T && T.state !== 'done') { T.err = 'Микрофон отключился. Положи трубку и позвони ещё раз.'; talkPaint(); } };
+    } } catch (e) {}
     await this.connect();
     // раз в 10 секунд в лог: сколько звука ушло и сколько ответов пришло. По этому видно, где рвётся связь
     clearInterval(this.hb); this.nSent = 0; this.nMsg = 0;
@@ -2619,8 +2644,8 @@ const Ears = {
    Голоса Flux (v2): текст можно слать по мере появления, звук идёт сразу. Прежние Aura (v1): по предложениям.
    Один ответ репетитора = один «ход». Ход можно придержать (звук копится, но не играет) и оборвать. */
 const Mouth = {
-  ws:null, voice:'', opening:null, turn:null, gain:null, sessionMs:0,
-  out() { const c = Out.ac(); if (!this.gain || this.gain.context !== c) { this.gain = c.createGain(); this.gain.connect(c.destination); } return c; },
+  ws:null, voice:'', opening:null, turn:null, gain:null, an:null, sessionMs:0,
+  out() { const c = Out.ac(); if (!this.gain || this.gain.context !== c) { this.gain = c.createGain(); this.gain.connect(c.destination); this.an = null; if (DOG) { try { this.an = c.createAnalyser(); this.an.fftSize = 256; this.gain.connect(this.an); } catch (e) {} } } return c; },
   duck(on) { const c = this.out(); try { this.gain.gain.cancelScheduledValues(c.currentTime); this.gain.gain.setTargetAtTime(on ? 0.35 : 1, c.currentTime, 0.05); } catch (e) {} },
   /* открыть соединение заранее, чтобы к ответу оно уже было готово */
   ready(voice) {
@@ -2760,7 +2785,7 @@ function talkSet(state) { if (!T || T.state === 'done') return; T.state = state;
 /* лёгкое обновление без перерисовки всего экрана */
 function talkPaint() {
   const orb = document.getElementById('talk-orb'), st = document.getElementById('talk-status'); if (!orb || !st || !T) return;
-  orb.className = 'orb big s-' + T.state + (T.hearing && T.state === 'listen' ? ' hearing' : '');
+  orb.className = ORBC + ' s-' + T.state + (T.hearing && T.state === 'listen' ? ' hearing' : '');
   st.textContent = T.err || talkStatus(); st.classList.toggle('err', !!T.err);
   const lv = document.getElementById('talk-live'); if (lv) lv.textContent = T.state === 'listen' ? (T.live || '') : '';
 }
@@ -2904,6 +2929,20 @@ function talkTailEcho(transcript) {
   return true;
 }
 
+/* Что за устройство и в каком состоянии звук: уходит в лог звонка. По этому чиним айфон, не видя его */
+function talkDev() {
+  const d = { ios:IOS, ua:String(navigator.userAgent || '').slice(0, 140), vis:document.visibilityState };
+  try { d.outRate = Out.ctx ? Out.ctx.sampleRate : 0; d.outState = Out.ctx ? Out.ctx.state : 'none'; d.earRate = Ears.ctx ? Ears.ctx.sampleRate : 0; d.earState = Ears.ctx ? Ears.ctx.state : 'none'; d.worklet = !!(Ears.ctx && Ears.ctx.audioWorklet); } catch (e) {}
+  try { d.session = navigator.audioSession ? String(navigator.audioSession.type) : 'none'; } catch (e) {}
+  try { const tr = Ears.stream && Ears.stream.getAudioTracks()[0], st = tr && tr.getSettings ? tr.getSettings() : null; if (tr) d.mic = { label:String(tr.label || '').slice(0, 60), muted:!!tr.muted, state:tr.readyState, rate:st && st.sampleRate, ec:st && st.echoCancellation }; } catch (e) {}
+  try { d.home = !!(navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches)); d.wake = !!navigator.wakeLock; d.mem = navigator.deviceMemory || 0; } catch (e) {}
+  return d;
+}
+/* Звук уснул (свернули страницу, входящий звонок, Siri): будим оба аудиоконтекста, когда страница снова на экране */
+function talkRevive(why) {
+  if (!T || T.state === 'done' || document.visibilityState !== 'visible') return;
+  [Ears.ctx, Out.ctx].forEach(c => { if (c && c.state !== 'running' && c.state !== 'closed') c.resume().then(() => CallLog.add('audio_revive', { why, state:c.state }), () => {}); });
+}
 /* Экран не гаснет, пока идёт звонок (Wake Lock: Safari 16.4+, Chrome). После сворачивания замок слетает: берём заново. */
 let talkLock = null;
 async function talkAwake(on) {
@@ -2913,7 +2952,7 @@ async function talkAwake(on) {
     talkLock = await navigator.wakeLock.request('screen'); talkLock.addEventListener('release', () => { talkLock = null; });
   } catch (e) { talkLock = null; }
 }
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && T && T.state !== 'done' && T.state !== 'connecting') talkAwake(true); });
+document.addEventListener('visibilitychange', () => { if (T && T.state !== 'done') CallLog.add('vis', { v:document.visibilityState }); if (document.visibilityState === 'visible' && T && T.state !== 'done' && T.state !== 'connecting') { talkAwake(true); talkRevive('visible'); } });
 async function talkCall() {
   if (talkLeft() <= 0 || !hasAk() || !hasDk()) return;
   Out.wake(); Mouth.out();
@@ -2927,14 +2966,14 @@ async function talkCall() {
   catch (e) {
     if (!T || T.id !== id) return;
     Ears.stop(); Mouth.stop(); T = null; talkAwake(false);
-    Tester.note('callfail', { err:String((e && (e.name || e.code || e.message)) || e).slice(0, 200), msg:String((e && e.message) || '').slice(0, 300) });
+    Tester.note('callfail', { dev:talkDev(), err:String((e && (e.name || e.code || e.message)) || e).slice(0, 200), msg:String((e && e.message) || '').slice(0, 300) });
     talkCall.err = e && (e.name === 'NotAllowedError' || e.name === 'NotFoundError') ? errText(e) : 'Deepgram не подключился. Проверь ключ в настройках и интернет.'; render(); return;
   }
   if (!T || T.id !== id) { Ears.stop(); Mouth.stop(); return; }
-  talkCall.err = ''; talkStartTick(); T.state = 'think'; renderTalk();
+  talkCall.err = ''; talkStartTick(); T.state = 'think'; renderTalk(); dogLoop();
   Pron.reset(); if (S.own && Own.supported) Own.ensure().catch(() => {});
-  CallLog.start(); CallLog.add('start', { build:BUILD, voice:T.voice, model:S.am || TALK_MODELS[0][0], topic:T.topic, own:!!S.own, opener:T.opener, mem:T.memTxt, memAsk:T.memAsk || '', kt:talkKeyterms.last || [], ktOff:!!talkKeyterms.off });   // подсказки имён уходят до начала записи лога, поэтому пишем их здесь
-  Tester.note('callstart', { own:!!S.own, voice:T.voice });
+  CallLog.start(); CallLog.add('start', { dev:talkDev(), build:BUILD, voice:T.voice, model:S.am || TALK_MODELS[0][0], topic:T.topic, own:!!S.own, opener:T.opener, mem:T.memTxt, memAsk:T.memAsk || '', kt:talkKeyterms.last || [], ktOff:!!talkKeyterms.off });   // подсказки имён уходят до начала записи лога, поэтому пишем их здесь
+  Tester.note('callstart', { own:!!S.own, voice:T.voice, dev:talkDev() });
   T.reply = talkReplyStart(null, false);
 }
 /* кнопка-шар: пока репетитор говорит — перебить; пока слушаем — «я договорил» */
@@ -3021,7 +3060,25 @@ function viewTalkDone() {
   return h;
 }
 /* ---------- Экраны ---------- */
-const ORB = '<i></i><i></i><i></i><i></i>';
+/* Корги вместо шара: пока только по тайной ссылке ?dog=1 (выключить: ?dog=0). Рисуется на устройстве, за минуту ничего не стоит */
+const DOG = (() => { try { if (/[?&]dog=1/.test(location.search)) localStorage.setItem('ag-dog', '1'); if (/[?&]dog=0/.test(location.search)) localStorage.removeItem('ag-dog'); return localStorage.getItem('ag-dog') === '1'; } catch (e) { return false; } })();
+const ORB = DOG ? '<svg class="dog" viewBox="0 0 200 200" aria-hidden="true"><g class="dg-head"><g class="dg-ear l"><path d="M40 102 C27 72 24 38 32 19 Q36 9 47 14 C68 25 87 44 97 64 Z" fill="#E88A2C"/><path d="M48 90 C41 68 40 46 43 31 C58 41 73 54 83 68 Z" fill="#F7C9A8"/></g><g class="dg-ear r"><path d="M160 102 C173 72 176 38 168 19 Q164 9 153 14 C132 25 113 44 103 64 Z" fill="#E88A2C"/><path d="M152 90 C159 68 160 46 157 31 C142 41 127 54 117 68 Z" fill="#F7C9A8"/></g><path d="M100 50 C136 50 162 72 164 104 C165 114 177 122 173 136 C169 150 151 160 138 165 C126 170 112 172 100 172 C88 172 74 170 62 165 C49 160 31 150 27 136 C23 122 35 114 36 104 C38 72 64 50 100 50 Z" fill="#F2A341"/><path d="M100 57 C105 57 107 67 108 81 C110 101 137 109 139 135 C141 158 122 172 100 172 C78 172 59 158 61 135 C63 109 90 101 92 81 C93 67 95 57 100 57 Z" fill="#FFF6E8"/><g class="dg-eyes"><ellipse cx="68" cy="108" rx="9" ry="10" fill="#2B2130"/><ellipse cx="132" cy="108" rx="9" ry="10" fill="#2B2130"/><g class="dg-pup"><circle cx="71.5" cy="104" r="3" fill="#fff"/><circle cx="135.5" cy="104" r="3" fill="#fff"/></g></g><g class="dg-in"><path d="M80 148 L120 148 L117 166 Q100 177 83 166 Z" fill="#5B2A36"/><ellipse cx="100" cy="167" rx="11" ry="8" fill="#F4809A"/></g><path class="dg-jaw" d="M78 153 Q100 167 122 153 Q124 168 100 172 Q76 168 78 153 Z" fill="#FFF6E8"/><ellipse cx="88" cy="146" rx="13" ry="8.5" fill="#FFF6E8"/><ellipse cx="112" cy="146" rx="13" ry="8.5" fill="#FFF6E8"/><path d="M100 138 V147 M100 147 Q98 155 88 155 Q79 155 75 148 M100 147 Q102 155 112 155 Q121 155 125 148" fill="none" stroke="#2B2130" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M86 125 Q100 117 114 125 Q114 136 100 140 Q86 136 86 125 Z" fill="#2B2130"/></g></svg>' : '<i></i><i></i><i></i><i></i>';
+const ORBC = 'orb big' + (DOG ? ' dog' : '');
+/* пасть открывается по громкости голоса репетитора */
+let dogRaf = 0, dogM = 0;
+function dogLoop() {
+  if (!DOG || typeof requestAnimationFrame === 'undefined') return;
+  cancelAnimationFrame(dogRaf); const buf = new Uint8Array(256);
+  const step = () => {
+    if (!T || T.state === 'done') { dogRaf = 0; return; }
+    let v = 0;
+    if (Mouth.an && T.state === 'speak') { try { Mouth.an.getByteTimeDomainData(buf); let e = 0; for (let i = 0; i < buf.length; i++) { const x = (buf[i] - 128) / 128; e += x * x; } v = Math.min(1, Math.sqrt(e / buf.length) * 6); } catch (er) {} }
+    dogM += (v - dogM) * (v > dogM ? 0.55 : 0.22);
+    const o = document.getElementById('talk-orb'); if (o) o.style.setProperty('--m', dogM.toFixed(2));
+    dogRaf = requestAnimationFrame(step);
+  };
+  dogRaf = requestAnimationFrame(step);
+}
 function viewTalk() {
   if (!hasAk() || !hasDk()) return '<h1>Звонок репетитору</h1><p class="muted">Живой разговор по-английски голосом: репетитор спрашивает, ты отвечаешь, можно перебивать. В конце разбор ошибок по-русски.</p>'
     + '<div class="card" style="margin-top:14px"><b>Нужны два ключа</b><ul class="rep" style="margin-top:8px"><li>' + (S.ak ? 'Anthropic: есть' : 'Anthropic: мозги репетитора') + '</li><li>' + (S.dk ? 'Deepgram: есть' : 'Deepgram: слух и голос') + '</li></ul><a class="btn primary wide" href="#settings" style="margin-top:14px;text-decoration:none">Открыть настройки</a></div>' + testerPaste();
@@ -3029,7 +3086,7 @@ function viewTalk() {
     const left = talkLeft();
     const cur = TALK_TOPICS.some(t => t[0] === S.tt) ? S.tt : 'free';
     return '<h1>Звонок репетитору</h1><p class="muted">Как звонок другу: он сам начнёт и будет спрашивать, тебе остаётся отвечать. О чём говорить, думать не надо. Перебивать можно, разбор ошибок в конце.</p>'
-      + '<div class="callhero"><span class="orb big s-idle" aria-hidden="true">' + ORB + '</span><div><b class="num">' + mmss(left) + '</b><span>осталось сегодня из 30 минут</span></div></div>'
+      + '<div class="callhero"><span class="' + ORBC + ' s-idle" aria-hidden="true">' + ORB + '</span><div><b class="num">' + mmss(left) + '</b><span>осталось сегодня из 30 минут</span></div></div>'
       + '<div class="f" id="tt-l">О чём поговорим</div><input type="hidden" id="talk-topic" value="' + cur + '"><div class="tcards" role="radiogroup" aria-labelledby="tt-l">'
       + TALK_TOPICS.map(t => '<button type="button" class="tcard' + (t[0] === cur ? ' on' : '') + (t[0] === 'free' ? ' wide' : '') + '" role="radio" aria-checked="' + (t[0] === cur) + '" data-act="talk-topic" data-v="' + t[0] + '"><b>' + esc(t[1]) + '</b>' + (t[0] === 'free' ? '<span>' + esc(t[3]) + '</span>' : '') + '</button>').join('') + '</div>'
       + '<p class="tcap muted small" id="tt-cap">' + esc(cur === 'free' ? 'Или выбери ситуацию: он поведёт разговор в эту сторону.' : TALK_TOPICS.find(t => t[0] === cur)[3]) + '</p>'
@@ -3043,7 +3100,7 @@ function viewTalk() {
   let h = '<div class="ptop"><button class="x" data-act="talk-close" aria-label="Выйти">×</button><div class="bar"><i style="width:' + Math.round(100 * talkUsed() / TALK_LIMIT_MS) + '%"></i></div><div class="count" id="talk-left">' + mmss(talkLeft()) + '</div></div>';
   h += talkChat(live);
   h += '<div class="callbar"><div class="live" id="talk-live" lang="en">' + esc(T.state === 'listen' ? T.live || '' : '') + '</div>'
-    + '<button class="orb big s-' + T.state + (T.hearing && T.state === 'listen' ? ' hearing' : '') + '" id="talk-orb" data-act="talk-orb" aria-label="Перебить или отправить реплику">' + ORB + '</button>'
+    + '<button class="' + ORBC + ' s-' + T.state + (T.hearing && T.state === 'listen' ? ' hearing' : '') + '" id="talk-orb" data-act="talk-orb" aria-label="Перебить или отправить реплику">' + ORB + '</button>'
     + '<div class="status' + (T.err ? ' err' : '') + '" id="talk-status" role="status">' + esc(T.err || talkStatus()) + '</div>'
     + '<button class="btn hang" data-act="talk-end">Положить трубку и разобрать</button></div>';
   return h;
@@ -3704,7 +3761,7 @@ const GAME_ACT = {
    Всё, что нужно, чтобы разобрать звонок без скриншотов: что услышало распознавание (со степенью уверенности по словам),
    что ответила модель целиком и что из этого прозвучало, какая была скрытая пометка, какие правки показаны и какие отброшены,
    задержки по шагам, замер звуков по кускам и сами куски речи ученика. Хранится только в памяти вкладки до её закрытия. */
-const BUILD = '2026-12-27 16:10 UTC';
+const BUILD = '2026-12-27 16:55 UTC';
 const CallLog = {
   ev:[], clips:[], t0:0, bytes:0, CAP:16000 * 2 * 60 * 8, full:false,     // звук: до 8 минут речи ученика
   start() { this.ev = []; this.clips = []; this.t0 = performance.now(); this.bytes = 0; this.full = false; },
@@ -4203,7 +4260,7 @@ function viewInvite(code) {
   h += '<div class="card"><b>Что от тебя нужно</b><ul class="rep" style="margin-top:8px"><li>Позвони репетитору и поболтай 5–10 минут о чём угодно.</li><li>После звонка пройди тренировку по своим ошибкам.</li><li>Если что-то бесит или работает криво, скажи тому, кто дал ссылку.</li></ul></div>';
   h += '<div class="card"><b>Оценка звуков</b><p class="muted small" style="margin:6px 0 10px">Чтобы видеть, какие звуки проседают, включи модель оценки. Она скачивается один раз (71 МБ, лучше по Wi-Fi) и работает прямо на телефоне.</p><div id="own-box">' + ownBox() + '</div></div>';
   h += testerNotice();
-  if (IOS) h += '<p class="hint" style="margin-top:10px">На айфоне: лучше в наушниках, иначе репетитора будет плохо слышно. Открывай прямо в Safari. Если добавишь на экран «Домой», при первом запуске вставь эту ссылку ещё раз.</p>';
+  if (IOS) h += '<p class="hint" style="margin-top:10px">На айфоне: лучше в наушниках, иначе репетитора будет плохо слышно. Если в уроках нет звука, выключи беззвучный режим переключателем сбоку. Открывай прямо в Safari. Если добавишь на экран «Домой», при первом запуске вставь эту ссылку ещё раз.</p>';
   h += '<a class="btn primary wide big" href="#talk" style="margin-top:16px">Позвонить репетитору</a>';
   return h;
 }
