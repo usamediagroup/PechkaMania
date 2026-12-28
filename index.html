@@ -5,15 +5,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Accent Gym — тренажёр американского произношения</title>
 <meta name="description" content="Личный тренажёр американского акцента для русскоговорящих: диагностика, разбор по звукам, упражнения.">
-<meta name="theme-color" content="#13111A">
-<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#F1F3F8">
+<meta name="color-scheme" content="light">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Accent Gym">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23FFD43B'/%3E%3Ctext x='32' y='47' font-size='42' text-anchor='middle' fill='%2313111A' font-family='serif'%3E%CE%B8%3C/text%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23F47B20'/%3E%3Ctext x='32' y='47' font-size='42' text-anchor='middle' fill='%23121A33' font-family='serif'%3E%CE%B8%3C/text%3E%3C/svg%3E">
 <style>
 @font-face{font-family:'Sofia Sans Extra Condensed';font-style:normal;font-weight:800;font-display:swap;src:url(fonts/sofia-sans-extra-condensed-cyrillic-800-normal.woff2) format('woff2');unicode-range:U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116}
 @font-face{font-family:'Sofia Sans Extra Condensed';font-style:normal;font-weight:800;font-display:swap;src:url(fonts/sofia-sans-extra-condensed-latin-800-normal.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
@@ -30,14 +30,15 @@
 @font-face{font-family:'Charis SIL';font-style:normal;font-weight:700;font-display:swap;src:url(fonts/charis-sil-latin-700-normal.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
 @font-face{font-family:'Charis SIL';font-style:normal;font-weight:700;font-display:swap;src:url(fonts/charis-sil-latin-ext-700-normal.woff2) format('woff2');unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
 
-/* Ночной зал. Тёмный фон, жёлтый маркер: им в учебниках фонетики выделяют нужный звук, им же отмечено всё главное.
-   Заголовки и цифры набраны узким плакатным шрифтом, как табло в зале. Английский материал — словарной антиквой. */
+/* Дневной зал (28.12). Светлая площадка, тёмно-синие чернила, один сигнальный цвет: рыжий, как наш корги. Главное действие экрана
+   стоит на тёмном «табло», всё остальное тихое. Жёлтым маркером, как в учебнике фонетики, выделен только нужный звук во фразе.
+   Заголовки и цифры набраны узким плакатным шрифтом, английский материал: словарной антиквой. */
 :root{
-  color-scheme:dark;
-  --bg:#13111A; --card:#1D1A27; --raise:#282434; --line:#353044; --ink:#F3F1F8; --muted:#A39EB6;
-  --accent:#FFD43B; --accent-ink:#191403; --accent-wash:rgba(255,212,59,.13);
-  --good:#4AD9A0; --good-wash:rgba(74,217,160,.15); --mid:#FFA24C; --mid-wash:rgba(255,162,76,.16); --bad:#FF6680; --bad-wash:rgba(255,102,128,.16);
-  --rec:#FF4D67;
+  color-scheme:light;
+  --bg:#F1F3F8; --card:#FFFFFF; --raise:#E8ECF4; --line:#D3DAE6; --ink:#121A33; --muted:#586179;
+  --accent:#F47B20; --accent-ink:#121A33; --acct:#B9480A; --accent-wash:rgba(244,123,32,.13); --mark:#FFE066;
+  --good:#0F7B57; --good-wash:rgba(15,123,87,.12); --mid:#A85A00; --mid-wash:rgba(168,90,0,.12); --bad:#C0203B; --bad-wash:rgba(192,32,59,.10);
+  --rec:#E11D48;
   --ui:'Golos Text',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
   --disp:'Sofia Sans Extra Condensed','Arial Narrow','Roboto Condensed',var(--ui);
   --ipa:'Charis SIL','Gentium Plus','Noto Serif','Times New Roman',serif;
@@ -55,9 +56,9 @@ button{cursor:pointer;-webkit-tap-highlight-color:transparent}
 body.playing #app{padding-bottom:calc(env(safe-area-inset-bottom) + 28px)}
 h1{font:800 46px/.95 var(--disp);letter-spacing:.005em;margin:6px 0 10px;overflow-wrap:anywhere}
 h2{font:800 28px/1 var(--disp);letter-spacing:.01em;margin:34px 0 12px}
-h3{font:600 15px/1.3 var(--ui);color:var(--accent);margin:18px 0 6px}
+h3{font:600 15px/1.3 var(--ui);color:var(--acct);margin:18px 0 6px}
 p{margin:0 0 12px}
-a{color:var(--accent);text-underline-offset:3px}
+a{color:var(--acct);text-underline-offset:3px}
 .muted{color:var(--muted)}
 .small{font-size:14px}
 .err{color:var(--bad)}
@@ -93,14 +94,14 @@ code{font:500 14px ui-monospace,Menlo,Consolas,monospace;background:var(--raise)
 /* главный экран */
 .brand{display:flex;align-items:center;gap:10px;font:800 26px/1 var(--disp);letter-spacing:.02em;margin-bottom:16px}
 .logo{display:grid;place-items:center;width:34px;height:34px;border-radius:10px;background:var(--accent);color:var(--accent-ink);font:400 26px/1 var(--ipa);padding-bottom:2px}
-.streak{margin-left:auto;font:600 13px/1 var(--ui);letter-spacing:0;color:var(--accent);background:var(--accent-wash);padding:8px 12px;border-radius:99px}
+.streak{margin-left:auto;font:600 13px/1 var(--ui);letter-spacing:0;color:var(--acct);background:var(--accent-wash);padding:8px 12px;border-radius:99px}
 .hero{position:relative;overflow:hidden;display:grid;grid-template-columns:auto 1fr;gap:4px 16px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:26px;padding:22px 18px 16px}
-.hero::before{content:'';position:absolute;right:-90px;top:-110px;width:260px;height:260px;border-radius:50%;background:radial-gradient(closest-side,rgba(255,212,59,.22),transparent);pointer-events:none}
+.hero::before{content:'';position:absolute;right:-90px;top:-110px;width:260px;height:260px;border-radius:50%;background:radial-gradient(closest-side,rgba(244,123,32,.22),transparent);pointer-events:none}
 .hero .btn,.hero .hint{grid-column:1/-1}
 .hero .btn{margin-top:16px}
 .over{font-size:14px;color:var(--muted);margin:0 0 2px}
 .hero h1{font-size:40px;margin:0 0 6px}
-.glyph{font:400 104px/.9 var(--ipa);color:var(--accent);min-width:1em;text-align:center;padding-bottom:10px}
+.glyph{font:400 104px/.9 var(--ipa);color:var(--acct);min-width:1em;text-align:center;padding-bottom:10px}
 .glyph.wide{font-size:54px;min-width:0}
 .glyph small{font-size:.42em;color:var(--muted);vertical-align:.5em}
 .stats{display:grid;grid-template-columns:repeat(3,1fr);margin:14px 0;background:var(--card);border:1px solid var(--line);border-radius:var(--r)}
@@ -122,12 +123,12 @@ code{font:500 14px ui-monospace,Menlo,Consolas,monospace;background:var(--raise)
 .smt i{position:absolute;left:0;bottom:0;height:3px;background:var(--accent)}
 .smt.st-none .c{color:var(--muted);font-weight:400}
 .smt.st-work{border-color:var(--bad);background:var(--bad-wash)} .smt.st-work .g,.smt.st-work .c{color:var(--bad)}
-.smt.st-hold{border-color:var(--accent);background:var(--accent-wash)} .smt.st-hold .g,.smt.st-hold .c{color:var(--accent)}
+.smt.st-hold{border-color:var(--accent);background:var(--accent-wash)} .smt.st-hold .g,.smt.st-hold .c{color:var(--acct)}
 .smt.st-done{border-color:var(--good);background:var(--good-wash)} .smt.st-done .g,.smt.st-done .c{color:var(--good)}
 .smt:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .smc{margin:0 0 14px} .smc.st-work{border-color:var(--bad)} .smc.st-hold{border-color:var(--accent)} .smc.st-done{border-color:var(--good)}
 @media (max-width:380px){.smap-g{grid-template-columns:repeat(4,1fr)}}
-.callcard{display:grid;grid-template-columns:auto 1fr;gap:14px;align-items:center;text-decoration:none;color:var(--ink);background:linear-gradient(120deg,rgba(255,212,59,.16),rgba(255,212,59,.03) 60%),var(--card);border:1px solid rgba(255,212,59,.45);border-radius:var(--r);padding:16px}
+.callcard{display:grid;grid-template-columns:auto 1fr;gap:14px;align-items:center;text-decoration:none;color:var(--ink);background:linear-gradient(120deg,rgba(244,123,32,.16),rgba(244,123,32,.03) 60%),var(--card);border:1px solid rgba(244,123,32,.45);border-radius:var(--r);padding:16px}
 .callcard .t{display:block;font:800 28px/1 var(--disp);letter-spacing:.01em}
 .callcard .d{display:block;font-size:14px;color:var(--muted);margin-top:4px}
 .orb{--lvl:0;position:relative;display:inline-flex;align-items:center;justify-content:center;gap:4px;width:54px;height:54px;border-radius:50%;border:0;padding:0;background:var(--accent);flex:none}
@@ -195,13 +196,13 @@ code{font:500 14px ui-monospace,Menlo,Consolas,monospace;background:var(--raise)
 .bub{max-width:88%;padding:12px 15px;border-radius:20px;font:400 19px/1.4 var(--ipa)}
 .bub.ai{align-self:flex-start;background:var(--card);border:1px solid var(--line);border-bottom-left-radius:6px}
 .bub.me{align-self:flex-end;background:var(--accent);color:var(--accent-ink);border-bottom-right-radius:6px}
-.bub .fix{margin-top:8px;padding-top:8px;border-top:1px solid rgba(25,20,3,.25);font:400 14px/1.4 var(--ui)}
+.bub .fix{margin-top:8px;padding-top:8px;border-top:1px solid rgba(255,255,255,.28);font:400 14px/1.4 var(--ui)}
 ul.rep{margin:0;padding-left:20px;display:grid;gap:5px;font-size:15px}
 
 /* цели, ачивки, замер звуков в звонке */
 .goal{display:grid;grid-template-columns:1fr auto;gap:4px 12px;align-items:end;background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px 16px;margin:0 0 14px}
 .goal-t b{display:block;font-size:17px}
-.goal-n{font:800 28px/1 var(--disp);color:var(--accent)}
+.goal-n{font:800 28px/1 var(--disp);color:var(--acct)}
 .goal .bar,.goal .muted.small:last-child{grid-column:1/-1}
 .goal-row{display:flex;justify-content:space-between;align-items:baseline;margin:16px 0 8px}
 .goal-row b{font:800 24px/1 var(--disp)}
@@ -213,10 +214,10 @@ ul.rep{margin:0;padding-left:20px;display:grid;gap:5px;font-size:15px}
 .ach span{font-size:12.5px;color:var(--muted);line-height:1.3;flex:1}
 .ach em{font:500 12px/1 var(--ui);font-style:normal;color:var(--muted)}
 .ach .bar{height:5px;margin:6px 0 4px}
-.ach.on{border-color:rgba(255,212,59,.55);background:linear-gradient(140deg,rgba(255,212,59,.16),rgba(255,212,59,.03) 70%),var(--card)}
-.ach.on b{color:var(--accent)} .ach.on em{color:var(--accent);margin-top:6px}
+.ach.on{border-color:rgba(244,123,32,.55);background:linear-gradient(140deg,rgba(244,123,32,.16),rgba(244,123,32,.03) 70%),var(--card)}
+.ach.on b{color:var(--acct)} .ach.on em{color:var(--acct);margin-top:6px}
 .toasts{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 14px);transform:translateX(-50%);z-index:30;display:grid;gap:8px;justify-items:center;width:min(92vw,480px);pointer-events:none}
-.toast{max-width:min(92vw,480px);background:var(--accent);color:var(--accent-ink);font-weight:600;padding:12px 18px;border-radius:16px;box-shadow:0 10px 30px rgba(0,0,0,.45);animation:drop .35s ease-out;transition:opacity .5s}
+.toast{max-width:min(92vw,480px);background:var(--accent);color:var(--accent-ink);font-weight:600;padding:12px 18px;border-radius:16px;box-shadow:0 10px 30px rgba(18,26,51,.18);animation:drop .35s ease-out;transition:opacity .5s}
 .toast.out{opacity:0}
 @keyframes drop{from{transform:translateY(-30px);opacity:0}}
 .up{color:var(--good);font-weight:600} .down{color:var(--bad);font-weight:600}
@@ -229,7 +230,7 @@ button.ph{border:0;color:inherit;font:inherit;cursor:pointer}
 /* списки */
 .list{display:grid;gap:8px}
 .item{display:grid;grid-template-columns:48px 1fr auto;gap:14px;align-items:center;width:100%;text-align:left;text-decoration:none;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:18px;padding:13px 14px}
-.item .sym{font:400 30px/1 var(--ipa);color:var(--accent);text-align:center}
+.item .sym{font:400 30px/1 var(--ipa);color:var(--acct);text-align:center}
 .item .sym.wide{font-size:18px}
 .item .t{font-weight:600;line-height:1.25}
 .item .d{font-size:13.5px;color:var(--muted)}
@@ -262,11 +263,11 @@ button.ph{border:0;color:inherit;font:inherit;cursor:pointer}
 .target.xl{font-size:23px;line-height:1.4}
 .target .sep{color:var(--muted);padding:0 .25em}
 /* нужный звук отмечен маркером */
-mark.hs{background:var(--accent);color:var(--accent-ink);border-radius:4px;padding:0 2px}
+mark.hs{background:var(--mark);color:var(--ink);border-radius:4px;padding:0 2px}
 b.st{font-weight:700}
 .wk{color:var(--muted);font-size:.86em}
-.tie{color:var(--accent);padding:0 1px}
-.ar{color:var(--accent);font:600 .8em var(--ui);padding-left:3px}
+.tie{color:var(--acct);padding:0 1px}
+.ar{color:var(--acct);font:600 .8em var(--ui);padding-left:3px}
 .brk{color:var(--muted)}
 .legend{font-size:13.5px;color:var(--muted);margin-top:2px}
 .listen{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 4px}
@@ -280,7 +281,7 @@ b.st{font-weight:700}
 .status{min-height:24px;text-align:center;color:var(--muted);font-size:15px}
 .status.err{color:var(--bad)}
 details.how{margin-top:12px;border-top:1px solid var(--line);padding-top:12px}
-details.how summary{cursor:pointer;font-weight:600;color:var(--accent)}
+details.how summary{cursor:pointer;font-weight:600;color:var(--acct)}
 details.how .steps{margin-top:10px;font-size:15px}
 
 /* результат */
@@ -360,17 +361,17 @@ ol.setup{padding-left:22px;margin:8px 0 0}
 ol.setup li{margin-bottom:8px}
 
 /* нижняя навигация */
-nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:5;background:rgba(24,21,33,.92);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:5;background:rgba(255,255,255,.92);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
 nav.tabs div{max-width:560px;margin:0 auto;display:grid;grid-template-columns:repeat(5,1fr);height:var(--tab)}
 nav.tabs a{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;color:var(--muted);text-decoration:none;font:500 11.5px/1 var(--ui)}
 nav.tabs a svg{width:24px;height:24px}
-nav.tabs a[aria-current=page]{color:var(--accent)}
+nav.tabs a[aria-current=page]{color:var(--acct)}
 nav.tabs a[aria-current=page]::before{content:'';position:absolute;top:0;left:50%;width:28px;height:3px;margin-left:-14px;border-radius:0 0 3px 3px;background:var(--accent)}
 body.playing nav.tabs,body.incall nav.tabs{display:none}
 body.incall #app{padding-bottom:0}
 
 /* диалог подтверждения */
-.modal{position:fixed;inset:0;z-index:20;background:rgba(8,6,14,.7);display:grid;place-items:center;padding:20px}
+.modal{position:fixed;inset:0;z-index:20;background:rgba(18,26,51,.45);display:grid;place-items:center;padding:20px}
 .modal .card{max-width:420px;width:100%}
 [hidden]{display:none!important}
 @media (max-width:380px){h1{font-size:40px}.glyph{font-size:84px}.glyph.wide{font-size:44px}.target{font-size:28px}.subs{grid-template-columns:repeat(2,minmax(0,1fr))}.listen .btn{font-size:14px}.stat b{font-size:38px}}
@@ -395,7 +396,7 @@ body.incall #app{padding-bottom:0}
 .ru del{text-decoration:none;color:var(--bad)} .ru ins{text-decoration:none;color:var(--good)}
 .street{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px 16px;display:grid;gap:9px;justify-items:start}
 .st-w{font-size:14px;color:var(--muted)} .st-w span{font:400 17px/1.3 var(--ipa)}
-.st-n{display:flex;gap:9px;align-items:center;text-align:left;background:none;border:0;padding:4px 0;min-height:44px;color:var(--ink);font:400 24px/1.2 var(--ipa)} .st-n svg{width:18px;height:18px;flex:none;color:var(--accent)}
+.st-n{display:flex;gap:9px;align-items:center;text-align:left;background:none;border:0;padding:4px 0;min-height:44px;color:var(--ink);font:400 24px/1.2 var(--ipa)} .st-n svg{width:18px;height:18px;flex:none;color:var(--acct)}
 .mems{padding:4px 6px 4px 16px} .memr{display:flex;gap:8px;align-items:center;min-height:48px} .memr+.memr{border-top:1px solid var(--line)} .memr span{flex:1;min-width:0;line-height:1.35;padding:9px 0} .memr small{display:block;font-size:13px;color:var(--muted)} .memr .x{flex:none;width:44px;height:44px;border:0;background:none;color:var(--muted);font-size:22px;cursor:pointer}
 .ba{margin-top:12px} .ba-t{font:400 20px/1.3 var(--ipa);margin:0 0 12px} .ba .btn{display:inline-flex;gap:7px;align-items:center} .ba .btn svg{width:14px;height:14px}
 .ba-s{display:flex;gap:8px;align-items:center;margin-top:12px} .ba-s i{font-style:normal;color:var(--muted)} .ba-w{margin:8px 0 0;font-size:14px;color:var(--muted)} .ba-w.ok{color:var(--good)} .ba-w span{font:400 17px/1.3 var(--ipa)}
@@ -455,24 +456,24 @@ details.more .chat{margin-top:4px}
 .lvl{background:var(--card);border:1px solid var(--line);border-radius:26px;padding:18px;margin:0 0 14px}
 .lvl-top{display:flex;justify-content:space-between;align-items:flex-end;gap:12px}
 .lvl-top b{display:block;font:800 38px/1 var(--disp);letter-spacing:.01em;margin-top:4px}
-.lvl-xp{font:800 38px/1 var(--disp);color:var(--accent);text-align:right;white-space:nowrap}
+.lvl-xp{font:800 38px/1 var(--disp);color:var(--acct);text-align:right;white-space:nowrap}
 .lvl-xp span{display:block;font:400 12.5px/1.2 var(--ui);color:var(--muted);margin-top:3px}
 .lvl .bar{margin-top:14px;height:10px}
 .lvl-sub{display:flex;justify-content:space-between;gap:12px;font-size:13px;color:var(--muted);margin-top:8px}
 .quest{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:center;margin-top:16px;padding:12px 14px;border-radius:16px;background:var(--raise)}
 .quest b{display:block;font-size:17px;margin:2px 0}
-.quest-n{font:800 28px/1 var(--disp);color:var(--accent);white-space:nowrap}
+.quest-n{font:800 28px/1 var(--disp);color:var(--acct);white-space:nowrap}
 .quest.done{background:var(--good-wash)} .quest.done .quest-n{color:var(--good)}
 .lvl-rec{display:flex;flex-wrap:wrap;gap:6px 0;align-items:center;font-size:13.5px;color:var(--muted);margin-top:14px}
 .lvl-rec b{color:var(--ink);font:800 19px/1 var(--disp);margin-left:3px}
 .lvl-rec i,.gain i{display:inline-block;width:4px;height:4px;border-radius:50%;background:var(--line);margin:0 10px;vertical-align:middle}
 .gain{display:flex;flex-wrap:wrap;align-items:center;gap:4px 0;margin-top:12px;font-size:14.5px;color:var(--muted)}
-.gain b{font:800 24px/1 var(--disp);color:var(--accent);margin-right:5px}
+.gain b{font:800 24px/1 var(--disp);color:var(--acct);margin-right:5px}
 .gain .combo{color:var(--accent-ink);background:var(--accent);font-weight:700;font-size:13px;padding:4px 9px;border-radius:999px}
 .gain.big{margin:0 0 14px;font-size:16px}
 .gain.big b{font-size:40px}
 .duel{margin-top:16px;display:grid;gap:12px}
-.duel-s b{font:800 72px/.9 var(--disp);color:var(--accent)}
+.duel-s b{font:800 72px/.9 var(--disp);color:var(--acct)}
 .duel-s span{display:block;font-size:13px;color:var(--muted);margin-top:4px}
 .duel .target{margin:0}
 .duel-res{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:10px;margin:14px 0 2px;padding:12px 14px;border-radius:16px;background:var(--raise);text-align:center}
@@ -484,6 +485,40 @@ details.more .chat{margin-top:4px}
 .duel-btn{margin-top:14px}
 .cta-end{margin-top:22px;padding-top:18px;border-top:1px solid var(--line)}
 .devlog{margin-top:18px;border-style:dashed}
+
+/* ---------- Дневной зал: правки поверх базовых правил ---------- */
+.card,.item,.stats,.lvl,.callcard,.tcard,.smt,details.logi{box-shadow:0 1px 2px rgba(18,26,51,.05)}
+.btn{background:var(--card)}
+.in{background:var(--card)}
+.logo.dog{width:42px;height:42px;border-radius:13px;background:var(--card);border:1px solid var(--line);padding:0;overflow:hidden}
+.logo.dog svg{display:block;width:38px;height:38px}
+.hero{background:var(--ink);border-color:var(--ink);color:#fff}
+.hero::before{background:radial-gradient(closest-side,rgba(244,123,32,.38),transparent)}
+.hero .muted,.hero .hint{color:#B9C2D8}
+.hero .over{color:#FFB37A;font-weight:600}
+.hero .glyph{color:var(--accent)}
+.hero .ownbar{background:rgba(255,255,255,.16)}
+.hero.step{grid-template-columns:1fr}
+.hero.step #own-box{margin-top:14px}
+.hero.step #own-box .btn{margin-top:0}
+.callcard{margin-top:12px;background:var(--card);border:1px solid var(--line);padding:12px 16px}
+.cc-dog{--m:.28;--lvl:0;display:block;width:60px;height:80px;flex:none}
+.cc-dog svg{display:block;width:60px;height:80px;overflow:visible}
+.cc-dog .orb{margin-top:13px}
+.bub.me{background:var(--ink);color:#fff}
+.lvl.mini{padding:14px 16px;border-radius:20px}
+.lvl-row{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.lvl-row b{font:800 28px/1 var(--disp);letter-spacing:.01em}
+.lvl.mini .bar{margin-top:10px;height:6px}
+.lvl.mini .quest{margin-top:12px;padding:10px 12px;border-radius:14px}
+.lvl.mini .quest b{font-size:15px;margin:0}
+.lvl.mini .quest .muted{display:block}
+.lvl.mini .quest-n{font-size:24px}
+.smap details.how{border-top:0;padding-top:0;margin-top:10px}
+.smap details.how summary{font-size:14px}
+details.dev{margin-top:30px;border:1px dashed var(--line);border-radius:16px;padding:0 14px 4px}
+details.dev>summary{cursor:pointer;min-height:48px;display:flex;align-items:center;font-weight:600;color:var(--muted)}
+details.dev h2{font-size:24px;margin-top:20px}
 </style>
 </head>
 <body>
@@ -3515,7 +3550,7 @@ function smapHome() {
   return '<section class="smap" aria-label="Карта звуков"><div class="smap-h"><h2>Карта звуков</h2><span class="muted small">закрыто ' + cl + ' из ' + SMAP.length + '</span></div>'
     + '<div class="smap-g">' + SMAP.map(m => { const o = smapState(m[0]);
       return '<a class="smt st-' + o.st + '" href="#lesson-' + m[0] + '" aria-label="' + esc(SMAP_NAME[m[0]] + ': ' + smapCap(o)) + '"><span class="g" aria-hidden="true">' + esc(SMAP_G[m[0]]) + '</span><span class="n">' + esc(SMAP_NAME[m[0]]) + '</span><span class="c">' + smapCap(o, true) + '</span>' + (o.st === 'hold' ? '<i style="width:' + Math.round(100 * o.pct) + '%"></i>' : '') + '</a>'; }).join('') + '</div>'
-    + '<p class="hint" style="margin:10px 0 0">Это звуки, по которым в тебе слышно русского. Звук закрывается, когда в звонках ты ' + SMAP_DAYS + ' дней подряд говоришь его как носитель: цифры на плитке показывают, сколько дней уже держишь. Нажми на звук: там что не так и как делать.</p></section>';
+    + '<details class="how"><summary>Как закрыть звук</summary><p class="hint" style="margin:8px 0 0">Это звуки, по которым в тебе слышно русского. Звук закрывается, когда в звонках ты ' + SMAP_DAYS + ' дней подряд говоришь его как носитель: цифры на плитке показывают, сколько дней уже держишь. Нажми на звук: там что не так и как делать.</p></details></section>';
 }
 /* блок на странице урока */
 function smapCard(id) {
@@ -3743,10 +3778,9 @@ function gameOnCall(min, s) {
 /* карточка уровня: шкала от начала уровня до следующего, сегодняшние очки и задание дня */
 function gameCard() {
   gameInit(); const xp = S.xp, r = rankOf(xp), lo = RANKS[r][0], next = RANKS[r + 1], today = S.xpd[day()] || 0, q = quest(), def = QUESTS.find(x => x.id === q.id);
-  let h = '<div class="lvl"><div class="lvl-top"><div><span class="muted small">Уровень ' + (r + 1) + ' из ' + RANKS.length + '</span><b>' + esc(RANKS[r][1]) + '</b></div><div class="lvl-xp">' + xp + '<span>' + plural(xp, 'очко', 'очка', 'очков') + '</span></div></div>'
-    + '<div class="bar"><i style="width:' + (next ? Math.max(3, Math.round(100 * (xp - lo) / (next[0] - lo))) : 100) + '%"></i></div>'
-    + '<div class="lvl-sub"><span>' + (next ? 'до уровня «' + esc(next[1]) + '» ещё ' + (next[0] - xp) : 'высший уровень') + '</span><span>' + (today ? 'сегодня +' + today : 'сегодня пока 0') + '</span></div>';
-  h += '<div class="quest' + (q.done ? ' done' : '') + '"><div><span class="muted small">Задание дня · +50</span><b>' + esc(def.t) + '</b><span class="muted small">' + esc(def.d) + '</span></div><div class="quest-n">' + (q.done ? '✓' : q.v + ' / ' + def.goal) + '</div></div>';
+  let h = '<div class="lvl mini"><div class="lvl-row"><b>' + esc(RANKS[r][1]) + '</b><span class="muted small">уровень ' + (r + 1) + ' из ' + RANKS.length + ' · ' + xp + ' ' + plural(xp, 'очко', 'очка', 'очков') + (today ? ' · сегодня +' + today : '') + '</span></div>'
+    + '<div class="bar" title="' + (next ? 'до уровня «' + esc(next[1]) + '» ещё ' + (next[0] - xp) : 'высший уровень') + '"><i style="width:' + (next ? Math.max(3, Math.round(100 * (xp - lo) / (next[0] - lo))) : 100) + '%"></i></div>';
+  h += '<div class="quest' + (q.done ? ' done' : '') + '"><div><b>Задание дня: ' + esc(def.t) + '</b><span class="muted small">' + esc(def.d) + ' · +50</span></div><div class="quest-n">' + (q.done ? '✓' : q.v + ' / ' + def.goal) + '</div></div>';
   const rc = []; if (S.rec.idx) rc.push('рекорд индекса <b>' + S.rec.idx + '</b>'); if (S.rec.combo >= 2) rc.push('лучшее комбо <b>×' + S.rec.combo + '</b>');
   if (rc.length) h += '<div class="lvl-rec">' + rc.join('<i></i>') + '</div>';
   return h + '</div>';
@@ -3804,7 +3838,7 @@ const GAME_ACT = {
    Всё, что нужно, чтобы разобрать звонок без скриншотов: что услышало распознавание (со степенью уверенности по словам),
    что ответила модель целиком и что из этого прозвучало, какая была скрытая пометка, какие правки показаны и какие отброшены,
    задержки по шагам, замер звуков по кускам и сами куски речи ученика. Хранится только в памяти вкладки до её закрытия. */
-const BUILD = '2026-12-28 17:53 UTC';
+const BUILD = '2026-12-28 18:07 UTC';
 const CallLog = {
   ev:[], clips:[], t0:0, bytes:0, CAP:16000 * 2 * 60 * 8, full:false,     // звук: до 8 минут речи ученика
   start() { this.ev = []; this.clips = []; this.t0 = performance.now(); this.bytes = 0; this.full = false; },
@@ -4303,7 +4337,7 @@ function viewInvite(code) {
   h += '<div class="card"><b>Что от тебя нужно</b><ul class="rep" style="margin-top:8px"><li>Позвони репетитору и поболтай 5–10 минут о чём угодно.</li><li>После звонка пройди тренировку по своим ошибкам.</li><li>Если что-то бесит или работает криво, скажи тому, кто дал ссылку.</li></ul></div>';
   h += '<div class="card"><b>Оценка звуков</b><p class="muted small" style="margin:6px 0 10px">Чтобы видеть, какие звуки проседают, включи модель оценки. Она скачивается один раз (71 МБ, лучше по Wi-Fi) и работает прямо на телефоне.</p><div id="own-box">' + ownBox() + '</div></div>';
   h += testerNotice();
-  if (IOS) h += '<p class="hint" style="margin-top:10px">На айфоне: лучше в наушниках, иначе репетитора будет плохо слышно. Если в уроках нет звука, выключи беззвучный режим переключателем сбоку. Открывай прямо в Safari. Если добавишь на экран «Домой», при первом запуске вставь эту ссылку ещё раз.</p>';
+  if (IOS) h += '<p class="hint" style="margin-top:10px">На айфоне открывай прямо в Safari. Если в уроках нет звука, выключи беззвучный режим переключателем сбоку. Если добавишь на экран «Домой», при первом запуске вставь эту ссылку ещё раз.</p>';
   h += '<a class="btn primary wide big" href="#talk" style="margin-top:16px">Позвонить репетитору</a>';
   return h;
 }
@@ -5164,22 +5198,30 @@ function modeNote() {
   return '<div class="card setup-card" style="margin-top:16px"><b>Включи разбор по звукам</b><p class="muted small" style="margin:6px 0 10px">Сейчас проверяются только слова. Модель оценки слышит каждый звук и показывает, где акцент. Скачивается один раз, 71 МБ, работает прямо на устройстве.</p><div id="own-box">' + ownBox() + '</div></div>';
 }
 function viewToday() {
-  const r = ranked(), top = r[0], st = streak(), avg = avgAll();
+  const r = ranked(), top = r[0], st = streak(), avg = avgAll(), m = mode();
   const names = [...new Set(buildSession().map(it => L(it.lesson).name))].join(', ');
-  let h = '<header class="brand"><span class="logo" aria-hidden="true">θ</span><span>Accent Gym</span>' + (st ? '<span class="streak">' + st + ' ' + plural(st, 'день', 'дня', 'дней') + ' подряд</span>' : '') + '</header>';
-  h += '<section class="hero"><div class="glyph' + (top.ipa.length > 1 ? ' wide' : '') + '" aria-hidden="true">' + esc(top.ipa) + '</div><div class="hero-t"><p class="over">Сегодня качаем</p><h1>' + esc(top.name) + '</h1><p class="muted" style="margin:0">' + esc(top.ru) + '</p></div>'
+  const dog = typeof ORB === 'string' && ORB.indexOf('dg-head') > 0, head = dog ? '<svg viewBox="20 6 160 176" style="--m:0" aria-hidden="true">' + ORB.slice(ORB.indexOf('<g class="dg-head">'), ORB.lastIndexOf('</g>') + 4) + '</svg>' : 'θ';
+  let h = '<header class="brand"><span class="logo' + (dog ? ' dog' : '') + '" aria-hidden="true">' + head + '</span><span>Accent Gym</span>' + (st ? '<span class="streak">' + st + ' ' + plural(st, 'день', 'дня', 'дней') + ' подряд</span>' : '') + '</header>';
+  /* Одно главное действие, по состоянию: сначала включить оценку звуков, потом диагностика, дальше тренировка дня */
+  const needOwn = m !== 'own' && m !== 'none' && Own.supported, needScan = !S.scans.length;
+  if (m === 'none' || !Own.supported) h += modeNote();
+  if (needOwn) h += '<section class="hero step"><div class="hero-t"><p class="over">Шаг 1 из 2 · один раз</p><h1>Включи оценку звуков</h1><p class="muted" style="margin:0">Модель слышит каждый звук и показывает, где акцент. 71 МБ, работает прямо на устройстве, запись никуда не уходит.</p></div><div id="own-box">' + ownBox() + '</div></section>';
+  else if (needScan) h += '<section class="hero step"><div class="hero-t"><p class="over">' + (m === 'own' ? 'Шаг 2 из 2 · три минуты' : 'Три минуты') + '</p><h1>Узнай свой акцент</h1><p class="muted" style="margin:0">Прочитай 12 фраз. Покажу звуки, которые выдают именно тебя, и соберу план под них.</p></div><button class="btn primary wide big" data-act="scan">Пройти диагностику</button></section>';
+  else h += '<section class="hero"><div class="glyph' + (top.ipa.length > 1 ? ' wide' : '') + '" aria-hidden="true">' + esc(top.ipa) + '</div><div class="hero-t"><p class="over">Сегодня качаем</p><h1>' + esc(top.name) + '</h1><p class="muted" style="margin:0">' + esc(top.ru) + '</p></div>'
     + '<button class="btn primary wide big" data-act="session">Начать тренировку</button><p class="hint" style="text-align:center;margin-bottom:0">Около 10 минут. В плане: ' + esc(names) + '.</p></section>';
-  h += modeNote();
-  if (!S.scans.length) h += '<div class="card" style="margin-top:14px"><b>Сначала диагностика</b><p class="muted small" style="margin:6px 0 12px">12 фраз, три минуты. Найду звуки, которые выдают акцент именно у тебя, и перестрою план под них.</p><button class="btn wide" data-act="scan">Пройти диагностику</button></div>';
-  h += '<div class="stats"><div class="stat"><b>' + st + '</b><span>' + plural(st, 'день', 'дня', 'дней') + ' подряд</span></div><div class="stat"><b>' + S.reps + '</b><span>' + plural(S.reps, 'запись', 'записи', 'записей') + '</span></div>' + ((S.calls || []).length ? '<div class="stat"><b>' + ((pronLevel() || {}).idx != null ? pronLevel().idx : S.calls[S.calls.length - 1].idx) + '</b><span>индекс акцента</span></div>' : '<div class="stat"><b>' + (avg == null ? '—' : avg) + '</b><span>средняя оценка</span></div>') + '</div>';
+  h += '<a class="callcard" href="#talk"><span class="cc-dog" aria-hidden="true">' + (dog ? ORB : '<span class="orb"><i></i><i></i><i></i><i></i></span>') + '</span><span><span class="t">Позвонить репетитору</span><span class="d">' + (T && T.state !== 'done' ? 'Звонок идёт, вернуться' : 'Живой разговор голосом. Сегодня осталось ' + mmss(talkLeft())) + '</span></span></a>';
+  if (needOwn || needScan) h += '<button class="btn wide" data-act="session" style="margin-top:12px">Или сразу тренировка: ' + esc(top.name) + '</button>';
   h += smapHome();
+  h += '<div class="stats"><div class="stat"><b>' + st + '</b><span>' + plural(st, 'день', 'дня', 'дней') + ' подряд</span></div><div class="stat"><b>' + S.reps + '</b><span>' + plural(S.reps, 'запись', 'записи', 'записей') + '</span></div>' + ((S.calls || []).length ? '<div class="stat"><b>' + ((pronLevel() || {}).idx != null ? pronLevel().idx : S.calls[S.calls.length - 1].idx) + '</b><span>индекс акцента</span></div>' : '<div class="stat"><b>' + (avg == null ? '—' : avg) + '</b><span>средняя оценка</span></div>') + '</div>';
   h += gameCard() + baCard();
-  h += '<a class="callcard" href="#talk"><span class="orb" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span><span class="t">Позвонить репетитору</span><span class="d">' + (T && T.state !== 'done' ? 'Звонок идёт, вернуться' : 'Живой разговор голосом, осталось ' + mmss(talkLeft()) + ' на сегодня') + '</span></span></a>';
-  h += '<h2>Ещё потренировать</h2><div class="list">' + baRow()
+  return h;
+}
+/* «Ещё потренировать»: переехало с главного экрана на вкладку «Уроки» */
+function moreRows() {
+  return '<h2>Ещё потренировать</h2><div class="list">' + baRow()
     + '<a class="item" href="#lesson-shadow"><span class="sym" aria-hidden="true">»</span><span><span class="t">Шедоуинг</span><br><span class="d">Связная речь за диктором: темп, паузы, мелодика</span></span><span></span></a>'
     + '<button class="item" data-act="lesson-go" data-id="work"><span class="sym" aria-hidden="true">✆</span><span><span class="t">Фразы для созвонов и встреч</span><br><span class="d">Does that work for you?</span></span><span></span></button>'
     + '<a class="item" href="#text"><span class="sym" aria-hidden="true">¶</span><span><span class="t">Свой текст</span><br><span class="d">Питч, скрипт звонка, что угодно</span></span><span></span></a></div>';
-  return h;
 }
 function lessonRow(l) {
   const s = lessonScore(l), t = S.tests[l.id];
@@ -5187,9 +5229,9 @@ function lessonRow(l) {
 }
 function viewSounds() {
   const r = ranked();
-  return '<h1>Уроки</h1><p class="muted">Сверху то, что сильнее всего выдаёт акцент. После диагностики порядок подстроится под тебя.</p>'
+  return ('<h1>Уроки</h1><p class="muted">Сверху то, что сильнее всего выдаёт акцент. После диагностики порядок подстроится под тебя.</p>'
     + '<h2>Ритм и мелодика</h2><div class="list">' + r.filter(l => l.pro).map(lessonRow).join('') + LESSONS.filter(l => l.pack).map(lessonRow).join('') + '</div>'
-    + '<h2>Звуки</h2><div class="list">' + r.filter(l => !l.pro).map(lessonRow).join('') + '</div>';
+    + '<h2>Звуки</h2><div class="list">' + r.filter(l => !l.pro).map(lessonRow).join('') + '</div>') + moreRows();
 }
 function viewLesson(id) {
   const l = L(id); if (!l) return viewSounds();
@@ -5260,7 +5302,7 @@ function nvBox() {
   if (st === 'error') h += '<div class="hint" style="color:var(--bad)">' + esc(Voice.err) + '</div>';
   if (S.nv && Voice.supported) return h + '<select class="in" id="nvoice" aria-label="Нейроголос">' + NVOICES.map(v => '<option value="' + v[0] + '"' + (v[0] === S.nv ? ' selected' : '') + '>' + v[1] + ' голос</option>').join('') + '</select>'
     + '<div class="hint" style="color:var(--good)">Нейроголос включён.</div><div class="row" style="margin-top:10px"><button class="btn" data-act="voice-test">Послушать</button><button class="btn" data-act="nv-off">Выключить</button><button class="btn" data-act="nv-del">Удалить</button></div>';
-  if (CLIPSET.size) h += '<label class="f" for="cvoice">Фразы уроков озвучены нейроголосом заранее</label><select class="in" id="cvoice">' + NVOICES.map(v => '<option value="' + v[0] + '"' + (v[0] === Clips.voice() ? ' selected' : '') + '>' + v[1] + ' голос</option>').join('') + '</select><div class="hint">Ничего скачивать не нужно. Ниже настройки только для раздела «Свой текст»: его читает голос устройства или тот же нейроголос, если скачать его на телефон.</div>';
+  if (CLIPSET.size) h += '<div class="hint">Фразы уроков уже озвучены. Нейроголос нужен только разделу «Свой текст»: без него его читает голос устройства.</div>';
   const vs = enVoices();
   if (noEnglishVoice()) h += '<div class="note err">На этом устройстве нет английского голоса, поэтому образец читался с акцентом. Включи нейроголос.</div>';
   else if (vs.length) h += '<label class="f" for="dvoice">Сейчас читает голос устройства</label><select class="in" id="dvoice">' + vs.map(v => '<option value="' + esc(v.name) + '"' + (deviceVoice() === v ? ' selected' : '') + '>' + esc(v.name.replace(/^Microsoft\s+/, '')) + '</option>').join('') + '</select><div class="hint">Качество зависит от устройства. Если образец звучит с акцентом, включи нейроголос.</div>';
@@ -5272,11 +5314,14 @@ function nvRefresh() { const b = $('#nv-box'); if (b) b.innerHTML = nvBox(); }
 function ownRefresh() { const b = $('#own-box'); if (b) b.innerHTML = ownBox(); }
 function viewSettings() {
   let h = '<h1>Настройки</h1>';
-  h += '<h2>Оценка произношения</h2><p class="muted small">Модель слышит каждый звук и работает прямо на устройстве: запись голоса никуда не уходит. Скачивается один раз, 71 МБ. Модель <a href="https://huggingface.co/anyspeech/zipa-small-crctc-500k" target="_blank" rel="noopener">ZIPA</a> (Zhu и соавторы, 2025), лицензия <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>.</p>'
+  h += '<h2>Оценка звуков</h2><p class="muted small">Модель слышит каждый звук и работает прямо на устройстве: запись голоса никуда не уходит. Скачивается один раз, 71 МБ.</p>'
     + '<div id="own-box">' + ownBox() + '</div>';
-  h += testerCard() + talkSettings();
-  h += '<h2>Голос образца</h2><div id="nv-box">' + nvBox() + '</div>';
-  h += '<h2>Данные</h2><p class="muted small">Ключи и прогресс хранятся только в этом браузере.</p><button class="btn" data-act="reset">Сбросить прогресс</button>';
+  if (CLIPSET.size) h += '<h2>Голос образца</h2><select class="in" id="cvoice" aria-label="Голос образца">' + NVOICES.map(v => '<option value="' + v[0] + '"' + (v[0] === Clips.voice() ? ' selected' : '') + '>' + v[1] + ' голос</option>').join('') + '</select>';
+  h += testerCard();
+  h += '<h2>Данные</h2><p class="muted small">Прогресс хранится только в этом браузере.</p><button class="btn" data-act="reset">Сбросить прогресс</button>';
+  /* Всё отладочное: ключи, модель репетитора, сброс лимита, нейроголос для своего текста. Тестеру по приглашению это не нужно, поэтому свёрнуто */
+  h += '<details class="dev"' + (S.inv ? '' : ' open') + '><summary>Для разработчика</summary>' + talkSettings() + '<h2>Нейроголос для своего текста</h2><div id="nv-box">' + nvBox() + '</div>'
+    + '<p class="hint">Модель оценки: <a href="https://huggingface.co/anyspeech/zipa-small-crctc-500k" target="_blank" rel="noopener">ZIPA</a> (Zhu и соавторы, 2025), лицензия <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>.</p></details>';
   h += '<p class="hint" style="margin-top:22px">Версия от ' + esc(BUILD) + '</p>';
   return h;
 }
