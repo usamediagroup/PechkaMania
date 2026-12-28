@@ -1762,7 +1762,12 @@ const Own = {
       });
       // в оценку слова идут только звуки, которые удалось измерить
       const real = ph.filter(p => !p.soft), scored = real.filter(p => !p.pass), xs = scored.map(p => p.score);
-      const gone = !calWord && real.length >= 2 && real.every(p => p.raw < 0.25 && !p.alt);
+      /* Слово пропущено. Раньше требовалось, чтобы не был услышан ни один звук, но при пропуске соседнее слово часто «одалживает» один звук
+         (лаборатория 28.12: в «Tell me a little about» сказано «Tell me about», ə из about засчитался слову little, остальные четыре звука
+         прошли как «проглоченные», и слово получило 100). Теперь пропуск и тогда, когда не услышано три четверти звуков, либо половина,
+         а на всё слово ушло меньше 25 мс на звук */
+      const dead = real.filter(p => p.raw < 0.1 && !p.alt).length, span = w.t0 >= 0 && w.t1 >= 0 ? w.t1 - w.t0 : 9;
+      const gone = !calWord && ((real.length >= 2 && real.every(p => p.raw < 0.25 && !p.alt)) || (real.length >= 3 && (dead >= Math.ceil(0.75 * real.length) || (dead * 2 >= real.length && span < 0.025 * real.length))));
       const score = !xs.length ? (real.length ? 90 : 100) : Math.round(0.5 * xs.reduce((a, b) => a + b, 0) / xs.length + 0.5 * Math.min(...xs));
       const hw = w.hw;
       return { w:w.w, hw, score:gone ? 0 : score, err:gone ? 'Omission' : score < 60 ? 'Mispronunciation' : 'None', ph:gone ? [] : ph, t0:w.t0, t1:w.t1, brk, syl:w.units.filter(u => u.vowel && u.t0 >= 0).length };
@@ -3779,7 +3784,7 @@ const GAME_ACT = {
    Всё, что нужно, чтобы разобрать звонок без скриншотов: что услышало распознавание (со степенью уверенности по словам),
    что ответила модель целиком и что из этого прозвучало, какая была скрытая пометка, какие правки показаны и какие отброшены,
    задержки по шагам, замер звуков по кускам и сами куски речи ученика. Хранится только в памяти вкладки до её закрытия. */
-const BUILD = '2026-12-28 16:36 UTC';
+const BUILD = '2026-12-28 16:56 UTC';
 const CallLog = {
   ev:[], clips:[], t0:0, bytes:0, CAP:16000 * 2 * 60 * 8, full:false,     // звук: до 8 минут речи ученика
   start() { this.ev = []; this.clips = []; this.t0 = performance.now(); this.bytes = 0; this.full = false; },
