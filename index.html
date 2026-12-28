@@ -3779,7 +3779,7 @@ const GAME_ACT = {
    Всё, что нужно, чтобы разобрать звонок без скриншотов: что услышало распознавание (со степенью уверенности по словам),
    что ответила модель целиком и что из этого прозвучало, какая была скрытая пометка, какие правки показаны и какие отброшены,
    задержки по шагам, замер звуков по кускам и сами куски речи ученика. Хранится только в памяти вкладки до её закрытия. */
-const BUILD = '2026-12-28 16:24 UTC';
+const BUILD = '2026-12-28 16:36 UTC';
 const CallLog = {
   ev:[], clips:[], t0:0, bytes:0, CAP:16000 * 2 * 60 * 8, full:false,     // звук: до 8 минут речи ученика
   start() { this.ev = []; this.clips = []; this.t0 = performance.now(); this.bytes = 0; this.full = false; },
@@ -4248,7 +4248,7 @@ const TrainLog = {
   add(item, R, pcm) {
     const s = this.s; if (!s || !R) return;
     try {
-      const o = { t:Date.now() - s.t0, text:item.text, kind:item.kind || '', lesson:item.lesson || '', engine:R.engine || '', iso:!!R.iso,
+      const o = { t:Date.now() - s.t0, text:item.text, kind:item.kind || '', lab:item.lab || '', lesson:item.lesson || '', engine:R.engine || '', iso:!!R.iso,
         overall:R.overall, acc:R.acc, flu:R.flu, heard:R.heard || '', ins:R.ins || [], ru:R.ru || [], ruPen:R.ruPen || 0, build:BUILD,
         words:(R.words || []).map(w => ({ w:w.w, score:w.score, err:w.err, hw:w.hw || '', ph:(w.ph || []).map(p => [p.p, p.score, p.alt || '', p.soft ? 1 : 0, p.pass ? 1 : 0]) })) };
       if (pcm && s.bytes + pcm.length * 2 <= this.CAP) { const i16 = new Int16Array(pcm.length); for (let i = 0; i < pcm.length; i++) { const v = Math.max(-1, Math.min(1, pcm[i])); i16[i] = v < 0 ? v * 0x8000 : v * 0x7FFF; } o.pcm = i16; s.bytes += i16.length * 2; }
@@ -5388,6 +5388,15 @@ window.AG = { Ba, ruWord, Tester, TrainLog, Calib, CallLog, callLogExport, gameC
 if ((S.sv || 0) < 2) { if (S.ph) delete S.ph['ʌ']; S.sv = 2; save(); }   // до версии 2 гласный как в cup занижался по ошибке: старые замеры этого звука не в счёт
 talkRestore(); Pron.reset(); pronMigrate(); gameInit(); checkAch(true);
 render();
+/* Лаборатория (великий фикс №3): 15 фраз под русские замены, каждая дважды: чисто и с клюквой. Открывается ссылкой ?lab=1.
+   Записи уходят в лог тренировки с пометкой lab, по ним сверяем устройства и проверяем строгость оценки */
+const LAB = ['This is a big city with busy streets.', 'I think the weather will be better on Thursday.', 'She sat on the back seat of a black cab.',
+  'My brother loves his job, but nothing comes for free.', 'We got a lot of hot coffee at the shop.', 'He called me and talked about all the stuff he saw.',
+  'Look, I took a good book to the kitchen.', 'The first girl at work learned thirty new words.', 'I have a house on a hill, far from here.',
+  'We were very worried about the wet weather in the west.', "I'm working on something interesting this evening.", 'Peter took ten people to the park on Tuesday.',
+  'Tell me a little about the tall hotel on the hill.', 'The dogs live in a big red bed.', "Really, I'd rather read three more pages right there."];
+function labStart() { const q = []; LAB.forEach(t => q.push({ kind:'custom', text:t, cap:'Чисто, как можешь лучше', lab:'clean' }, { kind:'custom', text:t, cap:'С клюквой, по-русски', lab:'ru' })); startPlayer('Лаборатория', q, { lab:true }); }
+if (/[?&]lab=1/.test(location.search)) setTimeout(() => { try { if (!P) labStart(); } catch (e) {} }, 700);
 setTimeout(() => Ba.sync(), 3000); setTimeout(memPull, 1200);
 /* Вернуться к той же фразе после перезапуска распознавания */
 try {
