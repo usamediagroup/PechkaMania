@@ -3383,12 +3383,9 @@ const pronRate = x => x.e / Math.max(1, x.m || x.n);
 const pronWeak = s => s.ph.some(x => x.m != null) ? s.ph.filter(x => { const n0 = pronNat(x.p); return x.e >= (n0 > 0.015 ? 3 : 2) && pronRate(x) >= Math.max(0.02, 4 * n0); }).sort((a, b) => pronRate(b) - pronRate(a)).slice(0, 4)
   : s.ph.filter(x => x.avg < 80 && (x.avg < 65 || x.words.filter(w => w.avg < 70).length >= 2)).slice(0, 4);
 
-/* Звук не из списка отслеживаемых замен, но в звонке на нём провалилось сразу несколько слов (28.12: none, stuff, customers, what с баллом 1–14,
-   а итог был «звуки в порядке»). Показываем как «проверь», в индекс не идёт: для таких звуков нет нормы носителей */
-const PRON_LIKE = { 'ʌ':'cup', i:'see', 'æ':'cat', 'ɛ':'bed', u:'food', 'ə':'about', 'oʊ':'go', 'eɪ':'day', 'aɪ':'my', 'aʊ':'now', 'ɚ':'better', t:'time', d:'day', k:'cat', p:'pen', s:'see', z:'zoo', l:'feel', n:'no', m:'me', f:'fine', v:'very', w:'we', j:'yes', 'ʃ':'she', 'tʃ':'much', 'dʒ':'job', 'ð':'this', 'θ':'think' };
-const pronSus = s => s && s.ph ? s.ph.filter(x => !x.m && x.n >= 8 && (x.words || []).filter(w => w.avg < 25 && /^[a-z]{3,}$/i.test(w.w)).length >= 3).sort((a, b) => a.avg - b.avg).slice(0, 2) : [];
-const pronSusText = x => 'звук как в ' + (PRON_LIKE[x.p] || x.p) + ': ' + x.words.filter(w => w.avg < 25 && /^[a-z]{3,}$/i.test(w.w)).slice(0, 4).map(w => w.w).join(', ');
-
+/* 28.12: плашку «Проверь звук…» для звуков вне списка замен сняли в тот же день. Проверка на американцах в разговоре (EdAcc): гласный как в cup
+   в знаменательных словах получает низкий балл у носителей в 44% случаев (29–61% по людям), у Ильи в 29%. То есть это слабость модели в живой
+   речи, а не акцент, и плашка появлялась бы у любого носителя. Новые звуки в отслеживание добавлять только после такой проверки */
 /* после звонка: дождаться оценки оставшихся реплик, сохранить итог */
 async function talkPron() {
   if (!T) return;
@@ -3424,10 +3421,8 @@ function pronHero(rep, errs) {
   else h += '<b>Мало речи для замера звуков</b><p class="muted small" style="margin:6px 0 0">Нужно хотя бы пару десятков слов. Поговори подольше.</p>';
   { const g = T.game; if (g && (g.n || g.rec)) h += '<div class="gain">' + (g.n ? '<b>+' + g.n + '</b> ' + plural(g.n, 'очко', 'очка', 'очков') : '') + (g.rec ? '<i></i><span class="combo">новый рекорд индекса</span>' : g.gap > 0 ? '<i></i><span class="muted">до рекорда ' + g.best + ' не хватило ' + g.gap + '</span>' : '') + '</div>'; }
   if (rep && rep.sum) h += '<p class="sum">' + esc(rep.sum) + '</p>';
-  { const su = pronSus(T.pron); if (su.length) h += '<div class="note" style="margin-top:10px">Проверь ' + su.map(x => '<span lang="en">' + esc(pronSusText(x)) + '</span>').join('; ') + '. Эти слова прозвучали заметно хуже остальных, хотя в списке типичных русских замен этого звука нет. Они добавлены в тренировку.</div>'; }
   const chips = [];
-  const sus = pronSus(s);
-  if (s) chips.push('<span class="chip ' + (weak.length || sus.length ? 'mid' : 'good') + '">' + (weak.length ? weak.length + ' ' + plural(weak.length, 'слабый звук', 'слабых звука', 'слабых звуков') : sus.length ? 'есть что проверить' : 'звуки в порядке') + '</span>');
+  if (s) chips.push('<span class="chip ' + (weak.length ? 'mid' : 'good') + '">' + (weak.length ? weak.length + ' ' + plural(weak.length, 'слабый звук', 'слабых звука', 'слабых звуков') : 'звуки в порядке') + '</span>');
   if (errs.length) chips.push('<span class="chip mid">' + errs.length + ' ' + plural(errs.length, 'ошибка', 'ошибки', 'ошибок') + ' в словах</span>');
   else if (rep) chips.push('<span class="chip good">слова без ошибок</span>');
   if (chips.length) h += '<div class="chips">' + chips.join('') + '</div>';
@@ -3475,7 +3470,7 @@ function pronSession() {
   if (s) { const used = new Set(q.map(x => x.text).join(', ').toLowerCase().split(/, /)), low = new Map();
     s.ph.forEach(x => (x.words || []).forEach(w => { const k = String(w.w || '').toLowerCase(); if (/^[a-z]{3,}$/.test(k) && !used.has(k) && w.avg < 25 && (!low.has(k) || w.avg < low.get(k))) low.set(k, w.avg); }));
     const worst = [...low].sort((a, b) => a[1] - b[1]).slice(0, 6).map(x => x[0]);
-    for (let i = 0; i + 1 < worst.length || (i < worst.length && worst.length === 1); i += 3) q.push({ kind:'custom', text:worst.slice(i, i + 3).join(', '), cap:'Хуже всего прозвучали в звонке' }); }
+    for (let i = 0; i + 1 < worst.length || (i < worst.length && worst.length === 1); i += 3) q.push({ kind:'custom', text:worst.slice(i, i + 3).join(', '), cap:'Слова из твоего звонка' }); }
   talkDrills().slice(0, 4).forEach(t => q.push({ kind:'custom', text:t }));
   if (T && T.report) talkReportParse(T.report).street.slice(0, 2).forEach(x => q.push({ kind:'custom', text:x.now + (/[.?!]$/.test(x.now) ? '' : '.'), cap:'Как говорят свои' }));
   return q;
@@ -3809,7 +3804,7 @@ const GAME_ACT = {
    Всё, что нужно, чтобы разобрать звонок без скриншотов: что услышало распознавание (со степенью уверенности по словам),
    что ответила модель целиком и что из этого прозвучало, какая была скрытая пометка, какие правки показаны и какие отброшены,
    задержки по шагам, замер звуков по кускам и сами куски речи ученика. Хранится только в памяти вкладки до её закрытия. */
-const BUILD = '2026-12-28 17:28 UTC';
+const BUILD = '2026-12-28 17:53 UTC';
 const CallLog = {
   ev:[], clips:[], t0:0, bytes:0, CAP:16000 * 2 * 60 * 8, full:false,     // звук: до 8 минут речи ученика
   start() { this.ev = []; this.clips = []; this.t0 = performance.now(); this.bytes = 0; this.full = false; },
