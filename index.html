@@ -3440,6 +3440,12 @@ function pronSession() {
     if (mine.length >= 2) q.push(l ? { kind:'words', lesson:l.id, text:mine.join(', '), mk:mine.join(', ') } : { kind:'custom', text:mine.join(', ') });
     if (l) { const it = itemsOf(l), off = seen(l); q.push(...rot(it.words, 1, off), ...rot(it.pairs, 1, off), ...rot(it.phrases, 2, off)); }
   });
+  /* Слова, которые в звонке прозвучали хуже всего, даже если звук не из списка русских замен (28.12: слабых звуков «не нашлось»,
+     а none, hustling, customers, what, stuff набрали меньше 15 из 100, и тренировка вышла из четырёх фраз) */
+  if (s) { const used = new Set(q.map(x => x.text).join(', ').toLowerCase().split(/, /)), low = new Map();
+    s.ph.forEach(x => (x.words || []).forEach(w => { const k = String(w.w || '').toLowerCase(); if (/^[a-z]{3,}$/.test(k) && !used.has(k) && w.avg < 25 && (!low.has(k) || w.avg < low.get(k))) low.set(k, w.avg); }));
+    const worst = [...low].sort((a, b) => a[1] - b[1]).slice(0, 6).map(x => x[0]);
+    for (let i = 0; i + 1 < worst.length || (i < worst.length && worst.length === 1); i += 3) q.push({ kind:'custom', text:worst.slice(i, i + 3).join(', '), cap:'Хуже всего прозвучали в звонке' }); }
   talkDrills().slice(0, 4).forEach(t => q.push({ kind:'custom', text:t }));
   if (T && T.report) talkReportParse(T.report).street.slice(0, 2).forEach(x => q.push({ kind:'custom', text:x.now + (/[.?!]$/.test(x.now) ? '' : '.'), cap:'Как говорят свои' }));
   return q;
@@ -3773,7 +3779,7 @@ const GAME_ACT = {
    Всё, что нужно, чтобы разобрать звонок без скриншотов: что услышало распознавание (со степенью уверенности по словам),
    что ответила модель целиком и что из этого прозвучало, какая была скрытая пометка, какие правки показаны и какие отброшены,
    задержки по шагам, замер звуков по кускам и сами куски речи ученика. Хранится только в памяти вкладки до её закрытия. */
-const BUILD = '2026-12-28 16:02 UTC';
+const BUILD = '2026-12-28 16:24 UTC';
 const CallLog = {
   ev:[], clips:[], t0:0, bytes:0, CAP:16000 * 2 * 60 * 8, full:false,     // звук: до 8 минут речи ученика
   start() { this.ev = []; this.clips = []; this.t0 = performance.now(); this.bytes = 0; this.full = false; },
