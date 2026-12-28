@@ -1609,6 +1609,10 @@ return { makeZ, zscore, makeFbank, thzScore, thzHit };
 const OWN_MODEL_URL = 'https://huggingface.co/anyspeech/zipa-small-crctc-500k/resolve/main/model.int8.onnx';
 const OWN_ORT = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/';
 const OWN_PHON = 'https://cdn.jsdelivr.net/npm/phonemizer@1.2.1/dist/phonemizer.js';
+/* Safari на айфоне не умеет перебирать поток через for await, а библиотека фонем так распаковывает свой словарь:
+   без этой заплатки модель «скачивается», но оценка звуков молча виснет (лог с айфона 28.12). В рабочем потоке голоса нужна она же */
+function streamIterFix() { if (typeof ReadableStream !== 'undefined' && !ReadableStream.prototype[Symbol.asyncIterator]) ReadableStream.prototype[Symbol.asyncIterator] = async function* () { const r = this.getReader(); try { for (;;) { const x = await r.read(); if (x.done) return; yield x.value; } } finally { try { r.releaseLock(); } catch (e) {} } }; }
+streamIterFix();
 const OWN_CACHE = 'accentgym-zipa-v1';
 const OWN_SIZE = 70677672;
 const OWN_Z = ZG.makeZ(ZIPA_TOKENS), OWN_FB = ZG.makeFbank();
@@ -1907,7 +1911,8 @@ const Voice = {
       this.state = 'downloading'; this.pct = 0; this.err = ''; tell();
       const buf = await this.fetchFile(VOICE_MODEL_URL, VOICE_SIZE, p => { if (p !== this.pct) { this.pct = p; tell(); } });
       this.state = 'loading'; tell();
-      const src = "import * as ort from '" + OWN_ORT + "ort.wasm.min.mjs';\nimport { phonemize } from '" + OWN_PHON + "';\n(" + voiceWorkerMain.toString() + ")(ort, phonemize, " + JSON.stringify(VOICE_VOCAB) + ", '" + OWN_ORT + "');\n";
+      const fix = URL.createObjectURL(new Blob(['(' + streamIterFix.toString() + ')();'], { type:'text/javascript' }));   /* первым импортом: до библиотеки фонем */
+      const src = "import '" + fix + "';\nimport * as ort from '" + OWN_ORT + "ort.wasm.min.mjs';\nimport { phonemize } from '" + OWN_PHON + "';\n(" + voiceWorkerMain.toString() + ")(ort, phonemize, " + JSON.stringify(VOICE_VOCAB) + ", '" + OWN_ORT + "');\n";
       try { this.worker = new Worker(URL.createObjectURL(new Blob([src], { type:'text/javascript' })), { type:'module' }); } catch (e) { throw { code:'own-unsupported' }; }
       const failed = new Promise((_, rej) => { this.worker.onerror = e => rej({ code:'voice-run', detail:e.message || 'worker' }); });
       await Promise.race([this.call({ cmd:'load', buf }, [buf]), failed]);
@@ -3768,7 +3773,7 @@ const GAME_ACT = {
    Всё, что нужно, чтобы разобрать звонок без скриншотов: что услышало распознавание (со степенью уверенности по словам),
    что ответила модель целиком и что из этого прозвучало, какая была скрытая пометка, какие правки показаны и какие отброшены,
    задержки по шагам, замер звуков по кускам и сами куски речи ученика. Хранится только в памяти вкладки до её закрытия. */
-const BUILD = '2026-12-27 17:52 UTC';
+const BUILD = '2026-12-28 16:02 UTC';
 const CallLog = {
   ev:[], clips:[], t0:0, bytes:0, CAP:16000 * 2 * 60 * 8, full:false,     // звук: до 8 минут речи ученика
   start() { this.ev = []; this.clips = []; this.t0 = performance.now(); this.bytes = 0; this.full = false; },
