@@ -3838,7 +3838,7 @@ const GAME_ACT = {
    Всё, что нужно, чтобы разобрать звонок без скриншотов: что услышало распознавание (со степенью уверенности по словам),
    что ответила модель целиком и что из этого прозвучало, какая была скрытая пометка, какие правки показаны и какие отброшены,
    задержки по шагам, замер звуков по кускам и сами куски речи ученика. Хранится только в памяти вкладки до её закрытия. */
-const BUILD = '2026-12-28 18:15 UTC';
+const BUILD = '2026-12-30 06:37 UTC';
 const CallLog = {
   ev:[], clips:[], t0:0, bytes:0, CAP:16000 * 2 * 60 * 8, full:false,     // звук: до 8 минут речи ученика
   start() { this.ev = []; this.clips = []; this.t0 = performance.now(); this.bytes = 0; this.full = false; },
@@ -5478,7 +5478,12 @@ const LAB = ['This is a big city with busy streets.', 'I think the weather will 
   'We were very worried about the wet weather in the west.', "I'm working on something interesting this evening.", 'Peter took ten people to the park on Tuesday.',
   'Tell me a little about the tall hotel on the hill.', 'The dogs live in a big red bed.', "Really, I'd rather read three more pages right there."];
 function labStart() { const q = []; LAB.forEach(t => q.push({ kind:'custom', text:t, cap:'Чисто, как можешь лучше', lab:'clean' }, { kind:'custom', text:t, cap:'С клюквой, по-русски', lab:'ru' })); startPlayer('Лаборатория', q, { lab:true }); }
+/* Лаборатория 2 (30.12): звук-пауза. Русское «э-э» против американского uh. По записям звонков у Ильи открытость паузы 0.21–0.35, у американцев 0.45–0.66;
+   здесь проверяем, реагирует ли мера на то, что человек делает нарочно. Ссылка ?lab=2 */
+const LAB2 = ['I was, uh, thinking about it.', "It's, uh, kind of hard to explain.", 'We could, uh, meet on Friday.', 'So, uh, what do you think?', 'I work in, uh, video marketing.', 'Uh, let me think about that.'];
+function lab2Start() { const q = []; LAB2.forEach(t => q.push({ kind:'custom', text:t, cap:'Пауза по-русски: тяни «э-э», как обычно', lab:'ru' }, { kind:'custom', text:t, cap:'Пауза по-американски: тяни «а-а», челюсть вниз', lab:'us' })); startPlayer('Лаборатория: паузы', q, { lab:true }); }
 if (/[?&]lab=1/.test(location.search)) setTimeout(() => { try { if (!P) labStart(); } catch (e) {} }, 700);
+if (/[?&]lab=2/.test(location.search)) setTimeout(() => { try { if (!P) lab2Start(); } catch (e) {} }, 700);
 setTimeout(() => Ba.sync(), 3000); setTimeout(memPull, 1200);
 /* Вернуться к той же фразе после перезапуска распознавания */
 try {
